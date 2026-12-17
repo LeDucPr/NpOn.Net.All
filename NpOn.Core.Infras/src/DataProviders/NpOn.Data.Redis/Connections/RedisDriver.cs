@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using Common.Extensions.NpOn.CommonDb.Connections;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.CommonMode;
@@ -8,6 +9,8 @@ using Common.Extensions.NpOn.ICommonDb.DbResults;
 using Common.Infrastructures.NpOn.RedisExtCm.Commands;
 using Common.Infrastructures.NpOn.RedisExtCm.Results;
 using StackExchange.Redis;
+
+[assembly: InternalsVisibleTo("NpOn.Core.Infras.Tests")]
 
 namespace Common.Infrastructures.NpOn.RedisExtCm.Connections;
 
@@ -20,6 +23,7 @@ public class RedisDriver : NpOnDbDriver
 
     private ConnectionMultiplexer? _connection;
     private readonly SemaphoreSlim _connectLock = new(1, 1);
+    private int _driverDisposed;
     public override string Name { get; set; } = "Redis";
     public override string Version { get; set; } = "Unknown";
 
@@ -34,6 +38,8 @@ public class RedisDriver : NpOnDbDriver
 
     public override async Task ConnectAsync(CancellationToken cancellationToken)
     {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _driverDisposed) != 0, this);
+
         if (IsValidSession)
         {
             return;
@@ -131,7 +137,20 @@ public class RedisDriver : NpOnDbDriver
 
     public override async Task DisconnectAsync()
     {
-        await _connectLock.WaitAsync().ConfigureAwait(false);
+        if (Volatile.Read(ref _driverDisposed) != 0 && _connection == null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _connectLock.WaitAsync().ConfigureAwait(false);
+        }
+        catch (ObjectDisposedException)
+        {
+            return;
+        }
+
         try
         {
             if (_connection != null)
@@ -154,8 +173,28 @@ public class RedisDriver : NpOnDbDriver
         }
     }
 
+    protected override async ValueTask DisposeAsyncCore()
+    {
+        await base.DisposeAsyncCore().ConfigureAwait(false);
+        if (Interlocked.Exchange(ref _driverDisposed, 1) == 0)
+        {
+            _connectLock.Dispose();
+        }
+    }
+
+    internal static INpOnWrapperResult CreateFailureResult(RedisDbCommand? command, EDbError error)
+        => command?.CommandTypeTypeType == ERedisCommand.HashGetAll
+            ? new RedisHashWrapper(null).SetFail(error)
+            : new RedisValueWrapper(new RedisValueContainer(RedisValue.Null)).SetFail(error);
+
     public override async Task<INpOnWrapperResult> Execute(IBaseNpOnDbCommand? command)
     {
+        RedisDbCommand? redisCommand = command as RedisDbCommand;
+        if (Volatile.Read(ref _driverDisposed) != 0)
+        {
+            return CreateFailureResult(redisCommand, EDbError.Connection);
+        }
+
         if (!IsValidSession || _connection == null)
         {
             try
@@ -164,16 +203,16 @@ public class RedisDriver : NpOnDbDriver
             }
             catch
             {
-                return new RedisValueWrapper(new RedisValueContainer(RedisValue.Null)).SetFail(EDbError.Connection);
+                return CreateFailureResult(redisCommand, EDbError.Connection);
             }
 
             if (!IsValidSession || _connection == null)
             {
-                return new RedisValueWrapper(new RedisValueContainer(RedisValue.Null)).SetFail(EDbError.Connection);
+                return CreateFailureResult(redisCommand, EDbError.Connection);
             }
         }
 
-        if (command is not RedisDbCommand redisCommand)
+        if (redisCommand == null)
         {
             return new RedisValueWrapper(new RedisValueContainer(RedisValue.Null))
                 .SetFail(EDbError.CommandNotSupported);
@@ -185,77 +224,118 @@ public class RedisDriver : NpOnDbDriver
                 ? _connection.GetDatabase()
                 : _connection.GetDatabase(Option.DatabaseIndex.AsDefaultInt());
 
-            if (redisCommand.IsSkipped)
-            {
-                return new RedisValueWrapper(new RedisValueContainer(true));
-            }
+            return await ExecuteOnDatabaseAsync(db, redisCommand).ConfigureAwait(false);
+        }
+        catch (ObjectDisposedException)
+        {
+            _connection = null;
+            return CreateFailureResult(redisCommand, EDbError.Connection);
+        }
+        catch (RedisConnectionException)
+        {
+            return CreateFailureResult(redisCommand, EDbError.Connection);
+        }
+        catch (Exception)
+        {
+            return CreateFailureResult(redisCommand, EDbError.RedisExecute);
+        }
+        finally
+        {
+            ResetSessionTimeout();
+        }
+    }
 
-            CommandFlags resolvedFlags = ResolveCommandFlags(redisCommand);
+    internal async Task<INpOnWrapperResult> ExecuteOnDatabaseAsync(IDatabase db, RedisDbCommand redisCommand)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(redisCommand);
 
+        if (redisCommand.IsSkipped)
+        {
+            return new RedisValueWrapper(new RedisValueContainer(true));
+        }
+
+        CommandFlags resolvedFlags = ResolveCommandFlags(redisCommand);
+
+        try
+        {
             return redisCommand.CommandTypeTypeType switch
             {
                 ERedisCommand.Batch => await HandleBatchAsync(db, redisCommand, resolvedFlags).ConfigureAwait(false),
                 ERedisCommand.Set => new RedisValueWrapper(new RedisValueContainer(
-                    await db.StringSetAsync(redisCommand.Key, redisCommand.Value, redisCommand.Expiry, redisCommand.WhenCondition, resolvedFlags))),
+                    await db.StringSetAsync(redisCommand.Key, redisCommand.Value, redisCommand.Expiry, redisCommand.WhenCondition, resolvedFlags).ConfigureAwait(false))),
                 ERedisCommand.Get => new RedisValueWrapper(new RedisValueContainer(
-                    await db.StringGetAsync(redisCommand.Key, resolvedFlags))),
+                    await db.StringGetAsync(redisCommand.Key, resolvedFlags).ConfigureAwait(false))),
                 ERedisCommand.Delete => new RedisValueWrapper(new RedisValueContainer(
-                    await db.KeyDeleteAsync(redisCommand.Key, resolvedFlags))),
+                    await db.KeyDeleteAsync(redisCommand.Key, resolvedFlags).ConfigureAwait(false))),
                 ERedisCommand.GetMany when redisCommand.Keys != null => redisCommand.Keys.Length == 0
                     ? new RedisValueWrapper(new RedisValueContainer(Array.Empty<RedisValue>()))
                     : new RedisValueWrapper(new RedisValueContainer(
-                        await db.StringGetAsync(redisCommand.Keys, resolvedFlags))),
-                ERedisCommand.SetMany when redisCommand.KeyValues != null => await HandleSetMany(db, redisCommand, resolvedFlags),
+                        await db.StringGetAsync(redisCommand.Keys, resolvedFlags).ConfigureAwait(false))),
+                ERedisCommand.SetMany when redisCommand.KeyValues != null => await HandleSetMany(db, redisCommand, resolvedFlags).ConfigureAwait(false),
                 ERedisCommand.DeleteMany when redisCommand.Keys != null => redisCommand.Keys.Length == 0
                     ? new RedisValueWrapper(new RedisValueContainer(0L))
                     : new RedisValueWrapper(new RedisValueContainer(
-                        await db.KeyDeleteAsync(redisCommand.Keys, resolvedFlags))),
+                        await db.KeyDeleteAsync(redisCommand.Keys, resolvedFlags).ConfigureAwait(false))),
+                ERedisCommand.StringIncrement => await HandleStringIncrementAsync(db, redisCommand, resolvedFlags).ConfigureAwait(false),
 
                 // Set operations
-                ERedisCommand.SetAdd => new RedisValueWrapper(new RedisValueContainer(
-                    redisCommand.Values is { Length: > 0 }
-                        ? await db.SetAddAsync(redisCommand.Key, redisCommand.Values, resolvedFlags)
-                        : (await db.SetAddAsync(redisCommand.Key, redisCommand.Value, resolvedFlags) ? 1L : 0L))),
-                ERedisCommand.SetRemove => new RedisValueWrapper(new RedisValueContainer(
-                    redisCommand.Values is { Length: > 0 }
-                        ? await db.SetRemoveAsync(redisCommand.Key, redisCommand.Values, resolvedFlags)
-                        : (await db.SetRemoveAsync(redisCommand.Key, redisCommand.Value, resolvedFlags) ? 1L : 0L))),
+                ERedisCommand.SetAdd => await HandleSetAddAsync(db, redisCommand, resolvedFlags).ConfigureAwait(false),
+                ERedisCommand.SetRemove => await HandleSetRemoveAsync(db, redisCommand, resolvedFlags).ConfigureAwait(false),
                 ERedisCommand.SetMembers => new RedisValueWrapper(new RedisValueContainer(
-                    await db.SetMembersAsync(redisCommand.Key, resolvedFlags))),
+                    await db.SetMembersAsync(redisCommand.Key, resolvedFlags).ConfigureAwait(false))),
 
                 // Hash operations & indirect hash lookups
-                ERedisCommand.HashSet when redisCommand.HashEntries != null => await HandleHashSet(db, redisCommand, resolvedFlags),
+                ERedisCommand.HashSet when redisCommand.HashEntries != null => await HandleHashSet(db, redisCommand, resolvedFlags).ConfigureAwait(false),
+                ERedisCommand.HashGet => await HandleHashGetAsync(db, redisCommand, resolvedFlags).ConfigureAwait(false),
+                ERedisCommand.HashDelete => await HandleHashDeleteAsync(db, redisCommand, resolvedFlags).ConfigureAwait(false),
                 ERedisCommand.HashGetAll => new RedisHashWrapper(
-                    await db.HashGetAllAsync(redisCommand.Key, resolvedFlags)),
+                    await db.HashGetAllAsync(redisCommand.Key, resolvedFlags).ConfigureAwait(false)),
                 ERedisCommand.HashGetMany => await HandleHashGetManyAsync(db, redisCommand.Keys, resolvedFlags).ConfigureAwait(false),
                 ERedisCommand.RefHashGetAll => await HandleRefHashGetAllAsync(db, redisCommand, resolvedFlags).ConfigureAwait(false),
                 ERedisCommand.SetHashGetAll => await HandleSetHashGetAllAsync(db, redisCommand, resolvedFlags).ConfigureAwait(false),
 
-                // Pub/Sub
-                ERedisCommand.Publish => await HandlePublish(redisCommand),
-                ERedisCommand.Subscribe => await HandleSubscribe(redisCommand),
-                ERedisCommand.Unsubscribe => await HandleUnsubscribe(redisCommand),
+                // Sorted Set operations
+                ERedisCommand.SortedSetAdd => await HandleSortedSetAddAsync(db, redisCommand, resolvedFlags).ConfigureAwait(false),
+                ERedisCommand.SortedSetRemove => await HandleSortedSetRemoveAsync(db, redisCommand, resolvedFlags).ConfigureAwait(false),
+                ERedisCommand.SortedSetRangeByScore => new RedisValueWrapper(new RedisValueContainer(
+                    await db.SortedSetRangeByScoreAsync(
+                        redisCommand.Key,
+                        redisCommand.MinScore,
+                        redisCommand.MaxScore,
+                        redisCommand.ScoreExclude,
+                        redisCommand.SortOrder,
+                        redisCommand.Skip,
+                        redisCommand.Take,
+                        resolvedFlags).ConfigureAwait(false))),
+                ERedisCommand.SortedSetRemoveRangeByScore => new RedisValueWrapper(new RedisValueContainer(
+                    await db.SortedSetRemoveRangeByScoreAsync(
+                        redisCommand.Key,
+                        redisCommand.MinScore,
+                        redisCommand.MaxScore,
+                        redisCommand.ScoreExclude,
+                        resolvedFlags).ConfigureAwait(false))),
 
-                _ => new RedisValueWrapper(new RedisValueContainer(RedisValue.Null))
-                    .SetFail(EDbError.CommandNotSupported)
+                // Pub/Sub
+                ERedisCommand.Publish => await HandlePublish(redisCommand).ConfigureAwait(false),
+                ERedisCommand.Subscribe => await HandleSubscribe(redisCommand).ConfigureAwait(false),
+                ERedisCommand.Unsubscribe => await HandleUnsubscribe(redisCommand).ConfigureAwait(false),
+
+                _ => CreateFailureResult(redisCommand, EDbError.CommandNotSupported)
             };
         }
         catch (ObjectDisposedException)
         {
             _connection = null;
-            return new RedisValueWrapper(new RedisValueContainer(RedisValue.Null)).SetFail(EDbError.Connection);
+            return CreateFailureResult(redisCommand, EDbError.Connection);
         }
         catch (RedisConnectionException)
         {
-            return new RedisValueWrapper(new RedisValueContainer(RedisValue.Null)).SetFail(EDbError.Connection);
+            return CreateFailureResult(redisCommand, EDbError.Connection);
         }
         catch (Exception)
         {
-            return new RedisValueWrapper(new RedisValueContainer(RedisValue.Null)).SetFail(EDbError.RedisExecute);
-        }
-        finally
-        {
-            ResetSessionTimeout();
+            return CreateFailureResult(redisCommand, EDbError.RedisExecute);
         }
     }
 
@@ -302,6 +382,139 @@ public class RedisDriver : NpOnDbDriver
             await db.KeyExpireAsync(redisCommand.Key, redisCommand.Expiry, ExpireWhen.Always, flags).ConfigureAwait(false);
         }
         return new RedisValueWrapper(new RedisValueContainer(true));
+    }
+
+    private static async Task<RedisValueWrapper> HandleHashGetAsync(IDatabase db, RedisDbCommand redisCommand, CommandFlags flags)
+    {
+        if (redisCommand.Values != null)
+        {
+            if (redisCommand.Values.Length == 0)
+            {
+                return new RedisValueWrapper(new RedisValueContainer(Array.Empty<RedisValue>()));
+            }
+
+            RedisValue[] values = await db.HashGetAsync(redisCommand.Key, redisCommand.Values, flags).ConfigureAwait(false);
+            return new RedisValueWrapper(new RedisValueContainer(values));
+        }
+
+        RedisValue single = await db.HashGetAsync(redisCommand.Key, redisCommand.Value, flags).ConfigureAwait(false);
+        return new RedisValueWrapper(new RedisValueContainer(single));
+    }
+
+    private static async Task<RedisValueWrapper> HandleHashDeleteAsync(IDatabase db, RedisDbCommand redisCommand, CommandFlags flags)
+    {
+        long deletedCount;
+        if (redisCommand.Values != null)
+        {
+            deletedCount = redisCommand.Values.Length == 0
+                ? 0L
+                : await db.HashDeleteAsync(redisCommand.Key, redisCommand.Values, flags).ConfigureAwait(false);
+        }
+        else
+        {
+            deletedCount = await db.HashDeleteAsync(redisCommand.Key, redisCommand.Value, flags).ConfigureAwait(false)
+                ? 1L
+                : 0L;
+        }
+
+        return new RedisValueWrapper(new RedisValueContainer(deletedCount));
+    }
+
+    private static async Task<RedisValueWrapper> HandleSetAddAsync(IDatabase db, RedisDbCommand redisCommand, CommandFlags flags)
+    {
+        long addedCount;
+        if (redisCommand.Values != null)
+        {
+            addedCount = redisCommand.Values.Length == 0
+                ? 0L
+                : await db.SetAddAsync(redisCommand.Key, redisCommand.Values, flags).ConfigureAwait(false);
+        }
+        else
+        {
+            addedCount = await db.SetAddAsync(redisCommand.Key, redisCommand.Value, flags).ConfigureAwait(false)
+                ? 1L
+                : 0L;
+        }
+
+        if (redisCommand.Expiry.HasValue && (redisCommand.Values == null || redisCommand.Values.Length > 0))
+        {
+            await db.KeyExpireAsync(redisCommand.Key, redisCommand.Expiry, ExpireWhen.Always, flags).ConfigureAwait(false);
+        }
+
+        return new RedisValueWrapper(new RedisValueContainer(addedCount));
+    }
+
+    private static async Task<RedisValueWrapper> HandleSetRemoveAsync(IDatabase db, RedisDbCommand redisCommand, CommandFlags flags)
+    {
+        long removedCount;
+        if (redisCommand.Values != null)
+        {
+            removedCount = redisCommand.Values.Length == 0
+                ? 0L
+                : await db.SetRemoveAsync(redisCommand.Key, redisCommand.Values, flags).ConfigureAwait(false);
+        }
+        else
+        {
+            removedCount = await db.SetRemoveAsync(redisCommand.Key, redisCommand.Value, flags).ConfigureAwait(false)
+                ? 1L
+                : 0L;
+        }
+
+        return new RedisValueWrapper(new RedisValueContainer(removedCount));
+    }
+
+    private static async Task<RedisValueWrapper> HandleSortedSetAddAsync(IDatabase db, RedisDbCommand redisCommand, CommandFlags flags)
+    {
+        long addedCount;
+        if (redisCommand.SortedSetEntries != null)
+        {
+            addedCount = redisCommand.SortedSetEntries.Length == 0
+                ? 0L
+                : await db.SortedSetAddAsync(redisCommand.Key, redisCommand.SortedSetEntries, redisCommand.WhenCondition, flags).ConfigureAwait(false);
+        }
+        else
+        {
+            addedCount = await db.SortedSetAddAsync(redisCommand.Key, redisCommand.Value, redisCommand.Score, redisCommand.WhenCondition, flags).ConfigureAwait(false)
+                ? 1L
+                : 0L;
+        }
+
+        if (redisCommand.Expiry.HasValue && (redisCommand.SortedSetEntries == null || redisCommand.SortedSetEntries.Length > 0))
+        {
+            await db.KeyExpireAsync(redisCommand.Key, redisCommand.Expiry, ExpireWhen.Always, flags).ConfigureAwait(false);
+        }
+
+        return new RedisValueWrapper(new RedisValueContainer(addedCount));
+    }
+
+    private static async Task<RedisValueWrapper> HandleSortedSetRemoveAsync(IDatabase db, RedisDbCommand redisCommand, CommandFlags flags)
+    {
+        long removedCount;
+        if (redisCommand.Values != null)
+        {
+            removedCount = redisCommand.Values.Length == 0
+                ? 0L
+                : await db.SortedSetRemoveAsync(redisCommand.Key, redisCommand.Values, flags).ConfigureAwait(false);
+        }
+        else
+        {
+            removedCount = await db.SortedSetRemoveAsync(redisCommand.Key, redisCommand.Value, flags).ConfigureAwait(false)
+                ? 1L
+                : 0L;
+        }
+
+        return new RedisValueWrapper(new RedisValueContainer(removedCount));
+    }
+
+    private static async Task<RedisValueWrapper> HandleStringIncrementAsync(IDatabase db, RedisDbCommand redisCommand, CommandFlags flags)
+    {
+        long next = await db.StringIncrementAsync(redisCommand.Key, redisCommand.IncrementBy, flags).ConfigureAwait(false);
+        if (redisCommand.Expiry.HasValue)
+        {
+            await db.KeyExpireAsync(redisCommand.Key, redisCommand.Expiry, ExpireWhen.Always, flags).ConfigureAwait(false);
+        }
+
+        return new RedisValueWrapper(new RedisValueContainer(next));
     }
 
     private async Task<INpOnWrapperResult> HandleBatchAsync(IDatabase db, RedisDbCommand batchCommand, CommandFlags batchFlags)
@@ -404,17 +617,40 @@ public class RedisDriver : NpOnDbDriver
                     break;
 
                 case ERedisCommand.SetAdd:
-                    opTask = op.Values is { Length: > 0 }
-                        ? batch.SetAddAsync(op.Key, op.Values, opFlags)
-                        : batch.SetAddAsync(op.Key, op.Value, opFlags);
-                    allTasks.Add(opTask);
+                    if (op.Values != null)
+                    {
+                        if (op.Values.Length > 0)
+                        {
+                            opTask = batch.SetAddAsync(op.Key, op.Values, opFlags);
+                            allTasks.Add(opTask);
+                        }
+                    }
+                    else
+                    {
+                        opTask = batch.SetAddAsync(op.Key, op.Value, opFlags);
+                        allTasks.Add(opTask);
+                    }
+                    if (op.Expiry.HasValue)
+                    {
+                        Task expTask = batch.KeyExpireAsync(op.Key, op.Expiry, ExpireWhen.Always, opFlags);
+                        allTasks.Add(expTask);
+                    }
                     break;
 
                 case ERedisCommand.SetRemove:
-                    opTask = op.Values is { Length: > 0 }
-                        ? batch.SetRemoveAsync(op.Key, op.Values, opFlags)
-                        : batch.SetRemoveAsync(op.Key, op.Value, opFlags);
-                    allTasks.Add(opTask);
+                    if (op.Values != null)
+                    {
+                        if (op.Values.Length > 0)
+                        {
+                            opTask = batch.SetRemoveAsync(op.Key, op.Values, opFlags);
+                            allTasks.Add(opTask);
+                        }
+                    }
+                    else
+                    {
+                        opTask = batch.SetRemoveAsync(op.Key, op.Value, opFlags);
+                        allTasks.Add(opTask);
+                    }
                     break;
 
                 case ERedisCommand.SetMembers:
@@ -435,8 +671,110 @@ public class RedisDriver : NpOnDbDriver
                     }
                     break;
 
+                case ERedisCommand.HashGet:
+                    if (op.Values != null)
+                    {
+                        if (op.Values.Length > 0)
+                        {
+                            opTask = batch.HashGetAsync(op.Key, op.Values, opFlags);
+                            allTasks.Add(opTask);
+                        }
+                    }
+                    else
+                    {
+                        opTask = batch.HashGetAsync(op.Key, op.Value, opFlags);
+                        allTasks.Add(opTask);
+                    }
+                    break;
+
+                case ERedisCommand.HashDelete:
+                    if (op.Values != null)
+                    {
+                        if (op.Values.Length > 0)
+                        {
+                            opTask = batch.HashDeleteAsync(op.Key, op.Values, opFlags);
+                            allTasks.Add(opTask);
+                        }
+                    }
+                    else
+                    {
+                        opTask = batch.HashDeleteAsync(op.Key, op.Value, opFlags);
+                        allTasks.Add(opTask);
+                    }
+                    break;
+
                 case ERedisCommand.HashGetAll:
                     opTask = batch.HashGetAllAsync(op.Key, opFlags);
+                    allTasks.Add(opTask);
+                    break;
+
+                case ERedisCommand.StringIncrement:
+                    opTask = batch.StringIncrementAsync(op.Key, op.IncrementBy, opFlags);
+                    allTasks.Add(opTask);
+                    if (op.Expiry.HasValue)
+                    {
+                        Task expTask = batch.KeyExpireAsync(op.Key, op.Expiry, ExpireWhen.Always, opFlags);
+                        allTasks.Add(expTask);
+                    }
+                    break;
+
+                case ERedisCommand.SortedSetAdd:
+                    if (op.SortedSetEntries != null)
+                    {
+                        if (op.SortedSetEntries.Length > 0)
+                        {
+                            opTask = batch.SortedSetAddAsync(op.Key, op.SortedSetEntries, op.WhenCondition, opFlags);
+                            allTasks.Add(opTask);
+                        }
+                    }
+                    else
+                    {
+                        opTask = batch.SortedSetAddAsync(op.Key, op.Value, op.Score, op.WhenCondition, opFlags);
+                        allTasks.Add(opTask);
+                    }
+                    if (op.Expiry.HasValue)
+                    {
+                        Task expTask = batch.KeyExpireAsync(op.Key, op.Expiry, ExpireWhen.Always, opFlags);
+                        allTasks.Add(expTask);
+                    }
+                    break;
+
+                case ERedisCommand.SortedSetRemove:
+                    if (op.Values != null)
+                    {
+                        if (op.Values.Length > 0)
+                        {
+                            opTask = batch.SortedSetRemoveAsync(op.Key, op.Values, opFlags);
+                            allTasks.Add(opTask);
+                        }
+                    }
+                    else
+                    {
+                        opTask = batch.SortedSetRemoveAsync(op.Key, op.Value, opFlags);
+                        allTasks.Add(opTask);
+                    }
+                    break;
+
+                case ERedisCommand.SortedSetRangeByScore:
+                    opTask = batch.SortedSetRangeByScoreAsync(
+                        op.Key,
+                        op.MinScore,
+                        op.MaxScore,
+                        op.ScoreExclude,
+                        op.SortOrder,
+                        op.Skip,
+                        op.Take,
+                        opFlags);
+                    allTasks.Add(opTask);
+                    break;
+
+                case ERedisCommand.SortedSetRemoveRangeByScore:
+                    opTask = batch.SortedSetRemoveRangeByScoreAsync(
+                        op.Key,
+                        op.MinScore,
+                        op.MaxScore,
+                        op.ScoreExclude,
+                        opFlags);
                     allTasks.Add(opTask);
                     break;
             }
@@ -461,8 +799,16 @@ public class RedisDriver : NpOnDbDriver
                     new RedisValueWrapper(new RedisValueContainer(Array.Empty<RedisValue>())),
                 ERedisCommand.SetMembers when lastOpTask is Task<RedisValue[]> t =>
                     new RedisValueWrapper(new RedisValueContainer(await t.ConfigureAwait(false))),
+                ERedisCommand.HashGet when lastOpTask is Task<RedisValue> t =>
+                    new RedisValueWrapper(new RedisValueContainer(await t.ConfigureAwait(false))),
+                ERedisCommand.HashGet when lastOpTask is Task<RedisValue[]> t =>
+                    new RedisValueWrapper(new RedisValueContainer(await t.ConfigureAwait(false))),
+                ERedisCommand.HashGet =>
+                    new RedisValueWrapper(new RedisValueContainer(Array.Empty<RedisValue>())),
                 ERedisCommand.HashGetAll when lastOpTask is Task<HashEntry[]> t =>
                     new RedisHashWrapper(await t.ConfigureAwait(false)),
+                ERedisCommand.SortedSetRangeByScore when lastOpTask is Task<RedisValue[]> t =>
+                    new RedisValueWrapper(new RedisValueContainer(await t.ConfigureAwait(false))),
                 _ => new RedisValueWrapper(new RedisValueContainer(RedisValue.Null))
             };
             return RedisJsonTableWrapper.FromExecuteResult(rawLast, lastOp.CommandTypeTypeType);

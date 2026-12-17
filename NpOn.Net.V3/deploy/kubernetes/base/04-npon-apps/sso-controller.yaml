@@ -94,15 +94,21 @@ spec:
           volumeMounts:
             - name: dp-keys
               mountPath: /home/app/.aspnet
+          startupProbe:
+            httpGet:
+              path: /healthz/live
+              port: 14023
+            failureThreshold: 30
+            periodSeconds: 5
           readinessProbe:
             httpGet:
-              path: /healthz
+              path: /healthz/ready
               port: 14023
             initialDelaySeconds: 5
             periodSeconds: 5
           livenessProbe:
             httpGet:
-              path: /healthz
+              path: /healthz/live
               port: 14023
             initialDelaySeconds: 15
             periodSeconds: 15

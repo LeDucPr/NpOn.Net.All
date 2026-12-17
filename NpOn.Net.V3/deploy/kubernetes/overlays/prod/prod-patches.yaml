@@ -1,0 +1,167 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: npon-common-config
+  namespace: npon-apps
+data:
+  App__IsDevEnvironment: "false"
+  Grpc__EnableCodeFirstReflection: "false"
+  # Internal cluster HTTP is NetworkPolicy-isolated + S2S JWT protected; external clients use TLS Ingress.
+  # Apply overlays/envoy-mesh to upgrade inter-service HTTP/gRPC traffic to SPIFFE mTLS (:15443).
+  EdgeSecurity__RequireHttpsMetadata: "false"
+  LocalQueryCatalog__AutoSeedIfMissing: "false"
+  LocalQueryCatalog__ReadOnlyAfterSeed: "true"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sso-controller
+  namespace: npon-apps
+spec:
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: grafana
+  namespace: npon-observability
+spec:
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: prometheus
+  namespace: npon-observability
+spec:
+  type: ClusterIP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: account-service
+  namespace: npon-apps
+spec:
+  replicas: 2
+  template:
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654
+        runAsGroup: 1654
+        fsGroup: 1654
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: account-service
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          env:
+            - name: JwtIssuer__PrivateKeyPath
+              value: "/run/secrets/jwt/private.pem"
+            - name: JwtIssuer__AllowEphemeralDevKey
+              value: "false"
+            - name: EdgeSecurity__RequireHttpsMetadata
+              value: "false"
+          volumeMounts:
+            - name: dp-keys
+              mountPath: /home/app/.aspnet
+            - name: jwt-signing-key
+              mountPath: /run/secrets/jwt
+              readOnly: true
+      volumes:
+        - name: dp-keys
+          emptyDir: null
+          persistentVolumeClaim:
+            claimName: account-dp-keys
+        - name: jwt-signing-key
+          secret:
+            secretName: npon-jwt-signing-key
+            defaultMode: 0440
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tracker-service
+  namespace: npon-apps
+spec:
+  replicas: 2
+  template:
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654
+        runAsGroup: 1654
+        fsGroup: 1654
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: tracker-service
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          env:
+            - name: EdgeSecurity__RequireHttpsMetadata
+              value: "false"
+            - name: EdgeSecurity__JwksUri
+              value: "http://account-service.npon-apps.svc.cluster.local:40104/.well-known/jwks.json"
+            - name: EdgeSecurity__SnapshotUri
+              value: "http://account-service.npon-apps.svc.cluster.local:40104/internal/edge-auth-snapshot"
+            - name: EdgeSecurity__PermissionSyncUri
+              value: "http://account-service.npon-apps.svc.cluster.local:40104/internal/permission-catalog/sync"
+          volumeMounts:
+            - name: dp-keys
+              mountPath: /home/app/.aspnet
+      volumes:
+        - name: dp-keys
+          emptyDir: null
+          persistentVolumeClaim:
+            claimName: tracker-dp-keys
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sso-controller
+  namespace: npon-apps
+spec:
+  replicas: 2
+  template:
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654
+        runAsGroup: 1654
+        fsGroup: 1654
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: sso-controller
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          env:
+            - name: EdgeSecurity__RequireHttpsMetadata
+              value: "false"
+            - name: EdgeSecurity__JwksUri
+              value: "http://account-service.npon-apps.svc.cluster.local:40104/.well-known/jwks.json"
+          volumeMounts:
+            - name: dp-keys
+              mountPath: /home/app/.aspnet
+      volumes:
+        - name: dp-keys
+          emptyDir: null
+          persistentVolumeClaim:
+            claimName: sso-dp-keys

@@ -23,4 +23,11 @@ public enum ERedisCommand
     [Display(Name = "RefHashGetAll")] RefHashGetAll,
     [Display(Name = "SetHashGetAll")] SetHashGetAll,
     [Display(Name = "Batch")] Batch,
+    [Display(Name = "HashGet")] HashGet,
+    [Display(Name = "HashDelete")] HashDelete,
+    [Display(Name = "SortedSetAdd")] SortedSetAdd,
+    [Display(Name = "SortedSetRemove")] SortedSetRemove,
+    [Display(Name = "SortedSetRangeByScore")] SortedSetRangeByScore,
+    [Display(Name = "SortedSetRemoveRangeByScore")] SortedSetRemoveRangeByScore,
+    [Display(Name = "StringIncrement")] StringIncrement,
 }

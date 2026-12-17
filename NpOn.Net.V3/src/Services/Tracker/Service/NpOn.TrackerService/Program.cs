@@ -7,6 +7,7 @@ using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 using Common.Infrastructures.DbFactories.NpOn.ClickHouseFactory;
 using MicroServices.Tracker.Service.NpOn.ITrackerService;
+using MicroServices.Tracker.Service.NpOn.TrackerService.Security;
 using MicroServices.Tracker.Service.NpOn.TrackerService.Services;
 using MicroServices.Tracker.StorageAdapter.NpOn.TrackerStorageAdapter;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -17,6 +18,7 @@ using NpOn.Hosting.AspNetCore;
 using NpOn.Hosting.AspNetCore.Extensions;
 using NpOn.Hosting.AspNetCore.Options;
 using NpOn.LocalQueryCatalog;
+using NpOn.Security.Jwt;
 using ProtoBuf.Grpc.Server;
 
 namespace MicroServices.Tracker.Service.NpOn.TrackerService;
@@ -100,6 +102,13 @@ public sealed class Program : GrpcWorkerProgram
             services.AddNpOnKafka();
         }
 
+        bool isUseRabbitMq = configuration?.GetValue("Messaging:RabbitMq:Enabled", true) ?? true;
+        if (isUseRabbitMq)
+        {
+            services.AddNpOnRabbitMq();
+            services.TryAddSingleton<IEdgeAuthInvalidationTransport, TrackerRabbitMqEdgeAuthInvalidationTransport>();
+        }
+
         services.AddSingleton<ITrackerLogIngestionQueue, TrackerLogPartitionedQueue>();
         services.AddSingleton<ITrackerLogBatchSink, ClickHouseKafkaTrackerLogSink>();
         services.AddHostedService<TrackerLogBatchWriterService>();
@@ -111,6 +120,12 @@ public sealed class Program : GrpcWorkerProgram
         }
 
         services.AddTransient<ITrackerLogService, TrackerLogService>();
+
+        // Service-entry gRPC authorization + Edge auth sync (zero AccountService coupling) + sorted catalog sync
+        services.AddNpOnGrpcAuthorization(configuration);
+        services.AddNpOnEdgeAuthSync(configuration);
+        services.AddNpOnPermissionCatalogSync(configuration);
+        services.AddNpOnReadinessCheck<TrackerServiceReadinessCheck>();
 
         return Task.CompletedTask;
     }

@@ -28,7 +28,7 @@ data:
   InterService__RequireAuth: "true"
   InterService__ServiceMesh__TrustDomain: "cluster.local"
   InterService__ServiceMesh__TrustedProxyIps: "127.0.0.1,::1"
-  LocalQueryCatalog__AutoSeedIfMissing: "true"
+  LocalQueryCatalog__AutoSeedIfMissing: "false"
   LocalQueryCatalog__ReadOnlyAfterSeed: "true"
   Observability__Tracker__Enabled: "true"
   Observability__Tracker__CapturePayload: "false"

@@ -149,10 +149,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          EXTRA_PROPS=()
+          if [ -n "${{ steps.meta.outputs.upstream_version }}" ]; then
+            EXTRA_PROPS+=("-p:NpOnPackageVersion=${{ steps.meta.outputs.upstream_version }}")
+            EXTRA_PROPS+=("-p:NpOnCoreVersion=${{ steps.meta.outputs.upstream_version }}")
+            EXTRA_PROPS+=("-p:NpOnCoreInfrasVersion=${{ steps.meta.outputs.upstream_version }}")
+            EXTRA_PROPS+=("-p:NpOnPlatformVersion=${{ steps.meta.outputs.upstream_version }}")
+          fi
           dotnet build "${{ inputs.solution_path }}" \
             -c "${{ inputs.configuration }}" \
             --no-restore \
-            -p:UseLocalProjectReferences=false
+            -p:UseLocalProjectReferences=false \
+            "${EXTRA_PROPS[@]}"
 
       - name: Run Unit & Compliance Tests
         shell: bash
@@ -171,11 +179,19 @@ jobs:
           set -euo pipefail
           mkdir -p .npon/packages
           VERSION="${{ steps.meta.outputs.version }}"
+          EXTRA_PROPS=()
+          if [ -n "${{ steps.meta.outputs.upstream_version }}" ]; then
+            EXTRA_PROPS+=("-p:NpOnPackageVersion=${{ steps.meta.outputs.upstream_version }}")
+            EXTRA_PROPS+=("-p:NpOnCoreVersion=${{ steps.meta.outputs.upstream_version }}")
+            EXTRA_PROPS+=("-p:NpOnCoreInfrasVersion=${{ steps.meta.outputs.upstream_version }}")
+            EXTRA_PROPS+=("-p:NpOnPlatformVersion=${{ steps.meta.outputs.upstream_version }}")
+          fi
           dotnet pack "${{ inputs.solution_path }}" \
             -c "${{ inputs.configuration }}" \
             --no-build \
             -o .npon/packages \
             -p:UseLocalProjectReferences=false \
+            "${EXTRA_PROPS[@]}" \
             -p:Version="${VERSION}" \
             -p:PackageVersion="${VERSION}" \
             -p:NpOnPackageVersion="${VERSION}"

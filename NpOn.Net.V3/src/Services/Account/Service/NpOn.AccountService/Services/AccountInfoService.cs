@@ -10,9 +10,12 @@ using MicroServices.Account.StorageAdapter.NpOn.AccountStorageAdapter;
 using Microsoft.Extensions.Logging;
 using NpOn.Grpc.Contracts;
 using NpOn.Hosting.AspNetCore.Services;
+using NpOn.Security.Jwt.Attributes;
 
 namespace MicroServices.Account.Service.NpOn.AccountService.Services;
 
+[PermissionController(EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
+[PermissionRequired]
 public sealed class AccountInfoService(
     IPostgresFactoryWrapper baseRepository,
     IAccountInfoStorageAdapter accountInfoStorageAdapter,

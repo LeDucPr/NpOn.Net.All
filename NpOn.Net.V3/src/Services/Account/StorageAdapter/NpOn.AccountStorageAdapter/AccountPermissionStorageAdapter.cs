@@ -23,6 +23,12 @@ public interface IAccountPermissionStorageAdapter
     Task<bool> AccountPermissionExceptionDeleteOrphaned();
 
     Task<bool> AccountPermissionExceptionsReconcileByControllerCodes(string[] controllerCodes);
+
+    Task<List<AccountPermissionExceptionRModel>?> AccountPermissionExceptionGetAllActive();
+
+    Task<List<AccountPermissionControllerRModel>?> AccountPermissionControllerGetAll();
+
+    Task<List<AccountPermissionControllerRModel>?> AccountPermissionControllerGetByHostCode(string hostCode);
 }
 
 public sealed class AccountPermissionStorageAdapter(
@@ -77,7 +83,7 @@ public sealed class AccountPermissionStorageAdapter(
 
         var result = await postgresFactoryWrapper.Execute(command
             .AddParameterValue("account_id", accountId)
-            .AddParameterValue("controller_codes", controllerCodes.AsArrayJoin())).ConfigureAwait(false);
+            .AddParameterValue("controller_codes", controllerCodes)).ConfigureAwait(false);
         return result.ToList<AccountPermissionExceptionRModel>();
     }
 
@@ -93,7 +99,7 @@ public sealed class AccountPermissionStorageAdapter(
             return null;
 
         var result = await postgresFactoryWrapper.Execute(command
-            .AddParameterValue("codes", codes.AsArrayJoin())).ConfigureAwait(false);
+            .AddParameterValue("codes", codes)).ConfigureAwait(false);
         if (result is not { Status: true })
             return null;
 
@@ -124,9 +130,58 @@ public sealed class AccountPermissionStorageAdapter(
             return false;
 
         var result = await postgresFactoryWrapper.Execute(command
-            .AddParameterValue("controller_codes", controllerCodes.AsArrayJoin())
+            .AddParameterValue("controller_codes", controllerCodes)
             .AddParameterValue("enable_access", (int)EPermissionAccessController.Enable)
             .AddParameterValue("disable_access", (int)EPermissionAccessController.Disable)).ConfigureAwait(false);
         return result?.Status ?? false;
+    }
+
+    public async Task<List<AccountPermissionExceptionRModel>?> AccountPermissionExceptionGetAllActive()
+    {
+        var command = await catalogClient
+            .GetExecCommandAsync(AccountPermissionServiceQueryCode.AccountPermissionExceptionGetAllActive, EDb.Postgres)
+            .ConfigureAwait(false);
+        if (command == null)
+            return null;
+
+        var result = await postgresFactoryWrapper.Execute(command).ConfigureAwait(false);
+        if (result is not { Status: true })
+            return null;
+
+        return result.ToList<AccountPermissionExceptionRModel>() ?? [];
+    }
+
+    public async Task<List<AccountPermissionControllerRModel>?> AccountPermissionControllerGetAll()
+    {
+        var command = await catalogClient
+            .GetExecCommandAsync(AccountPermissionServiceQueryCode.AccountPermissionControllerGetAll, EDb.Postgres)
+            .ConfigureAwait(false);
+        if (command == null)
+            return null;
+
+        var result = await postgresFactoryWrapper.Execute(command).ConfigureAwait(false);
+        if (result is not { Status: true })
+            return null;
+
+        return result.ToList<AccountPermissionControllerRModel>() ?? [];
+    }
+
+    public async Task<List<AccountPermissionControllerRModel>?> AccountPermissionControllerGetByHostCode(string hostCode)
+    {
+        if (string.IsNullOrWhiteSpace(hostCode))
+            return [];
+
+        var command = await catalogClient
+            .GetExecCommandAsync(AccountPermissionServiceQueryCode.AccountPermissionControllerGetByHostCode, EDb.Postgres)
+            .ConfigureAwait(false);
+        if (command == null)
+            return null;
+
+        var result = await postgresFactoryWrapper.Execute(command
+            .AddParameterValue("host_code", hostCode.Trim())).ConfigureAwait(false);
+        if (result is not { Status: true })
+            return null;
+
+        return result.ToList<AccountPermissionControllerRModel>() ?? [];
     }
 }

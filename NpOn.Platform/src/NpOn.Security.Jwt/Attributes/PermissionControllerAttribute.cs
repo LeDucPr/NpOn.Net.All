@@ -6,7 +6,7 @@ namespace NpOn.Security.Jwt.Attributes;
 /// Declares the bitwise permission mask (and optional permission codes) authorized to invoke a controller action.
 /// Accepts integral masks or enum values without coupling to service-specific enum types.
 /// </summary>
-[AttributeUsage(AttributeTargets.Method | AttributeTargets.Property)]
+[AttributeUsage(AttributeTargets.Interface | AttributeTargets.Class | AttributeTargets.Method | AttributeTargets.Property)]
 public sealed class PermissionControllerAttribute : Attribute
 {
     private readonly long _permissionMask;

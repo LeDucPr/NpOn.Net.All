@@ -8,9 +8,13 @@ services:
       - InterService__AllowedIdentities=AccountService
       - Grpc__MaxMessageSizeBytes=31457280
       - Grpc__TimeoutSeconds=60
+      - EdgeSecurity__JwksUri=http://127.0.0.1:15004/.well-known/jwks.json
+      - EdgeSecurity__SnapshotUri=http://127.0.0.1:15004/internal/edge-auth-snapshot
+      - EdgeSecurity__PermissionSyncUri=http://127.0.0.1:15004/internal/permission-catalog/sync
       - ServiceUrls__Account=http://127.0.0.1:15004
       - ServiceUrls__AccountService=http://127.0.0.1:15004
       - ServiceUrls__Tracker=http://127.0.0.1:15003
+      - EdgeSecurity__JwksUri=http://127.0.0.1:15004/.well-known/jwks.json
 
   accountservice:
     environment:
@@ -22,6 +26,9 @@ services:
       - InterService__AllowedIdentities=SSO,AccountService,TrackerService
       - Grpc__MaxMessageSizeBytes=31457280
       - Grpc__TimeoutSeconds=60
+      - EdgeSecurity__JwksUri=http://127.0.0.1:15004/.well-known/jwks.json
+      - EdgeSecurity__SnapshotUri=http://127.0.0.1:15004/internal/edge-auth-snapshot
+      - EdgeSecurity__PermissionSyncUri=http://127.0.0.1:15004/internal/permission-catalog/sync
       - ServiceUrls__Tracker=http://127.0.0.1:15003
 
   trackerservice:
@@ -34,6 +41,9 @@ services:
       - InterService__AllowedIdentities=SSO,AccountService,TrackerService
       - Grpc__MaxMessageSizeBytes=31457280
       - Grpc__TimeoutSeconds=60
+      - EdgeSecurity__JwksUri=http://127.0.0.1:15004/.well-known/jwks.json
+      - EdgeSecurity__SnapshotUri=http://127.0.0.1:15004/internal/edge-auth-snapshot
+      - EdgeSecurity__PermissionSyncUri=http://127.0.0.1:15004/internal/permission-catalog/sync
 
   envoy-sso:
     image: envoyproxy/envoy:v1.31-latest

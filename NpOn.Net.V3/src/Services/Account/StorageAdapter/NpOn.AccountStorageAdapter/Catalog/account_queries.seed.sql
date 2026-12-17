@@ -1,5 +1,5 @@
 -- Local Query Catalog Seed for AccountService (PostgreSQL - EDb.Postgres = 3)
--- Exact 17 Account PG queries migrated from V2 01_account_queries_postgres_yugabyte.sql
+-- 21 Account PG queries (17 core + 4 cold-start/catalog-sync queries)
 
 -- 1. account_get_by_username_or_phone_number_or_email (db_type=3, access_mode=2)
 INSERT OR REPLACE INTO local_query_catalog (id, code, description, exec_func, query, exec_type, service_name, db_type, access_mode)
@@ -346,3 +346,68 @@ INSERT INTO local_query_param (id, catalog_id, field_name, field_type, field_typ
     ('01960000-0015-7003-8001-000000000001', '01960000-0015-7003-8000-000000000000', 'group_ids', -2147483621, 'NpgsqlDbType.Array|Uuid', 0),
     ('01960000-0015-7003-8001-000000000002', '01960000-0015-7003-8000-000000000000', 'page_size', 9, 'NpgsqlDbType.Integer', 1),
     ('01960000-0015-7003-8001-000000000003', '01960000-0015-7003-8000-000000000000', 'page_index', 9, 'NpgsqlDbType.Integer', 2);
+
+-- 18. account_permission_exception_get_all_active (db_type=3, access_mode=2)
+INSERT OR REPLACE INTO local_query_catalog (id, code, description, exec_func, query, exec_type, service_name, db_type, access_mode)
+VALUES (
+    '01960000-0021-7003-8000-000000000000',
+    'account_permission_exception_get_all_active',
+    'Get all permission exceptions for active accounts (cold-start snapshot fallback)',
+    NULL,
+    'SELECT e.*
+FROM public.acc_srv_account_permission_exception e
+JOIN public.acc_srv_account a ON a.id = e.acc_srv_account_id
+WHERE a.status = 1;',
+    1,
+    'AccountService',
+    3,
+    2
+);
+DELETE FROM local_query_param WHERE catalog_id = '01960000-0021-7003-8000-000000000000';
+
+-- 19. account_get_disabled_ids (db_type=3, access_mode=2)
+INSERT OR REPLACE INTO local_query_catalog (id, code, description, exec_func, query, exec_type, service_name, db_type, access_mode)
+VALUES (
+    '01960000-0022-7003-8000-000000000000',
+    'account_get_disabled_ids',
+    'Get all disabled/inactive account IDs (cold-start snapshot fallback)',
+    NULL,
+    'SELECT id FROM public.acc_srv_account WHERE status <> 1;',
+    1,
+    'AccountService',
+    3,
+    2
+);
+DELETE FROM local_query_param WHERE catalog_id = '01960000-0022-7003-8000-000000000000';
+
+-- 20. account_permission_controller_get_all (db_type=3, access_mode=2)
+INSERT OR REPLACE INTO local_query_catalog (id, code, description, exec_func, query, exec_type, service_name, db_type, access_mode)
+VALUES (
+    '01960000-0023-7003-8000-000000000000',
+    'account_permission_controller_get_all',
+    'Get all registered permission controller definitions',
+    NULL,
+    'SELECT * FROM public.acc_srv_account_permission_controller;',
+    1,
+    'AccountService',
+    3,
+    2
+);
+DELETE FROM local_query_param WHERE catalog_id = '01960000-0023-7003-8000-000000000000';
+
+-- 21. account_permission_controller_get_by_host_code (db_type=3, access_mode=2)
+INSERT OR REPLACE INTO local_query_catalog (id, code, description, exec_func, query, exec_type, service_name, db_type, access_mode)
+VALUES (
+    '01960000-0024-7003-8000-000000000000',
+    'account_permission_controller_get_by_host_code',
+    'Get permission controller definitions by host_code',
+    NULL,
+    'SELECT * FROM public.acc_srv_account_permission_controller WHERE host_code = @host_code;',
+    1,
+    'AccountService',
+    3,
+    2
+);
+DELETE FROM local_query_param WHERE catalog_id = '01960000-0024-7003-8000-000000000000';
+INSERT INTO local_query_param (id, catalog_id, field_name, field_type, field_type_string, order_sort) VALUES
+    ('01960000-0024-7003-8001-000000000001', '01960000-0024-7003-8000-000000000000', 'host_code', 22, 'NpgsqlDbType.Varchar', 0);

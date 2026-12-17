@@ -47,4 +47,5 @@ public sealed record EdgeAuthSnapshotRModel
     [ProtoMember(3)] public long CatalogVersion { get; set; }
     [ProtoMember(4)] public List<EdgeAuthPermissionOverrideRModel> PermissionOverrides { get; set; } = [];
     [ProtoMember(5)] public DateTime GeneratedUtc { get; set; } = DateTime.UtcNow;
+    [ProtoMember(6)] public long SnapshotSequence { get; set; }
 }

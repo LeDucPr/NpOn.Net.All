@@ -76,12 +76,42 @@ spec:
                 secretKeyRef:
                   name: npon-interservice-secret
                   key: KAFKA_SASL_PASSWORD
+            - name: RABBITMQ_USER
+              valueFrom:
+                secretKeyRef:
+                  name: npon-interservice-secret
+                  key: RABBITMQ_USER
+            - name: RABBITMQ_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: npon-interservice-secret
+                  key: RABBITMQ_PASSWORD
+            - name: EdgeSecurity__Issuer
+              value: "https://sso.npon.local"
+            - name: EdgeSecurity__Audience
+              value: "npon-api"
+            - name: EdgeSecurity__JwksUri
+              value: "http://account-service.npon-apps.svc.cluster.local:40104/.well-known/jwks.json"
+            - name: EdgeSecurity__SnapshotUri
+              value: "http://account-service.npon-apps.svc.cluster.local:40104/internal/edge-auth-snapshot"
+            - name: EdgeSecurity__PermissionSyncUri
+              value: "http://account-service.npon-apps.svc.cluster.local:40104/internal/permission-catalog/sync"
+            - name: EdgeSecurity__FailClosedOnStoreOutage
+              value: "true"
+            - name: EdgeSecurity__MaxStaleWindowSeconds
+              value: "300"
             - name: Databases__ClickHouse__Enabled
               value: "true"
             - name: Databases__ClickHouse__ConnectionString
               value: "Host=clickhouse.npon-data.svc.cluster.local;Port=8123;User=$(CLICKHOUSE_USER);Password=$(CLICKHOUSE_PASSWORD);Database=np_on_db;"
             - name: Databases__Redis__Enabled
               value: "false"
+            - name: Messaging__RabbitMq__Enabled
+              value: "true"
+            - name: Messaging__RabbitMq__ConnectionString
+              value: "amqp://$(RABBITMQ_USER):$(RABBITMQ_PASSWORD)@rabbitmq.npon-messaging.svc.cluster.local:5672/"
+            - name: Messaging__RabbitMq__ExchangeName
+              value: "npon.edge.auth.invalidation"
             - name: Messaging__Kafka__Enabled
               value: "false"
             - name: Messaging__Kafka__BootstrapServers
@@ -98,15 +128,21 @@ spec:
           volumeMounts:
             - name: dp-keys
               mountPath: /home/app/.aspnet
+          startupProbe:
+            httpGet:
+              path: /healthz/live
+              port: 40013
+            failureThreshold: 30
+            periodSeconds: 5
           readinessProbe:
             httpGet:
-              path: /healthz
+              path: /healthz/ready
               port: 40013
             initialDelaySeconds: 5
             periodSeconds: 5
           livenessProbe:
             httpGet:
-              path: /healthz
+              path: /healthz/live
               port: 40013
             initialDelaySeconds: 15
             periodSeconds: 15

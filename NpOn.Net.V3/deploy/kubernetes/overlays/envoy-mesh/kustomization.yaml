@@ -3,6 +3,7 @@ kind: Kustomization
 
 resources:
   - ../local-dev
+  - service-accounts.yaml
   - envoy-configmap.yaml
 
 patches:

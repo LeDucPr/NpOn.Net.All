@@ -5,11 +5,15 @@ public static class AccountCachingCode
     public const string PrefixCachingAccountPermissionException = "AccountPermissionService.ExceptionPermission.";
     public const string PermissionCatalogVersionKey = "AccountPermissionService.CatalogVersion";
     public const string PrefixCachingRevokedSession = "AccountAuthenticationService.RevokedSession.";
-    public const string RevokedSnapshotHashKey = "AccountAuthenticationService.RevokedSnapshot";
-    public const string DisabledAccountsHashKey = "AccountAuthenticationService.DisabledAccounts";
-    public const string PermissionOverridesHashKey = "AccountPermissionService.OverridesSnapshot";
+    public const string RevokedZSetKey = "AccountAuthenticationService.RevokedZSet";
+    public const string RevokedExpiriesHashKey = "AccountAuthenticationService.RevokedExpiriesHash";
+    public const string DisabledSetKey = "AccountAuthenticationService.DisabledSet";
+    public const string PermissionOverridesHashKey = "AccountPermissionService.OverridesHash";
+    public const string AccountPermissionVersionsHashKey = "AccountPermissionService.AccountVersionsHash";
     public const string ActiveSessionsPrefix = "AccountAuthenticationService.ActiveSessions.";
     public const string AccountPermissionVersionPrefix = "AccountPermissionService.AccountVersion.";
+    public const string EdgeAuthSnapshotHydratedKey = "AccountAuthSnapshot.Hydrated";
+    public const string EdgeAuthSnapshotSequenceKey = "AccountAuthSnapshot.Sequence";
 }
 
 public static class AuthenServiceQueryCode
@@ -20,6 +24,7 @@ public static class AuthenServiceQueryCode
     public const string AccountLoginInfoGetBySessionId = "account_login_info_get_by_session_id";
     public const string AccountGetById = "account_get_by_id";
     public const string AccountGetByIds = "account_get_by_ids";
+    public const string AccountGetDisabledIds = "account_get_disabled_ids";
 }
 
 public static class AccountServiceQueryCode
@@ -43,6 +48,12 @@ public static class AccountPermissionServiceQueryCode
         "account_permission_exception_delete_orphaned";
     public const string AccountPermissionExceptionsReconcile =
         "account_permission_exception_reconcile";
+    public const string AccountPermissionExceptionGetAllActive =
+        "account_permission_exception_get_all_active";
+    public const string AccountPermissionControllerGetAll =
+        "account_permission_controller_get_all";
+    public const string AccountPermissionControllerGetByHostCode =
+        "account_permission_controller_get_by_host_code";
 }
 
 public static class AccountGroupServiceCode

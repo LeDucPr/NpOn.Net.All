@@ -11,6 +11,7 @@ FEED_OVERRIDE=""
 USE_TIMESTAMP=0
 PUSH_URL=""
 API_KEY="${NPON_NUGET_TOKEN:-}"
+KEEP_VERSIONS=2
 
 usage() {
   cat <<'EOF'
@@ -23,6 +24,7 @@ Options:
       --timestamp                      Use 3.0.0-local.<UTC_YYYYMMDDHHMMSS> instead of SHA-256 dev suffix
       --push-url <url>                 Optional remote NuGet v3 URL to push .nupkg files
       --api-key <key>                  Optional API key for --push-url (defaults to $NPON_NUGET_TOKEN)
+      --keep-versions <n>              Keep newest N 3.0.0-dev.*/3.0.0-local.* versions (default: 2)
   -h, --help                           Show this help
 EOF
 }
@@ -53,6 +55,10 @@ while [ "$#" -gt 0 ]; do
       API_KEY="${2:?Missing value for $1}"
       shift 2
       ;;
+    --keep-versions)
+      KEEP_VERSIONS="${2:?Missing value for $1}"
+      shift 2
+      ;;
     -h|--help)
       usage
       exit 0
@@ -73,6 +79,11 @@ require_cmd() {
 }
 
 require_cmd dotnet
+
+if ! [[ "${KEEP_VERSIONS}" =~ ^[0-9]+$ ]] || [ "${KEEP_VERSIONS}" -lt 1 ]; then
+  echo "ERROR: --keep-versions must be an integer >= 1 (got '${KEEP_VERSIONS}')." >&2
+  exit 1
+fi
 
 normalize_slashes() {
   printf '%s' "$1" | tr '\\' '/'
@@ -231,6 +242,80 @@ dotnet pack "NpOn.Platform/NpOn.Platform.slnx" \
 
 printf '%s\n' "${VERSION}" > "${FEED_DIR}/.npon-feed-version"
 echo "==> Packed version ${VERSION} into ${FEED_DIR}"
+
+prune_old_feed_versions() {
+  local keep="$1"
+  local current_ver="$2"
+  local feed_dir="$3"
+  local tmp_list
+  tmp_list="$(mktemp)"
+
+  shopt -s nullglob
+  local pkg_files=("${feed_dir}"/*.nupkg "${feed_dir}"/*.snupkg)
+  shopt -u nullglob
+  if [ "${#pkg_files[@]}" -eq 0 ]; then
+    rm -f "${tmp_list}"
+    return 0
+  fi
+
+  local f base ver mtime
+  for f in "${pkg_files[@]}"; do
+    base="$(basename "${f}")"
+    if [[ "${base}" =~ ^.+\.(3\.0\.0-(dev|local)\.[0-9A-Za-z-]+)\.(nupkg|snupkg)$ ]]; then
+      ver="${BASH_REMATCH[1]}"
+      mtime="$(stat -c '%Y' "${f}" 2>/dev/null || stat -f '%m' "${f}" 2>/dev/null || echo 0)"
+      printf '%s\t%s\t%s\n' "${mtime}" "${ver}" "${f}" >> "${tmp_list}"
+    fi
+  done
+
+  if [ ! -s "${tmp_list}" ]; then
+    rm -f "${tmp_list}"
+    return 0
+  fi
+
+  local keep_vers=()
+  if grep -q $'\t'"${current_ver}"$'\t' "${tmp_list}"; then
+    keep_vers+=("${current_ver}")
+  fi
+
+  while IFS= read -r ver; do
+    [ -z "${ver}" ] && continue
+    local already=0
+    local kv
+    for kv in "${keep_vers[@]+"${keep_vers[@]}"}"; do
+      if [ "${kv}" = "${ver}" ]; then
+        already=1
+        break
+      fi
+    done
+    if [ "${already}" -eq 0 ] && [ "${#keep_vers[@]}" -lt "${keep}" ]; then
+      keep_vers+=("${ver}")
+    fi
+  done < <(LC_ALL=C sort -t $'\t' -k1,1nr "${tmp_list}" | awk -F '\t' '!seen[$2]++ {print $2}')
+
+  local pruned_files=0
+  while IFS=$'\t' read -r _mtime ver filepath; do
+    local should_keep=0
+    local kv
+    for kv in "${keep_vers[@]+"${keep_vers[@]}"}"; do
+      if [ "${kv}" = "${ver}" ]; then
+        should_keep=1
+        break
+      fi
+    done
+    if [ "${should_keep}" -eq 0 ]; then
+      rm -f "${filepath}"
+      pruned_files=$((pruned_files + 1))
+    fi
+  done < "${tmp_list}"
+
+  rm -f "${tmp_list}"
+  if [ "${pruned_files}" -gt 0 ]; then
+    echo "==> Retention pruning: removed ${pruned_files} old package file(s), kept ${#keep_vers[@]} version(s)."
+  fi
+}
+
+prune_old_feed_versions "${KEEP_VERSIONS}" "${VERSION}" "${FEED_DIR}"
 
 if [ -n "${PUSH_URL}" ]; then
   if [ -z "${API_KEY}" ]; then

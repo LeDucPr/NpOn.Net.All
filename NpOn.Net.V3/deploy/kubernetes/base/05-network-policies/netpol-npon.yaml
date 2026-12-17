@@ -131,9 +131,11 @@ spec:
         - protocol: TCP
           port: 40004  # AccountService gRPC
         - protocol: TCP
-          port: 40104  # AccountService HTTP (/.well-known/jwks.json, /healthz, /metrics)
+          port: 40104  # AccountService HTTP (/.well-known/jwks.json, /internal/*, /healthz/*, /metrics)
         - protocol: TCP
           port: 14023  # SSO internal
+        - protocol: TCP
+          port: 15443  # Envoy mTLS mesh-grpc
     # Allow Prometheus scrapes from npon-observability
     - from:
         - namespaceSelector:

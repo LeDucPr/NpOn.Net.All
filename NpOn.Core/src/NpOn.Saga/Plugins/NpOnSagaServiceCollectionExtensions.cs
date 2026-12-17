@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Common.Extensions.NpOn.Saga;
 
@@ -109,6 +110,11 @@ public static class NpOnSagaServiceCollectionExtensions
         return flushOptions;
     }
 
+    private sealed class SharedOutboxRelayOptionsHolder(SagaOutboxRelayOptions options)
+    {
+        public SagaOutboxRelayOptions Options { get; } = options;
+    }
+
     /// <summary>
     /// Shared idempotent registration helper for <see cref="SagaOutboxRelayWorker"/>.
     /// </summary>
@@ -118,18 +124,52 @@ public static class NpOnSagaServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
 
-        var options = builder.Services
-            .Where(static d => d.ServiceType == typeof(SagaOutboxRelayOptions) && d.ImplementationInstance is SagaOutboxRelayOptions)
-            .Select(static d => (SagaOutboxRelayOptions)d.ImplementationInstance!)
+        var holder = builder.Services
+            .Where(static d => d.ServiceType == typeof(SharedOutboxRelayOptionsHolder) &&
+                               d.ImplementationInstance is SharedOutboxRelayOptionsHolder)
+            .Select(static d => (SharedOutboxRelayOptionsHolder)d.ImplementationInstance!)
             .FirstOrDefault();
 
-        if (options == null)
+        if (holder == null)
         {
-            options = new SagaOutboxRelayOptions();
-            builder.Services.AddSingleton(options);
+            var existingDirect = builder.Services
+                .Where(static d => d.ServiceType == typeof(SagaOutboxRelayOptions) &&
+                                   d.ImplementationInstance is SagaOutboxRelayOptions)
+                .Select(static d => (SagaOutboxRelayOptions)d.ImplementationInstance!)
+                .FirstOrDefault();
+
+            holder = new SharedOutboxRelayOptionsHolder(existingDirect ?? new SagaOutboxRelayOptions());
+            builder.Services.AddSingleton(holder);
         }
 
+        SagaOutboxRelayOptions options = holder.Options;
         configure?.Invoke(options);
+
+        for (int i = builder.Services.Count - 1; i >= 0; i--)
+        {
+            var d = builder.Services[i];
+            if (d.ServiceType == typeof(SagaOutboxRelayOptions) && d.ImplementationInstance is SagaOutboxRelayOptions)
+            {
+                builder.Services.RemoveAt(i);
+            }
+        }
+
+        builder.Services.TryAddSingleton<SagaOutboxRelayOptions>(static sp =>
+        {
+            var shared = sp.GetRequiredService<SharedOutboxRelayOptionsHolder>().Options;
+            foreach (var cfg in sp.GetServices<IConfigureOptions<SagaOutboxRelayOptions>>())
+            {
+                cfg.Configure(shared);
+            }
+            foreach (var post in sp.GetServices<IPostConfigureOptions<SagaOutboxRelayOptions>>())
+            {
+                post.PostConfigure(Options.DefaultName, shared);
+            }
+            return shared;
+        });
+
+        builder.Services.TryAddSingleton<IOptions<SagaOutboxRelayOptions>>(
+            static sp => Options.Create(sp.GetRequiredService<SagaOutboxRelayOptions>()));
 
         builder.Services.TryAddSingleton(sp => new SagaOutboxRelayWorker(
             outboxStore: sp.GetService<ISagaOutboxStore>(),

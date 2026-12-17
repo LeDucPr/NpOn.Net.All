@@ -10,42 +10,44 @@ public sealed record EdgeSecurityOptions
     public const string SectionName = "EdgeSecurity";
 
     [Required]
-    public string Issuer { get; init; } = "https://sso.npon.local";
+    public string Issuer { get; set; } = "https://sso.npon.local";
 
     [Required]
-    public string Audience { get; init; } = "npon-api";
+    public string Audience { get; set; } = "npon-api";
 
     [Required]
-    public string JwksUri { get; init; } = "http://account-service.npon-apps.svc.cluster.local:40104/.well-known/jwks.json";
+    public string JwksUri { get; set; } = "http://account-service.npon-apps.svc.cluster.local:40104/.well-known/jwks.json";
 
-    public bool RequireHttpsMetadata { get; init; }
-    public bool FailClosedOnStoreOutage { get; init; } = true;
+    public bool RequireHttpsMetadata { get; set; }
+    public bool FailClosedOnStoreOutage { get; set; } = true;
 
     [Range(1, 86400)]
-    public int MaxStaleWindowSeconds { get; init; } = 300;
+    public int MaxStaleWindowSeconds { get; set; } = 300;
 
     [Range(5, 86400)]
-    public int JwksRefreshIntervalSeconds { get; init; } = 300;
+    public int JwksRefreshIntervalSeconds { get; set; } = 300;
 
     [Range(1, 300)]
-    public int JwksRefreshCooldownSeconds { get; init; } = 15;
+    public int JwksRefreshCooldownSeconds { get; set; } = 15;
 
     [Range(1, 120)]
-    public int JwksRequestTimeoutSeconds { get; init; } = 10;
+    public int JwksRequestTimeoutSeconds { get; set; } = 10;
 
     [Range(1, 86400)]
-    public int KeyOverlapRetentionSeconds { get; init; } = 1800;
+    public int KeyOverlapRetentionSeconds { get; set; } = 1800;
 
     [Range(100, 1_000_000)]
-    public int MaxRevokedEntries { get; init; } = 100_000;
+    public int MaxRevokedEntries { get; set; } = 100_000;
 
     [Range(0, 300)]
-    public int ClockSkewSeconds { get; init; } = 5;
+    public int ClockSkewSeconds { get; set; } = 5;
 
-    public string[] ValidIssuers { get; init; } = [];
-    public string[] ValidAudiences { get; init; } = [];
-    public string[] PublicDownloadPrefixes { get; init; } = [];
-    public string[] AnonymousPathPrefixes { get; init; } = ["/.well-known/jwks.json", "/healthz", "/metrics"];
+    public string[] ValidIssuers { get; set; } = [];
+    public string[] ValidAudiences { get; set; } = [];
+    public string[] PublicDownloadPrefixes { get; set; } = [];
+    public string[] AnonymousPathPrefixes { get; set; } = ["/.well-known/jwks.json", "/healthz", "/metrics"];
+    public string? SnapshotUri { get; set; }
+    public string? PermissionSyncUri { get; set; }
 }
 
 /// <summary>

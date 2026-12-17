@@ -82,7 +82,7 @@ public sealed class AccountController(
         }).ConfigureAwait(false);
     }
 
-    [PermissionController(EPermission.Administrator)]
+    [PermissionController(EPermission.SystemAdministrator, EPermission.Administrator)]
     [PermissionRequired]
     [HttpPost]
     public async Task<CommonApiResponse<string>> ChangeAccountStatus([FromBody] AccountChangeStatusRequest request)
@@ -108,7 +108,7 @@ public sealed class AccountController(
         }).ConfigureAwait(false);
     }
 
-    [PermissionController(EPermission.Administrator)]
+    [PermissionController(EPermission.SystemAdministrator, EPermission.Administrator)]
     [PermissionRequired]
     [HttpPost]
     public async Task<CommonApiResponse<object>> ChangePassword([FromBody] ChangeAccountPasswordRequest request)
@@ -211,11 +211,11 @@ public sealed class AccountController(
             }
 
             EdgeSecurityOptions opts = edgeSecurityOptions.Value;
-            if (opts.FailClosedOnStoreOutage && IsRevocationStoreOutage(opts))
+            if (revocationCache.IsCapacityExceeded || (opts.FailClosedOnStoreOutage && IsRevocationStoreOutage(opts)))
             {
                 if (HttpContext != null)
                     HttpContext.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
-                response.SetFail("Edge revocation store is unavailable or stale.");
+                response.SetFail("Edge revocation store is unavailable, stale, or capacity exceeded.");
                 return;
             }
 
@@ -321,8 +321,8 @@ public sealed class AccountController(
         }).ConfigureAwait(false);
     }
 
-    [PermissionController(EPermission.Administrator)]
-    [PermissionRequired("Add/Change Permission for user (API)", EPermission.Administrator)]
+    [PermissionController(EPermission.SystemAdministrator, EPermission.Administrator)]
+    [PermissionRequired("Add/Change Permission for user (API)", EPermission.SystemAdministrator, EPermission.Administrator)]
     [HttpPost]
     public async Task<CommonApiResponse<string>> ChangePermission(
         [FromBody] AccountPermissionAddOrChangeRequest request)
@@ -361,7 +361,7 @@ public sealed class AccountController(
         }).ConfigureAwait(false);
     }
 
-    [PermissionController(EPermission.Administrator)]
+    [PermissionController(EPermission.SystemAdministrator, EPermission.Administrator)]
     [PermissionRequired]
     [HttpPost]
     public async Task<CommonApiResponse<string>> ChangePermissionMany(

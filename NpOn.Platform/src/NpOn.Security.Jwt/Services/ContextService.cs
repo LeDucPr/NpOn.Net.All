@@ -118,16 +118,34 @@ public class ContextService(
     public ValueTask<(bool IsValid, ClaimsPrincipal? Principal)> ValidateTokenAsync(
         string token,
         CancellationToken cancellationToken = default) =>
-        ValidateTokenInternalAsync(token, validateLifetime: true, cancellationToken);
+        ValidateTokenAsync(token, jwksKeyProvider, edgeSecurityOptions.Value, logger, validateLifetime: true, cancellationToken);
 
     public ValueTask<(bool IsValid, ClaimsPrincipal? Principal)> TryValidateTokenIgnoringLifetimeAsync(
         string token,
         CancellationToken cancellationToken = default) =>
-        ValidateTokenInternalAsync(token, validateLifetime: false, cancellationToken);
+        ValidateTokenAsync(token, jwksKeyProvider, edgeSecurityOptions.Value, logger, validateLifetime: false, cancellationToken);
+
+    public async ValueTask<bool> HasSigningKeysAsync(CancellationToken cancellationToken = default)
+    {
+        IReadOnlyCollection<SecurityKey> keys = await jwksKeyProvider
+            .GetSigningKeysAsync(kid: null, cancellationToken)
+            .ConfigureAwait(false);
+        return keys.Count > 0;
+    }
+
+    public static ValueTask<(bool IsValid, ClaimsPrincipal? Principal)> ValidateTokenAsync(
+        string token,
+        IJwksKeyProvider jwksKeyProvider,
+        EdgeSecurityOptions opts,
+        ILogger? logger = null,
+        bool validateLifetime = true,
+        CancellationToken cancellationToken = default) =>
+        ValidateTokenInternalAsync(token, jwksKeyProvider, opts, logger, validateLifetime, cancellationToken);
 
     public bool ValidateToken(string token, out ClaimsPrincipal? claimsPrincipal)
     {
-        (bool isValid, ClaimsPrincipal? principal) = ValidateTokenInternalAsync(token, validateLifetime: true, CancellationToken.None)
+        (bool isValid, ClaimsPrincipal? principal) = ValidateTokenAsync(
+                token, jwksKeyProvider, edgeSecurityOptions.Value, logger, validateLifetime: true, CancellationToken.None)
             .AsTask()
             .GetAwaiter()
             .GetResult();
@@ -137,7 +155,8 @@ public class ContextService(
 
     public bool TryValidateTokenIgnoringLifetime(string token, out ClaimsPrincipal? claimsPrincipal)
     {
-        (bool isValid, ClaimsPrincipal? principal) = ValidateTokenInternalAsync(token, validateLifetime: false, CancellationToken.None)
+        (bool isValid, ClaimsPrincipal? principal) = ValidateTokenAsync(
+                token, jwksKeyProvider, edgeSecurityOptions.Value, logger, validateLifetime: false, CancellationToken.None)
             .AsTask()
             .GetAwaiter()
             .GetResult();
@@ -145,8 +164,11 @@ public class ContextService(
         return isValid;
     }
 
-    private async ValueTask<(bool IsValid, ClaimsPrincipal? Principal)> ValidateTokenInternalAsync(
+    private static async ValueTask<(bool IsValid, ClaimsPrincipal? Principal)> ValidateTokenInternalAsync(
         string token,
+        IJwksKeyProvider jwksKeyProvider,
+        EdgeSecurityOptions opts,
+        ILogger? logger,
         bool validateLifetime,
         CancellationToken cancellationToken)
     {
@@ -173,7 +195,6 @@ public class ContextService(
                 return (false, null);
             }
 
-            EdgeSecurityOptions opts = edgeSecurityOptions.Value;
             TokenValidationParameters validationParameters = BuildValidationParameters(opts, keys, validateLifetime);
 
             TokenValidationResult result = await TokenHandler
@@ -184,7 +205,7 @@ public class ContextService(
             {
                 if (result.Exception != null)
                 {
-                    logger.LogWarning(result.Exception, "JWT validation failed: {Message}", result.Exception.Message);
+                    logger?.LogWarning(result.Exception, "JWT validation failed: {Message}", result.Exception.Message);
                 }
 
                 return (false, null);
@@ -194,7 +215,7 @@ public class ContextService(
         }
         catch (Exception exception)
         {
-            logger.LogWarning(exception, "JWT validation exception: {Message}", exception.Message);
+            logger?.LogWarning(exception, "JWT validation exception: {Message}", exception.Message);
             return (false, null);
         }
     }
@@ -267,5 +288,5 @@ public class ContextService(
         ?? throw new InvalidOperationException("No active HttpContext is available.");
 
     public string GenControllerCodeFormula(string hostCode, string controller, string action) =>
-        $"{hostCode}.{controller}.{action}";
+        PermissionControllerCodeFormatter.Format(hostCode, controller, action);
 }

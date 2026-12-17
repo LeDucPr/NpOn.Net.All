@@ -1,6 +1,9 @@
 param(
     [string]$TrustDomain = "cluster.local",
     [string]$Namespace = "default",
+    [string]$K8sNamespace = "npon-apps",
+    [ValidateSet("all", "docker", "k8s")]
+    [string]$Target = "all",
     [int]$Days = 365
 )
 
@@ -37,43 +40,66 @@ CN = NpOn-ServiceMesh
 "@ | Set-Content -Path $tmpCnf -Encoding Ascii
 
     try {
-        & $opensslPath req -x509 -newkey rsa:4096 -nodes -sha256 -days 3650 `
-            -config $tmpCnf -keyout $caKey -out $caCrt -subj "/CN=NpOn-ServiceMesh-CA" `
-            -addext "basicConstraints=critical,CA:TRUE" `
-            -addext "keyUsage=critical,keyCertSign,cRLSign"
-        if ($LASTEXITCODE -ne 0) { throw "Failed to generate CA certificate." }
+        if (-not (Test-Path $caKey) -or -not (Test-Path $caCrt)) {
+            & $opensslPath req -x509 -newkey rsa:4096 -nodes -sha256 -days 3650 `
+                -config $tmpCnf -keyout $caKey -out $caCrt -subj "/CN=NpOn-ServiceMesh-CA" `
+                -addext "basicConstraints=critical,CA:TRUE" `
+                -addext "keyUsage=critical,keyCertSign,cRLSign"
+            if ($LASTEXITCODE -ne 0) { throw "Failed to generate CA certificate." }
+        }
 
-        $services = @(
-            @{ Name = "sso"; Envoy = "envoy-sso" },
-            @{ Name = "accountservice"; Envoy = "envoy-account" },
-            @{ Name = "trackerservice"; Envoy = "envoy-tracker" }
-        )
+        function Issue-MeshSvid {
+            param(
+                [string]$FilePrefix,
+                [string]$ServiceAccount,
+                [string]$Ns,
+                [string[]]$ExtraDns
+            )
+            $spiffe = "spiffe://$TrustDomain/ns/$Ns/sa/$ServiceAccount"
+            $extFile = Join-Path $certsDir "$FilePrefix.ext"
+            $csrFile = Join-Path $certsDir "$FilePrefix.csr"
+            $keyFile = Join-Path $certsDir "$FilePrefix.key"
+            $crtFile = Join-Path $certsDir "$FilePrefix.crt"
 
-        foreach ($svc in $services) {
-            $name = $svc.Name
-            $envoy = $svc.Envoy
-            $spiffe = "spiffe://$TrustDomain/ns/$Namespace/sa/$name"
-            $extFile = Join-Path $certsDir "$name.ext"
-            $csrFile = Join-Path $certsDir "$name.csr"
-            $keyFile = Join-Path $certsDir "$name.key"
-            $crtFile = Join-Path $certsDir "$name.crt"
+            $sanParts = New-Object System.Collections.Generic.List[string]
+            $sanParts.Add("URI:$spiffe")
+            $sanParts.Add("DNS:$ServiceAccount")
+            foreach ($d in $ExtraDns) {
+                if (-not [string]::IsNullOrWhiteSpace($d)) {
+                    $sanParts.Add("DNS:$d")
+                }
+            }
+            $sanParts.Add("DNS:localhost")
+            $sanParts.Add("IP:127.0.0.1")
 
             @"
 basicConstraints=CA:FALSE
 keyUsage=critical,digitalSignature,keyEncipherment
 extendedKeyUsage=serverAuth,clientAuth
-subjectAltName=URI:$spiffe,DNS:$name,DNS:$envoy,DNS:localhost,IP:127.0.0.1
+subjectAltName=$($sanParts -join ",")
 "@ | Set-Content -Path $extFile -Encoding Ascii
 
-            & $opensslPath req -new -newkey rsa:2048 -nodes -config $tmpCnf -keyout $keyFile -out $csrFile -subj "/CN=$name"
-            if ($LASTEXITCODE -ne 0) { throw "Failed to create CSR for $name" }
+            & $opensslPath req -new -newkey rsa:2048 -nodes -config $tmpCnf -keyout $keyFile -out $csrFile -subj "/CN=$ServiceAccount"
+            if ($LASTEXITCODE -ne 0) { throw "Failed to create CSR for $FilePrefix" }
 
             & $opensslPath x509 -req -in $csrFile -CA $caCrt -CAkey $caKey -CAcreateserial `
                 -out $crtFile -days $Days -sha256 -extfile $extFile
-            if ($LASTEXITCODE -ne 0) { throw "Failed to sign certificate for $name" }
+            if ($LASTEXITCODE -ne 0) { throw "Failed to sign certificate for $FilePrefix" }
 
             Remove-Item $extFile, $csrFile -Force -ErrorAction SilentlyContinue
-            Write-Host "  -> Issued $name ($spiffe)" -ForegroundColor Green
+            Write-Host "  -> Issued $FilePrefix ($spiffe)" -ForegroundColor Green
+        }
+
+        if ($Target -eq "all" -or $Target -eq "docker") {
+            Issue-MeshSvid -FilePrefix "sso" -ServiceAccount "sso" -Ns $Namespace -ExtraDns @("envoy-sso")
+            Issue-MeshSvid -FilePrefix "accountservice" -ServiceAccount "accountservice" -Ns $Namespace -ExtraDns @("envoy-account")
+            Issue-MeshSvid -FilePrefix "trackerservice" -ServiceAccount "trackerservice" -Ns $Namespace -ExtraDns @("envoy-tracker")
+        }
+
+        if ($Target -eq "all" -or $Target -eq "k8s") {
+            Issue-MeshSvid -FilePrefix "k8s-sso-controller" -ServiceAccount "sso-controller" -Ns $K8sNamespace -ExtraDns @("sso-controller.$K8sNamespace.svc.cluster.local")
+            Issue-MeshSvid -FilePrefix "k8s-account-service" -ServiceAccount "account-service" -Ns $K8sNamespace -ExtraDns @("account-service.$K8sNamespace.svc.cluster.local")
+            Issue-MeshSvid -FilePrefix "k8s-tracker-service" -ServiceAccount "tracker-service" -Ns $K8sNamespace -ExtraDns @("tracker-service.$K8sNamespace.svc.cluster.local")
         }
     }
     finally {
@@ -82,7 +108,7 @@ subjectAltName=URI:$spiffe,DNS:$name,DNS:$envoy,DNS:localhost,IP:127.0.0.1
 }
 else {
     Write-Host "[ENVOY CERTS] Local openssl not found; falling back to Docker alpine/openssl..." -ForegroundColor Yellow
-    docker run --rm -v "${PSScriptRoot}:/work" -w /work -e TRUST_DOMAIN="$TrustDomain" -e NAMESPACE="$Namespace" -e DAYS="$Days" alpine/openssl sh /work/gen-certs.sh
+    docker run --rm -v "${PSScriptRoot}:/work" -w /work -e TRUST_DOMAIN="$TrustDomain" -e NAMESPACE="$Namespace" -e K8S_NAMESPACE="$K8sNamespace" -e TARGET="$Target" -e DAYS="$Days" alpine/openssl sh -c "apk add --no-cache bash >/dev/null && bash /work/gen-certs.sh"
     if ($LASTEXITCODE -ne 0) { throw "Docker alpine/openssl certificate generation failed." }
 }
 

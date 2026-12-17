@@ -85,6 +85,12 @@ jobs:
           fi
           dotnet restore NpOn.Net.V3.slnx -p:UseLocalProjectReferences=false "${EXTRA_PROPS[@]}"
 
+      - name: Build SQLite Query Catalogs
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/build-query-catalogs.sh
+
       - name: Log in to GitHub Container Registry (GHCR)
         if: env.SHOULD_PUSH == 'true'
         uses: docker/login-action@v3
@@ -97,6 +103,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          EXTRA_PROPS=()
+          if [ -n "${UPSTREAM_VERSION}" ]; then
+            EXTRA_PROPS+=("-p:NpOnPackageVersion=${UPSTREAM_VERSION}")
+            EXTRA_PROPS+=("-p:NpOnCoreVersion=${UPSTREAM_VERSION}")
+            EXTRA_PROPS+=("-p:NpOnCoreInfrasVersion=${UPSTREAM_VERSION}")
+            EXTRA_PROPS+=("-p:NpOnPlatformVersion=${UPSTREAM_VERSION}")
+          fi
           SHORT_SHA="${GITHUB_SHA:0:8}"
           declare -A SERVICES=(
             ["npon-v3-sso"]="src/Gateways/NpOn.SSO/NpOn.SSO.csproj"
@@ -110,6 +123,7 @@ jobs:
               dotnet publish "${csproj}" \
                 -t:PublishContainer -c Release --no-restore \
                 -p:UseLocalProjectReferences=false \
+                "${EXTRA_PROPS[@]}" \
                 -p:ContainerBaseImage=mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled \
                 -p:ContainerRegistry=ghcr.io \
                 -p:ContainerRepository="${OWNER_LOWER}/${image_name}" \
@@ -119,6 +133,7 @@ jobs:
               dotnet publish "${csproj}" \
                 -t:PublishContainer -c Release --no-restore \
                 -p:UseLocalProjectReferences=false \
+                "${EXTRA_PROPS[@]}" \
                 -p:ContainerBaseImage=mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled \
                 -p:ContainerArchiveOutputPath="artifacts/containers/${image_name}.tar.gz" \
                 -p:ContainerImageTag="ci-${SHORT_SHA}"

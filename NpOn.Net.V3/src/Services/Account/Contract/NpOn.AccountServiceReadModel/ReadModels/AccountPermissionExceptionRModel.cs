@@ -40,6 +40,7 @@ public sealed record AccountPermissionExceptionCacheState
     [ProtoMember(2)] public long BasePermissionMask { get; set; }
     [ProtoMember(3)] public bool IsAccountActive { get; set; }
     [ProtoMember(4)] public List<AccountPermissionExceptionCacheItem> Exceptions { get; set; } = [];
+    [ProtoMember(5)] public long PermissionVersion { get; set; }
 }
 
 /// <summary>

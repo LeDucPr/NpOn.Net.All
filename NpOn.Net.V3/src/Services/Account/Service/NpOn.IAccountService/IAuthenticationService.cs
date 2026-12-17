@@ -24,9 +24,11 @@ public interface IAuthenticationService
     [OperationContract]
     Task<CommonResponse<AccountLoginRModel>> RefreshToken(AccountRefreshTokenQuery query);
 
+    [Obsolete("Deprecated in V3; use Stateless Edge Auth (JWKS + EdgeAuthSnapshot).")]
     [OperationContract]
     Task<CommonResponse<AccountLoginRModel>> GetLogonTokenBySessionId(AccountGetLogonInfoBySessionIdQuery query);
 
+    [Obsolete("Deprecated in V3; use Stateless Edge Auth (JWKS + EdgeAuthSnapshot).")]
     [OperationContract]
     Task<CommonResponse<bool>> IsValidLogonPermissionExceptionControllers(
         AccountPermissionExceptionCachingCheckValidQuery query);

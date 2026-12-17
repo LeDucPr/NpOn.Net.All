@@ -65,6 +65,9 @@ public sealed class SagaOutboxRelayOptions
 public sealed class SagaOutboxRelayWorker : BackgroundService
 {
     private const int MaxTrackedReturns = 10_000;
+    private const int MinPollIntervalMs = 50;
+    private const int MaxBackoffDelayMs = 10_000;
+    private const int MaxBackoffShift = 6;
 
     private readonly ISagaOutboxStore? _outboxStore;
     private readonly ISagaOutboxTransport? _transport;
@@ -131,14 +134,25 @@ public sealed class SagaOutboxRelayWorker : BackgroundService
             "SagaOutboxRelayWorker started (Exchange={Exchange}, DLX={Dlx}, BatchSize={BatchSize}, PollIntervalMs={PollMs}).",
             _options.ExchangeName, _options.DeadLetterExchangeName, _options.BatchSize, _options.PollIntervalMs);
 
+        int consecutiveFailures = 0;
+
         while (!stoppingToken.IsCancellationRequested)
         {
+            bool cycleFailed = false;
             try
             {
                 await RecoverStaleClaimsIfDueAsync(stoppingToken).ConfigureAwait(false);
-                int processed = await ProcessBatchAsync(stoppingToken).ConfigureAwait(false);
-                if (processed >= _options.BatchSize)
-                    continue;
+                (int processed, bool transportFailed) = await ProcessBatchCoreAsync(stoppingToken).ConfigureAwait(false);
+                if (transportFailed)
+                {
+                    cycleFailed = true;
+                }
+                else
+                {
+                    consecutiveFailures = 0;
+                    if (processed >= _options.BatchSize)
+                        continue;
+                }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -146,18 +160,39 @@ public sealed class SagaOutboxRelayWorker : BackgroundService
             }
             catch (Exception ex)
             {
+                cycleFailed = true;
                 _logger?.LogWarning(ex, "SagaOutboxRelayWorker encountered an error during poll cycle; backing off.");
             }
 
+            if (cycleFailed)
+            {
+                consecutiveFailures++;
+            }
+
+            int delayMs = cycleFailed
+                ? ComputeBackoffDelayMs(_options.PollIntervalMs, consecutiveFailures)
+                : Math.Max(MinPollIntervalMs, _options.PollIntervalMs);
+
             try
             {
-                await Task.Delay(Math.Max(50, _options.PollIntervalMs), stoppingToken).ConfigureAwait(false);
+                await Task.Delay(delayMs, stoppingToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
                 break;
             }
         }
+    }
+
+    internal static int ComputeBackoffDelayMs(int pollIntervalMs, int consecutiveFailures)
+    {
+        int basePollMs = Math.Max(MinPollIntervalMs, pollIntervalMs);
+        if (consecutiveFailures <= 0)
+            return basePollMs;
+
+        int shift = Math.Min(consecutiveFailures, MaxBackoffShift);
+        long scaled = (long)basePollMs * (1L << shift);
+        return (int)Math.Min(scaled, MaxBackoffDelayMs);
     }
 
     public async Task<int> RecoverStaleClaimsAsync(CancellationToken cancellationToken = default)
@@ -172,8 +207,14 @@ public sealed class SagaOutboxRelayWorker : BackgroundService
 
     public async Task<int> ProcessBatchAsync(CancellationToken cancellationToken = default)
     {
+        (int processed, _) = await ProcessBatchCoreAsync(cancellationToken).ConfigureAwait(false);
+        return processed;
+    }
+
+    private async Task<(int Processed, bool TransportFailed)> ProcessBatchCoreAsync(CancellationToken cancellationToken)
+    {
         if (_outboxStore == null)
-            return 0;
+            return (0, false);
 
         IAsyncDisposable? batchSession = null;
         if (_publishOverride == null)
@@ -181,7 +222,7 @@ public sealed class SagaOutboxRelayWorker : BackgroundService
             if (_transport == null)
             {
                 LogThrottledBrokerWarning();
-                return 0;
+                return (0, true);
             }
 
             try
@@ -201,7 +242,7 @@ public sealed class SagaOutboxRelayWorker : BackgroundService
                     await batchSession.DisposeAsync().ConfigureAwait(false);
                 }
                 LogThrottledBrokerWarning(ex);
-                return 0;
+                return (0, true);
             }
         }
 
@@ -222,7 +263,7 @@ public sealed class SagaOutboxRelayWorker : BackgroundService
                 .ConfigureAwait(false);
 
             if (claimedRecords.Count == 0)
-                return 0;
+                return (0, false);
 
             int publishedCount = 0;
             var failedEntityKeys = new HashSet<(string EntityType, long KeyHash)>();
@@ -354,7 +395,7 @@ public sealed class SagaOutboxRelayWorker : BackgroundService
                 }
             }
 
-            return publishedCount;
+            return (publishedCount, publishedCount == 0 && failedEntityKeys.Count > 0);
         }
         finally
         {

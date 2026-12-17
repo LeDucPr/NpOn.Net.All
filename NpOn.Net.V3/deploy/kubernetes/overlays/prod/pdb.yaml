@@ -1,0 +1,44 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: sso-controller-pdb
+  namespace: npon-apps
+  labels:
+    app: sso-controller
+    app.kubernetes.io/part-of: npon-v3
+    npon.tier: apps
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: sso-controller
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: account-service-pdb
+  namespace: npon-apps
+  labels:
+    app: account-service
+    app.kubernetes.io/part-of: npon-v3
+    npon.tier: apps
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: account-service
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: tracker-service-pdb
+  namespace: npon-apps
+  labels:
+    app: tracker-service
+    app.kubernetes.io/part-of: npon-v3
+    npon.tier: apps
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: tracker-service

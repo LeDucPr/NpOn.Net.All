@@ -120,6 +120,11 @@ public static class LocalQueryCatalogSchema
             order_sort        INTEGER NOT NULL DEFAULT 0,
             FOREIGN KEY(catalog_id) REFERENCES local_query_catalog(id) ON DELETE CASCADE
         );
+        CREATE TABLE IF NOT EXISTS catalog_metadata (
+            schema_version TEXT PRIMARY KEY,
+            seed_sha256    TEXT NOT NULL,
+            built_utc      TEXT NOT NULL
+        );
         CREATE INDEX IF NOT EXISTS idx_lqc_code_db ON local_query_catalog(code, db_type);
         CREATE INDEX IF NOT EXISTS idx_lqp_catalog_order ON local_query_param(catalog_id, order_sort);
         """;

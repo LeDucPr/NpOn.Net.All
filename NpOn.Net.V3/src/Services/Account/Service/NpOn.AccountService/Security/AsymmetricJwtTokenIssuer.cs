@@ -26,6 +26,7 @@ public sealed class AsymmetricJwtTokenIssuer : IDisposable
     private readonly JsonWebTokenHandler _tokenHandler = new() { SetDefaultTimesOnTokenCreation = false };
     private readonly AsymmetricAlgorithm _privateAlgorithm;
     private readonly SigningCredentials _signingCredentials;
+    private readonly SecurityKey[] _publicKeys;
     private readonly string _signingAlgorithm;
     private readonly string _jwksJson;
     private int _disposed;
@@ -53,12 +54,18 @@ public sealed class AsymmetricJwtTokenIssuer : IDisposable
         (_privateAlgorithm, SecurityKey signingKey, SecurityKey publicKey, _signingAlgorithm) =
             InitializeKeyMaterial(normalizedAlg, _options, isDevEnvironment, logger);
 
+        (SecurityKey? previousPublicKey, string? previousAlgorithm) =
+            TryInitializePreviousPublicKey(_options, normalizedAlg);
+
         _signingCredentials = new SigningCredentials(signingKey, _signingAlgorithm);
-        _jwksJson = BuildJwksJson(publicKey, _signingAlgorithm);
+        _publicKeys = previousPublicKey is not null ? [publicKey, previousPublicKey] : [publicKey];
+        _jwksJson = BuildJwksJson(publicKey, _signingAlgorithm, previousPublicKey, previousAlgorithm);
     }
 
     public string KeyId => _signingCredentials.Kid ?? string.Empty;
     public string Algorithm => _signingAlgorithm;
+
+    public IReadOnlyCollection<SecurityKey> GetPublicSigningKeys() => _publicKeys;
 
     public IssuedJwtToken IssueToken(
         AccountRModel account,
@@ -223,6 +230,90 @@ public sealed class AsymmetricJwtTokenIssuer : IDisposable
         return null;
     }
 
+    private static (SecurityKey? PublicKey, string? Algorithm) TryInitializePreviousPublicKey(
+        JwtIssuerOptions options,
+        string fallbackAlg)
+    {
+        string? pem = null;
+        if (!string.IsNullOrWhiteSpace(options.PreviousPublicKeyPem))
+        {
+            pem = options.PreviousPublicKeyPem.Replace("\\n", "\n", StringComparison.Ordinal);
+        }
+        else if (!string.IsNullOrWhiteSpace(options.PreviousPrivateKeyPath))
+        {
+            string resolved = Path.IsPathRooted(options.PreviousPrivateKeyPath)
+                ? options.PreviousPrivateKeyPath
+                : Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, options.PreviousPrivateKeyPath));
+            if (!File.Exists(resolved))
+            {
+                throw new FileNotFoundException(
+                    $"JwtIssuer previous key PEM file not found: {resolved}",
+                    resolved);
+            }
+
+            pem = File.ReadAllText(resolved);
+        }
+
+        if (string.IsNullOrWhiteSpace(pem))
+            return (null, null);
+
+        if (fallbackAlg == SecurityAlgorithms.RsaSha256)
+        {
+            if (TryCreateRsaPublicKeyFromPem(pem, options.PreviousKeyId, out SecurityKey? rsaKey))
+                return (rsaKey, SecurityAlgorithms.RsaSha256);
+            if (TryCreateEcdsaPublicKeyFromPem(pem, options.PreviousKeyId, out SecurityKey? ecKey))
+                return (ecKey, SecurityAlgorithms.EcdsaSha256);
+        }
+        else
+        {
+            if (TryCreateEcdsaPublicKeyFromPem(pem, options.PreviousKeyId, out SecurityKey? ecKey))
+                return (ecKey, SecurityAlgorithms.EcdsaSha256);
+            if (TryCreateRsaPublicKeyFromPem(pem, options.PreviousKeyId, out SecurityKey? rsaKey))
+                return (rsaKey, SecurityAlgorithms.RsaSha256);
+        }
+
+        throw new InvalidOperationException("Failed to parse JwtIssuer previous key PEM as ECDSA or RSA.");
+    }
+
+    private static bool TryCreateEcdsaPublicKeyFromPem(string pem, string? configuredKid, out SecurityKey? key)
+    {
+        try
+        {
+            using var ecdsa = ECDsa.Create();
+            ecdsa.ImportFromPem(pem);
+            ECParameters publicParams = ecdsa.ExportParameters(includePrivateParameters: false);
+            var pubOnly = ECDsa.Create(publicParams);
+            var ecKey = new ECDsaSecurityKey(pubOnly);
+            ecKey.KeyId = ResolveKeyId(configuredKid, ecKey);
+            key = ecKey;
+            return true;
+        }
+        catch
+        {
+            key = null;
+            return false;
+        }
+    }
+
+    private static bool TryCreateRsaPublicKeyFromPem(string pem, string? configuredKid, out SecurityKey? key)
+    {
+        try
+        {
+            using var rsa = RSA.Create();
+            rsa.ImportFromPem(pem);
+            RSAParameters publicParams = rsa.ExportParameters(includePrivateParameters: false);
+            var rsaKey = new RsaSecurityKey(publicParams);
+            rsaKey.KeyId = ResolveKeyId(configuredKid, rsaKey);
+            key = rsaKey;
+            return true;
+        }
+        catch
+        {
+            key = null;
+            return false;
+        }
+    }
+
     private static string ResolveKeyId(string? configuredKid, SecurityKey publicKey)
     {
         if (!string.IsNullOrWhiteSpace(configuredKid))
@@ -234,7 +325,33 @@ public sealed class AsymmetricJwtTokenIssuer : IDisposable
         return Base64UrlEncoder.Encode(thumbprint);
     }
 
-    private static string BuildJwksJson(SecurityKey publicKey, string signingAlgorithm)
+    private static string BuildJwksJson(
+        SecurityKey publicKey,
+        string signingAlgorithm,
+        SecurityKey? previousPublicKey,
+        string? previousAlgorithm)
+    {
+        var keys = new List<Dictionary<string, object?>>(2)
+        {
+            ToJwkPayload(publicKey, signingAlgorithm)
+        };
+
+        if (previousPublicKey is not null && !string.IsNullOrWhiteSpace(previousAlgorithm))
+        {
+            Dictionary<string, object?> prevPayload = ToJwkPayload(previousPublicKey, previousAlgorithm);
+            if (!string.Equals(
+                    prevPayload["kid"] as string,
+                    keys[0]["kid"] as string,
+                    StringComparison.Ordinal))
+            {
+                keys.Add(prevPayload);
+            }
+        }
+
+        return JsonSerializer.Serialize(new { keys });
+    }
+
+    private static Dictionary<string, object?> ToJwkPayload(SecurityKey publicKey, string signingAlgorithm)
     {
         JsonWebKey jwk = JsonWebKeyConverter.ConvertFromSecurityKey(publicKey);
         jwk.Use = "sig";
@@ -259,7 +376,7 @@ public sealed class AsymmetricJwtTokenIssuer : IDisposable
         if (!string.IsNullOrWhiteSpace(jwk.E))
             keyPayload["e"] = jwk.E;
 
-        return JsonSerializer.Serialize(new { keys = new[] { keyPayload } });
+        return keyPayload;
     }
 }
 

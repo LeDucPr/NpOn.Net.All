@@ -16,7 +16,7 @@ namespace NpOn.Integration.Tests;
 
 public class V3ServiceIntegrationTests
 {
-    private static readonly string[] ExpectedAccount17Codes =
+    private static readonly string[] ExpectedAccount21Codes =
     [
         AuthenServiceQueryCode.AccountGetByUsernameOrPhoneNumberOrEmail,
         AuthenServiceQueryCode.AccountGetByUsernameAndPassword,
@@ -24,6 +24,7 @@ public class V3ServiceIntegrationTests
         AuthenServiceQueryCode.AccountGetById,
         AuthenServiceQueryCode.AccountGetByIds,
         AuthenServiceQueryCode.AccountLoginInfoGetBySessionId,
+        AuthenServiceQueryCode.AccountGetDisabledIds,
         AccountServiceQueryCode.AccountInfoActiveGetByAccountId,
         AccountServiceQueryCode.AccountInfoActiveGetByAccountIds,
         AccountServiceQueryCode.AccountAddressesGetByIds,
@@ -34,6 +35,9 @@ public class V3ServiceIntegrationTests
         AccountPermissionServiceQueryCode.AccountPermissionControllerGetByCodes,
         AccountPermissionServiceQueryCode.AccountPermissionExceptionDeleteOrphaned,
         AccountPermissionServiceQueryCode.AccountPermissionExceptionsReconcile,
+        AccountPermissionServiceQueryCode.AccountPermissionExceptionGetAllActive,
+        AccountPermissionServiceQueryCode.AccountPermissionControllerGetAll,
+        AccountPermissionServiceQueryCode.AccountPermissionControllerGetByHostCode,
         AccountGroupServiceCode.AccountGroupGetByGroupIds
     ];
 
@@ -45,7 +49,7 @@ public class V3ServiceIntegrationTests
     ];
 
     [Fact]
-    public async Task LocalQueryCatalog_AccountService_Loads17PgQueries_ReadOnly_ZeroSidecars_AndTypedParams()
+    public async Task LocalQueryCatalog_AccountService_Loads21PgQueries_ReadOnly_ZeroSidecars_AndTypedParams()
     {
         string sourceDb = LiveTestEndpoints.FindAccountCatalogDbPath();
         Assert.True(File.Exists(sourceDb), $"Missing Account query catalog at '{sourceDb}'.");
@@ -74,14 +78,14 @@ public class V3ServiceIntegrationTests
             });
 
             ILocalQueryCatalogClient catalog = sp.GetRequiredService<ILocalQueryCatalogClient>();
-            Assert.Equal(17, catalog.Count);
+            Assert.Equal(21, catalog.Count);
 
             // Verify zero SQLite WAL/SHM/Journal sidecars on read-only open
             Assert.False(File.Exists($"{copiedDb}-wal"));
             Assert.False(File.Exists($"{copiedDb}-shm"));
             Assert.False(File.Exists($"{copiedDb}-journal"));
 
-            foreach (string code in ExpectedAccount17Codes)
+            foreach (string code in ExpectedAccount21Codes)
             {
                 var entry = await catalog.GetEntryAsync(code, EDb.Postgres);
                 Assert.NotNull(entry);

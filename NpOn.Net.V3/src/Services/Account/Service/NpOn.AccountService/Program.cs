@@ -5,6 +5,9 @@ using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.Saga;
 using Common.Infrastructures.NpOn.PostgresExtCm.Results;
 using Common.Infrastructures.NpOn.RabbitMqExtMs.Generics;
+using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands;
+using MicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModels;
+using MicroServices.Account.Definitions.NpOn.AccountEnum;
 using MicroServices.Account.Service.NpOn.AccountService.Security;
 using MicroServices.Account.Service.NpOn.AccountService.Services;
 using MicroServices.Account.Service.NpOn.IAccountService;
@@ -13,6 +16,7 @@ using MicroServices.Tracker.Service.NpOn.ITrackerService;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using NpOn.Grpc.Auth;
+using NpOn.Grpc.Contracts;
 using NpOn.Grpc.Extensions;
 using NpOn.Grpc.Interceptors;
 using NpOn.Hosting.AspNetCore;
@@ -21,6 +25,7 @@ using NpOn.Hosting.AspNetCore.Options;
 using NpOn.LocalQueryCatalog;
 using NpOn.Observability.Tracker;
 using NpOn.Observability.Tracker.Extensions;
+using NpOn.Security.Jwt;
 using ProtoBuf.Grpc.Server;
 
 namespace MicroServices.Account.Service.NpOn.AccountService;
@@ -97,6 +102,7 @@ public sealed class Program : GrpcWorkerProgram
             .ValidateOnStart();
 
         services.AddSingleton<AsymmetricJwtTokenIssuer>();
+        services.AddSingleton<AccountSchemaBootstrapState>();
 
         IObjectPoolStore poolStore = new ObjectPoolStore().PreAllocate(
             static () => new PostgresResultSetWrapper(),
@@ -125,6 +131,7 @@ public sealed class Program : GrpcWorkerProgram
                 opt.DeadLetterQueueName = "NpOn.V3.AccountService.Saga.DLQ";
                 opt.DeadLetterRoutingKey = "NpOn.V3.AccountService.Saga.DLQ";
                 opt.PollIntervalMs = 200;
+                opt.MaxRetryCount = 25;
                 opt.StaleProcessingRecoverySeconds = 120;
             })
             .UsePostgresDeltaAudit(opt => opt.FlushIntervalMs = 50);
@@ -154,8 +161,23 @@ public sealed class Program : GrpcWorkerProgram
         services.AddTransient<IAccountPermissionStorageAdapter, AccountPermissionStorageAdapter>();
         services.AddTransient<IAuthenticationStorageAdapter, AuthenticationStorageAdapter>();
         services.AddSingleton<IAccountTokenAndPermissionRedisRepository, AccountTokenAndPermissionRedisRepository>();
+        services.AddSingleton<IAccountAuthSnapshotStore, AccountAuthSnapshotStore>();
         services.AddTransient<IAccountGroupStorageAdapter, AccountGroupStorageAdapter>();
         services.AddTransient<IAccountDbQueryExecutor, AccountDbQueryExecutor>();
+
+        // Service-entry gRPC authorization + in-process Edge auth hydration + sorted content-hash catalog sync
+        services.AddNpOnGrpcAuthorization(configuration);
+        services.TryAddSingleton<IEdgeAuthSnapshotClient, InProcessAccountEdgeAuthSnapshotClient>();
+        if (isUseRabbitMq)
+        {
+            services.TryAddSingleton<IEdgeAuthInvalidationTransport, AccountRabbitMqEdgeAuthInvalidationTransport>();
+        }
+        services.AddNpOnEdgeAuthSync(configuration);
+
+        services.TryAddSingleton<IPermissionCatalogSyncTransport, InProcessPermissionCatalogSyncTransport>();
+        services.AddNpOnPermissionCatalogSync(configuration);
+
+        services.AddNpOnReadinessCheck<AccountServiceReadinessCheck>();
 
         return Task.CompletedTask;
     }
@@ -172,6 +194,53 @@ public sealed class Program : GrpcWorkerProgram
         app.MapGet("/.well-known/jwks.json", (AsymmetricJwtTokenIssuer issuer) =>
                 Results.Content(issuer.GetJwksJson(), "application/json"))
             .AllowAnonymous();
+
+        // S2S-protected internal endpoints (covered by GrpcServerAuthMiddleware)
+        app.MapGet("/internal/edge-auth-snapshot", async (
+            IAccountAuthSnapshotStore snapshotStore,
+            CancellationToken cancellationToken) =>
+        {
+            EdgeAuthSnapshotRModel snapshot = await snapshotStore
+                .GetSnapshotAsync(cancellationToken)
+                .ConfigureAwait(false);
+            return Results.Ok(AccountEdgeSnapshotMapper.ToPlatformModel(snapshot));
+        });
+
+        app.MapPost("/internal/permission-catalog/sync", async (
+            PermissionCatalogSyncBatch batch,
+            IAccountPermissionService permissionService) =>
+        {
+            if (batch is null || batch.Entries.Count == 0)
+            {
+                return Results.Ok(new { synced = true, count = 0 });
+            }
+
+            AccountPermissionControllerAddOrChangeCommand[] commands =
+                AccountEdgeSnapshotMapper.ToControllerCommands(batch);
+            CommonResponse<bool> syncResult = await permissionService
+                .SyncPermissionWithController(commands)
+                .ConfigureAwait(false);
+
+            if (!syncResult.Status || !syncResult.Data)
+            {
+                return Results.Json(
+                    new
+                    {
+                        synced = false,
+                        hostCode = batch.HostCode,
+                        errors = syncResult.ErrorMessages
+                    },
+                    statusCode: StatusCodes.Status503ServiceUnavailable);
+            }
+
+            return Results.Ok(new
+            {
+                synced = true,
+                hostCode = batch.HostCode,
+                versionId = batch.VersionId,
+                count = commands.Length
+            });
+        });
 
         app.MapTrackerClientMetrics();
 

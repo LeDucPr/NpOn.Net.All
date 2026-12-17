@@ -29,5 +29,8 @@ public sealed record JwtIssuerOptions
 
     public string? PrivateKeyPem { get; set; }
     public string? PrivateKeyPath { get; set; }
+    public string? PreviousPublicKeyPem { get; set; }
+    public string? PreviousPrivateKeyPath { get; set; }
+    public string? PreviousKeyId { get; set; }
     public bool AllowEphemeralDevKey { get; set; } = true;
 }

@@ -137,7 +137,7 @@ public static class HostingFluentExtensions
 
         string appName = !string.IsNullOrWhiteSpace(appOpts.Name) ? appOpts.Name : app.Environment.ApplicationName;
         app.MapGet("/", () => appName).AllowAnonymous();
-        app.MapGet("/healthz", () => Results.Ok(new { status = "healthy", service = appName })).AllowAnonymous();
+        app.MapNpOnHealthEndpoints(appName);
         return app;
     }
 
@@ -219,7 +219,7 @@ public static class HostingFluentExtensions
 
         string appName = !string.IsNullOrWhiteSpace(appOpts.Name) ? appOpts.Name : app.Environment.ApplicationName;
         app.MapGet("/", () => appName).AllowAnonymous();
-        app.MapGet("/healthz", () => Results.Ok(new { status = "healthy", service = appName })).AllowAnonymous();
+        app.MapNpOnHealthEndpoints(appName);
         return app;
     }
 }

@@ -15,6 +15,7 @@ metadata:
 spec:
   template:
     spec:
+      serviceAccountName: sso-controller
       containers:
         - name: sso-controller
           env:
@@ -22,6 +23,8 @@ spec:
               value: "http://127.0.0.1:15004"
             - name: ServiceUrls__AccountService
               value: "http://127.0.0.1:15004"
+            - name: EdgeSecurity__JwksUri
+              value: "http://127.0.0.1:15004/.well-known/jwks.json"
         - name: envoy
           image: envoyproxy/envoy:v1.31-latest
           imagePullPolicy: IfNotPresent
@@ -31,6 +34,25 @@ spec:
               name: mesh-grpc
             - containerPort: 15021
               name: envoy-health
+          readinessProbe:
+            httpGet:
+              path: /healthz/ready
+              port: 15021
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz/ready
+              port: 15021
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
           volumeMounts:
             - name: envoy-config
               mountPath: /etc/envoy
@@ -55,6 +77,7 @@ metadata:
 spec:
   template:
     spec:
+      serviceAccountName: account-service
       containers:
         - name: envoy
           image: envoyproxy/envoy:v1.31-latest
@@ -63,6 +86,27 @@ spec:
           ports:
             - containerPort: 15443
               name: mesh-grpc
+            - containerPort: 15021
+              name: envoy-health
+          readinessProbe:
+            httpGet:
+              path: /healthz/ready
+              port: 15021
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz/ready
+              port: 15021
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
           volumeMounts:
             - name: envoy-config
               mountPath: /etc/envoy
@@ -87,7 +131,16 @@ metadata:
 spec:
   template:
     spec:
+      serviceAccountName: tracker-service
       containers:
+        - name: tracker-service
+          env:
+            - name: EdgeSecurity__JwksUri
+              value: "http://127.0.0.1:15004/.well-known/jwks.json"
+            - name: EdgeSecurity__SnapshotUri
+              value: "http://127.0.0.1:15004/internal/edge-auth-snapshot"
+            - name: EdgeSecurity__PermissionSyncUri
+              value: "http://127.0.0.1:15004/internal/permission-catalog/sync"
         - name: envoy
           image: envoyproxy/envoy:v1.31-latest
           imagePullPolicy: IfNotPresent
@@ -95,6 +148,27 @@ spec:
           ports:
             - containerPort: 15443
               name: mesh-grpc
+            - containerPort: 15021
+              name: envoy-health
+          readinessProbe:
+            httpGet:
+              path: /healthz/ready
+              port: 15021
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz/ready
+              port: 15021
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
           volumeMounts:
             - name: envoy-config
               mountPath: /etc/envoy
@@ -110,3 +184,25 @@ spec:
           secret:
             secretName: npon-mesh-certs-tracker
             optional: true
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: account-service
+  namespace: npon-apps
+spec:
+  ports:
+    - name: mesh-grpc
+      port: 15443
+      targetPort: 15443
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tracker-service
+  namespace: npon-apps
+spec:
+  ports:
+    - name: mesh-grpc
+      port: 15443
+      targetPort: 15443

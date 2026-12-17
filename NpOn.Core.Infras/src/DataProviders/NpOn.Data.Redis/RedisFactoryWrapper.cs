@@ -59,13 +59,13 @@ public class RedisFactoryWrapper : BaseDbFactoryWrapper, IRedisFactoryWrapper
     {
         if (DateTime.UtcNow.Ticks < Interlocked.Read(ref _circuitOpenUntilUtcTicks))
         {
-            return new RedisValueWrapper(new RedisValueContainer(RedisValue.Null)).SetFail(EDbError.Connection);
+            return RedisDriver.CreateFailureResult(command, EDbError.Connection);
         }
 
         var factory = Factory;
         if (factory == null)
         {
-            return new RedisValueWrapper(new RedisValueContainer(RedisValue.Null)).SetFail(EDbError.Connection);
+            return RedisDriver.CreateFailureResult(command, EDbError.Connection);
         }
 
         NpOnDbConnection? connection = null;
@@ -75,7 +75,7 @@ public class RedisFactoryWrapper : BaseDbFactoryWrapper, IRedisFactoryWrapper
             if (connection == null || !connection.Driver.IsValidSession)
             {
                 OpenCircuit();
-                return new RedisValueWrapper(new RedisValueContainer(RedisValue.Null)).SetFail(EDbError.Connection);
+                return RedisDriver.CreateFailureResult(command, EDbError.Connection);
             }
 
             INpOnWrapperResult result = await connection.Driver.Execute(command).ConfigureAwait(false);
@@ -93,7 +93,7 @@ public class RedisFactoryWrapper : BaseDbFactoryWrapper, IRedisFactoryWrapper
         catch (Exception ex) when (ex is RedisConnectionException or TimeoutException or ObjectDisposedException)
         {
             OpenCircuit();
-            return new RedisValueWrapper(new RedisValueContainer(RedisValue.Null)).SetFail(EDbError.Connection);
+            return RedisDriver.CreateFailureResult(command, EDbError.Connection);
         }
         finally
         {
@@ -264,4 +264,257 @@ public class RedisFactoryWrapper : BaseDbFactoryWrapper, IRedisFactoryWrapper
     }
 
     #endregion Customize
+
+
+    #region Atomic String Operations
+
+    public async Task<RedisValueWrapper?> SetIfNotExistsAsync(string key, string value, TimeSpan? expiry = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        ArgumentNullException.ThrowIfNull(value);
+
+        RedisDbCommand command = RedisDbCommand.CreateSetIfNotExists(key, value, expiry);
+        var result = await ExecuteRedisFastFailAsync(command).ConfigureAwait(false);
+        return result as RedisValueWrapper;
+    }
+
+    public async Task<RedisValueWrapper?> StringIncrementAsync(string key, long value = 1, TimeSpan? expiry = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+
+        RedisDbCommand command = RedisDbCommand.CreateStringIncrement(key, value, expiry);
+        var result = await ExecuteRedisFastFailAsync(command).ConfigureAwait(false);
+        return result as RedisValueWrapper;
+    }
+
+    #endregion Atomic String Operations
+
+
+    #region Hash Operations
+
+    public async Task<RedisValueWrapper?> HashGetAsync(string key, string field)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        ArgumentException.ThrowIfNullOrWhiteSpace(field);
+
+        RedisDbCommand command = RedisDbCommand.CreateHashGet(key, field);
+        var result = await ExecuteRedisFastFailAsync(command).ConfigureAwait(false);
+        return result as RedisValueWrapper;
+    }
+
+    public async Task<RedisValueWrapper?> HashSetEntryAsync(
+        string key,
+        string field,
+        string value,
+        TimeSpan? expiry = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        ArgumentException.ThrowIfNullOrWhiteSpace(field);
+        ArgumentNullException.ThrowIfNull(value);
+
+        var command = new RedisDbCommand(key, [new HashEntry(field, value)], expiry);
+        var result = await ExecuteRedisFastFailAsync(command).ConfigureAwait(false);
+        return result as RedisValueWrapper;
+    }
+
+    public async Task<RedisValueWrapper?> HashSetAsync(
+        string key,
+        HashEntry[] entries,
+        TimeSpan? expiry = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        ArgumentNullException.ThrowIfNull(entries);
+
+        if (entries.Length == 0)
+        {
+            return new RedisValueWrapper(new RedisValueContainer(true));
+        }
+
+        var command = new RedisDbCommand(key, entries, expiry);
+        var result = await ExecuteRedisFastFailAsync(command).ConfigureAwait(false);
+        return result as RedisValueWrapper;
+    }
+
+    public async Task<RedisHashWrapper?> HashGetAllAsync(string key)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+
+        var command = new RedisDbCommand(key, ERedisCommand.HashGetAll);
+        var result = await ExecuteRedisFastFailAsync(command).ConfigureAwait(false);
+        return result as RedisHashWrapper;
+    }
+
+    public async Task<RedisValueWrapper?> HashDeleteAsync(string key, string field)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        ArgumentException.ThrowIfNullOrWhiteSpace(field);
+
+        RedisDbCommand command = RedisDbCommand.CreateHashDelete(key, field);
+        var result = await ExecuteRedisFastFailAsync(command).ConfigureAwait(false);
+        return result as RedisValueWrapper;
+    }
+
+    public async Task<RedisValueWrapper?> HashDeleteAsync(string key, params string[] fields)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        ArgumentNullException.ThrowIfNull(fields);
+
+        if (fields.Length == 0)
+        {
+            return new RedisValueWrapper(new RedisValueContainer(0L));
+        }
+
+        RedisDbCommand command = RedisDbCommand.CreateHashDelete(key, fields);
+        var result = await ExecuteRedisFastFailAsync(command).ConfigureAwait(false);
+        return result as RedisValueWrapper;
+    }
+
+    #endregion Hash Operations
+
+
+    #region Set Operations
+
+    public async Task<RedisValueWrapper?> SetAddAsync(string key, string member, TimeSpan? expiry = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        ArgumentException.ThrowIfNullOrWhiteSpace(member);
+
+        var command = new RedisDbCommand(key, ERedisCommand.SetAdd, (RedisValue)member, expiry);
+        var result = await ExecuteRedisFastFailAsync(command).ConfigureAwait(false);
+        return result as RedisValueWrapper;
+    }
+
+    public async Task<RedisValueWrapper?> SetAddAsync(string key, string[] members, TimeSpan? expiry = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        ArgumentNullException.ThrowIfNull(members);
+
+        if (members.Length == 0)
+        {
+            return new RedisValueWrapper(new RedisValueContainer(0L));
+        }
+
+        var redisValues = new RedisValue[members.Length];
+        for (int i = 0; i < members.Length; i++)
+            redisValues[i] = members[i];
+
+        var command = new RedisDbCommand(key, ERedisCommand.SetAdd, redisValues).WithExpiry(expiry);
+        var result = await ExecuteRedisFastFailAsync(command).ConfigureAwait(false);
+        return result as RedisValueWrapper;
+    }
+
+    public async Task<RedisValueWrapper?> SetRemoveAsync(string key, string member)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        ArgumentException.ThrowIfNullOrWhiteSpace(member);
+
+        var command = new RedisDbCommand(key, ERedisCommand.SetRemove, (RedisValue)member);
+        var result = await ExecuteRedisFastFailAsync(command).ConfigureAwait(false);
+        return result as RedisValueWrapper;
+    }
+
+    public async Task<RedisValueWrapper?> SetRemoveAsync(string key, string[] members)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        ArgumentNullException.ThrowIfNull(members);
+
+        if (members.Length == 0)
+        {
+            return new RedisValueWrapper(new RedisValueContainer(0L));
+        }
+
+        var redisValues = new RedisValue[members.Length];
+        for (int i = 0; i < members.Length; i++)
+            redisValues[i] = members[i];
+
+        var command = new RedisDbCommand(key, ERedisCommand.SetRemove, redisValues);
+        var result = await ExecuteRedisFastFailAsync(command).ConfigureAwait(false);
+        return result as RedisValueWrapper;
+    }
+
+    public async Task<RedisValueWrapper?> SetMembersAsync(string key)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+
+        var command = new RedisDbCommand(key, ERedisCommand.SetMembers);
+        var result = await ExecuteRedisFastFailAsync(command).ConfigureAwait(false);
+        return result as RedisValueWrapper;
+    }
+
+    #endregion Set Operations
+
+
+    #region Sorted Set Operations
+
+    public async Task<RedisValueWrapper?> SortedSetAddAsync(
+        string key,
+        string member,
+        double score,
+        TimeSpan? expiry = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        ArgumentException.ThrowIfNullOrWhiteSpace(member);
+
+        RedisDbCommand command = RedisDbCommand.CreateSortedSetAdd(key, member, score, expiry);
+        var result = await ExecuteRedisFastFailAsync(command).ConfigureAwait(false);
+        return result as RedisValueWrapper;
+    }
+
+    public async Task<RedisValueWrapper?> SortedSetRemoveAsync(string key, string member)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        ArgumentException.ThrowIfNullOrWhiteSpace(member);
+
+        RedisDbCommand command = RedisDbCommand.CreateSortedSetRemove(key, member);
+        var result = await ExecuteRedisFastFailAsync(command).ConfigureAwait(false);
+        return result as RedisValueWrapper;
+    }
+
+    public async Task<RedisValueWrapper?> SortedSetRemoveAsync(string key, string[] members)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        ArgumentNullException.ThrowIfNull(members);
+
+        if (members.Length == 0)
+        {
+            return new RedisValueWrapper(new RedisValueContainer(0L));
+        }
+
+        RedisDbCommand command = RedisDbCommand.CreateSortedSetRemove(key, members);
+        var result = await ExecuteRedisFastFailAsync(command).ConfigureAwait(false);
+        return result as RedisValueWrapper;
+    }
+
+    public async Task<RedisValueWrapper?> SortedSetRangeByScoreAsync(
+        string key,
+        double minScore = double.NegativeInfinity,
+        double maxScore = double.PositiveInfinity,
+        Exclude exclude = Exclude.None,
+        Order order = Order.Ascending,
+        long skip = 0,
+        long take = -1)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+
+        RedisDbCommand command = RedisDbCommand.CreateSortedSetRangeByScore(
+            key, minScore, maxScore, exclude, order, skip, take);
+        var result = await ExecuteRedisFastFailAsync(command).ConfigureAwait(false);
+        return result as RedisValueWrapper;
+    }
+
+    public async Task<RedisValueWrapper?> SortedSetRemoveRangeByScoreAsync(
+        string key,
+        double minScore = double.NegativeInfinity,
+        double maxScore = double.PositiveInfinity,
+        Exclude exclude = Exclude.None)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+
+        RedisDbCommand command = RedisDbCommand.CreateSortedSetRemoveRangeByScore(
+            key, minScore, maxScore, exclude);
+        var result = await ExecuteRedisFastFailAsync(command).ConfigureAwait(false);
+        return result as RedisValueWrapper;
+    }
+
+    #endregion Sorted Set Operations
 }

@@ -2,6 +2,7 @@ using MicroServices.Tracker.Contract.NpOn.TrackerServiceCommand.Commands;
 using MicroServices.Tracker.Service.NpOn.ITrackerService;
 using NpOn.Grpc.Contracts;
 using NpOn.Hosting.AspNetCore.Services;
+using NpOn.Security.Jwt.Attributes;
 
 namespace MicroServices.Tracker.Service.NpOn.TrackerService.Services;
 
@@ -10,6 +11,7 @@ public sealed class TrackerLogService(
     ILogger<TrackerLogService> logger
 ) : CommonService(logger), ITrackerLogService
 {
+    [InterServiceOnly]
     public async Task<CommonResponse> PushLogs(TrackerLogAddCommand[]? commands)
     {
         return await CommonProcess((response, _) =>

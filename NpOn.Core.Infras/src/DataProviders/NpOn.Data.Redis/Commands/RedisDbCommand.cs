@@ -32,8 +32,17 @@ public partial class RedisDbCommand : NpOnDbCommand
     public RedisKey[]? Keys { get; }
     public KeyValuePair<RedisKey, RedisValue>[]? KeyValues { get; }
     public HashEntry[]? HashEntries { get; }
-    public TimeSpan? Expiry { get; }
+    public TimeSpan? Expiry { get; private set; }
     public When WhenCondition { get; private set; } = When.Always;
+    public double Score { get; private set; }
+    public SortedSetEntry[]? SortedSetEntries { get; private set; }
+    public double MinScore { get; private set; } = double.NegativeInfinity;
+    public double MaxScore { get; private set; } = double.PositiveInfinity;
+    public Exclude ScoreExclude { get; private set; } = Exclude.None;
+    public Order SortOrder { get; private set; } = Order.Ascending;
+    public long Skip { get; private set; }
+    public long Take { get; private set; } = -1;
+    public long IncrementBy { get; private set; } = 1;
     public CommandFlags[] CommandFlagsUse { get; private set; } = [CommandFlags.None];
 
     // Composite / multi-op / hash-lookup properties
@@ -46,8 +55,10 @@ public partial class RedisDbCommand : NpOnDbCommand
     public bool IsSkipped { get; private set; }
 
     public bool IsReadCommand => CommandTypeTypeType is
-        ERedisCommand.Get or ERedisCommand.GetMany or ERedisCommand.SetMembers or ERedisCommand.HashGetAll
-        or ERedisCommand.HashGetMany or ERedisCommand.RefHashGetAll or ERedisCommand.SetHashGetAll;
+        ERedisCommand.Get or ERedisCommand.GetMany or ERedisCommand.SetMembers
+        or ERedisCommand.HashGet or ERedisCommand.HashGetAll
+        or ERedisCommand.HashGetMany or ERedisCommand.RefHashGetAll or ERedisCommand.SetHashGetAll
+        or ERedisCommand.SortedSetRangeByScore;
 
     public override EDbAccessMode AccessMode
     {
@@ -87,6 +98,18 @@ public partial class RedisDbCommand : NpOnDbCommand
     {
         if (flags is { Length: > 0 })
             CommandFlagsUse = flags;
+        return this;
+    }
+
+    public RedisDbCommand WithWhen(When when)
+    {
+        WhenCondition = when;
+        return this;
+    }
+
+    public RedisDbCommand WithExpiry(TimeSpan? expiry)
+    {
+        Expiry = expiry;
         return this;
     }
 
@@ -190,6 +213,103 @@ public partial class RedisDbCommand : NpOnDbCommand
         CommandTypeTypeType = commandType;
     }
 
+    public static RedisDbCommand CreateSetIfNotExists(string key, string value, TimeSpan? expiry = null)
+        => new RedisDbCommand(key, ERedisCommand.Set, (RedisValue)value, expiry).WithWhen(When.NotExists);
+
+    public static RedisDbCommand CreateStringIncrement(string key, long value = 1, TimeSpan? expiry = null)
+        => new(ERedisCommand.StringIncrement, $"{ERedisCommand.StringIncrement} {key}")
+        {
+            Key = key,
+            IncrementBy = value,
+            Expiry = expiry
+        };
+
+    public static RedisDbCommand CreateHashGet(string key, string field)
+        => new(key, ERedisCommand.HashGet, (RedisValue)field);
+
+    public static RedisDbCommand CreateHashGet(string key, string[] fields)
+        => new(key, ERedisCommand.HashGet, ToRedisValues(fields));
+
+    public static RedisDbCommand CreateHashDelete(string key, string field)
+        => new(key, ERedisCommand.HashDelete, (RedisValue)field);
+
+    public static RedisDbCommand CreateHashDelete(string key, string[] fields)
+        => new(key, ERedisCommand.HashDelete, ToRedisValues(fields));
+
+    public static RedisDbCommand CreateSortedSetAdd(
+        string key,
+        string member,
+        double score,
+        TimeSpan? expiry = null,
+        When when = When.Always)
+        => new(key, ERedisCommand.SortedSetAdd, (RedisValue)member, expiry)
+        {
+            Score = score,
+            WhenCondition = when
+        };
+
+    public static RedisDbCommand CreateSortedSetAdd(
+        string key,
+        SortedSetEntry[] entries,
+        TimeSpan? expiry = null,
+        When when = When.Always)
+        => new(ERedisCommand.SortedSetAdd, $"{ERedisCommand.SortedSetAdd} {key}")
+        {
+            Key = key,
+            SortedSetEntries = entries,
+            Expiry = expiry,
+            WhenCondition = when
+        };
+
+    public static RedisDbCommand CreateSortedSetRemove(string key, string member)
+        => new(key, ERedisCommand.SortedSetRemove, (RedisValue)member);
+
+    public static RedisDbCommand CreateSortedSetRemove(string key, string[] members)
+        => new(key, ERedisCommand.SortedSetRemove, ToRedisValues(members));
+
+    public static RedisDbCommand CreateSortedSetRangeByScore(
+        string key,
+        double minScore = double.NegativeInfinity,
+        double maxScore = double.PositiveInfinity,
+        Exclude exclude = Exclude.None,
+        Order order = Order.Ascending,
+        long skip = 0,
+        long take = -1)
+        => new(ERedisCommand.SortedSetRangeByScore, $"{ERedisCommand.SortedSetRangeByScore} {key}")
+        {
+            Key = key,
+            MinScore = minScore,
+            MaxScore = maxScore,
+            ScoreExclude = exclude,
+            SortOrder = order,
+            Skip = skip,
+            Take = take
+        };
+
+    public static RedisDbCommand CreateSortedSetRemoveRangeByScore(
+        string key,
+        double minScore = double.NegativeInfinity,
+        double maxScore = double.PositiveInfinity,
+        Exclude exclude = Exclude.None)
+        => new(ERedisCommand.SortedSetRemoveRangeByScore, $"{ERedisCommand.SortedSetRemoveRangeByScore} {key}")
+        {
+            Key = key,
+            MinScore = minScore,
+            MaxScore = maxScore,
+            ScoreExclude = exclude
+        };
+
+    private static RedisValue[] ToRedisValues(string[] values)
+    {
+        if (values.Length == 0)
+            return [];
+
+        var result = new RedisValue[values.Length];
+        for (int i = 0; i < values.Length; i++)
+            result[i] = values[i];
+        return result;
+    }
+
     /// <summary>
     /// Parses a JSON command descriptor from <see cref="NpOnDbExecuteCommand"/> into a typed <see cref="RedisDbCommand"/>.
     /// </summary>
@@ -282,7 +402,29 @@ public partial class RedisDbCommand : NpOnDbCommand
                     ERedisCommand.Set,
                     ResolveRedisPayloadValue(rootObj, "value", paramMap),
                     expiry);
+                if (TryReadBool(rootObj, "onlyIfNotExists") == true || TryReadBool(rootObj, "nx") == true)
+                {
+                    cmd.WithWhen(When.NotExists);
+                }
                 break;
+
+            case "setnx":
+                cmd = new RedisDbCommand(
+                    key,
+                    ERedisCommand.Set,
+                    ResolveRedisPayloadValue(rootObj, "value", paramMap),
+                    expiry).WithWhen(When.NotExists);
+                break;
+
+            case "incr":
+            case "incrby":
+            {
+                long delta = TryReadLong(rootObj, "by", paramMap)
+                             ?? TryReadLong(rootObj, "value", paramMap)
+                             ?? 1L;
+                cmd = CreateStringIncrement(key, delta, expiry);
+                break;
+            }
 
             case "get":
                 cmd = new RedisDbCommand(key, ERedisCommand.Get);
@@ -329,9 +471,74 @@ public partial class RedisDbCommand : NpOnDbCommand
                     expiry);
                 break;
 
+            case "hget":
+                if (rootObj.ContainsKey("fields"))
+                {
+                    cmd = new RedisDbCommand(
+                        key,
+                        ERedisCommand.HashGet,
+                        ResolveRedisStringArray(rootObj, "fields", paramMap));
+                }
+                else
+                {
+                    string hgetField = ResolveStringValue(rootObj, "field", paramMap) ?? string.Empty;
+                    cmd = new RedisDbCommand(key, ERedisCommand.HashGet, (RedisValue)hgetField);
+                }
+                break;
+
+            case "hdel":
+                if (rootObj.ContainsKey("fields"))
+                {
+                    cmd = new RedisDbCommand(
+                        key,
+                        ERedisCommand.HashDelete,
+                        ResolveRedisStringArray(rootObj, "fields", paramMap));
+                }
+                else
+                {
+                    string hdelField = ResolveStringValue(rootObj, "field", paramMap) ?? string.Empty;
+                    cmd = new RedisDbCommand(key, ERedisCommand.HashDelete, (RedisValue)hdelField);
+                }
+                break;
+
             case "hgetall":
                 cmd = new RedisDbCommand(key, ERedisCommand.HashGetAll);
                 break;
+
+            case "zadd":
+            {
+                string member = ResolveStringValue(rootObj, "member", paramMap)
+                                ?? ResolveStringValue(rootObj, "value", paramMap)
+                                ?? string.Empty;
+                double score = TryReadDouble(rootObj, "score", paramMap) ?? 0d;
+                cmd = CreateSortedSetAdd(key, member, score, expiry);
+                break;
+            }
+
+            case "zrem":
+                cmd = new RedisDbCommand(
+                    key,
+                    ERedisCommand.SortedSetRemove,
+                    ResolveRedisMembers(rootObj, paramMap));
+                break;
+
+            case "zrangebyscore":
+            {
+                double minScore = TryReadDouble(rootObj, "minScore", paramMap) ?? double.NegativeInfinity;
+                double maxScore = TryReadDouble(rootObj, "maxScore", paramMap) ?? double.PositiveInfinity;
+                long skip = TryReadLong(rootObj, "skip", paramMap) ?? 0L;
+                long take = TryReadLong(rootObj, "take", paramMap) ?? -1L;
+                cmd = CreateSortedSetRangeByScore(key, minScore, maxScore, Exclude.None, Order.Ascending, skip, take);
+                break;
+            }
+
+            case "zremrangebyscore":
+            {
+                double minScore = TryReadDouble(rootObj, "minScore", paramMap) ?? double.NegativeInfinity;
+                double maxScore = TryReadDouble(rootObj, "maxScore", paramMap) ?? double.PositiveInfinity;
+                cmd = CreateSortedSetRemoveRangeByScore(key, minScore, maxScore);
+                break;
+            }
 
             case "mget_hashes":
             {
@@ -689,6 +896,72 @@ public partial class RedisDbCommand : NpOnDbCommand
                 return p;
         }
         return null;
+    }
+
+    private static long? TryReadLong(JsonObject root, string propertyName, IReadOnlyDictionary<string, object?> paramMap)
+    {
+        if (!root.TryGetPropertyValue(propertyName, out JsonNode? node) || node == null)
+            return null;
+
+        JsonNode? sub = SubstituteJsonParameters(node, paramMap);
+        if (sub is JsonValue jv)
+        {
+            if (jv.TryGetValue<long>(out long l)) return l;
+            if (jv.TryGetValue<int>(out int i)) return i;
+            if (jv.TryGetValue<string>(out string? s) && long.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out long p))
+                return p;
+        }
+        return null;
+    }
+
+    private static double? TryReadDouble(JsonObject root, string propertyName, IReadOnlyDictionary<string, object?> paramMap)
+    {
+        if (!root.TryGetPropertyValue(propertyName, out JsonNode? node) || node == null)
+            return null;
+
+        JsonNode? sub = SubstituteJsonParameters(node, paramMap);
+        if (sub is JsonValue jv)
+        {
+            if (jv.TryGetValue<double>(out double d)) return d;
+            if (jv.TryGetValue<long>(out long l)) return l;
+            if (jv.TryGetValue<string>(out string? s) && double.TryParse(s, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out double p))
+                return p;
+        }
+        return null;
+    }
+
+    private static bool? TryReadBool(JsonObject root, string propertyName)
+    {
+        if (!root.TryGetPropertyValue(propertyName, out JsonNode? node) || node is not JsonValue jv)
+            return null;
+
+        if (jv.TryGetValue<bool>(out bool b)) return b;
+        if (jv.TryGetValue<string>(out string? s) && bool.TryParse(s, out bool pb)) return pb;
+        return null;
+    }
+
+    private static RedisValue[] ResolveRedisStringArray(JsonObject root, string propertyName, IReadOnlyDictionary<string, object?> paramMap)
+    {
+        if (!root.TryGetPropertyValue(propertyName, out JsonNode? node) || node == null)
+            return [];
+
+        JsonNode? sub = SubstituteJsonParameters(node, paramMap);
+        if (sub is JsonArray arr)
+        {
+            var list = new List<RedisValue>(arr.Count);
+            foreach (var item in arr)
+            {
+                if (item == null) continue;
+                string s = item is JsonValue jv && jv.TryGetValue<string>(out string? str) ? str : item.ToJsonString();
+                list.Add(s);
+            }
+            return list.ToArray();
+        }
+
+        if (sub is JsonValue sjv && sjv.TryGetValue<string>(out string? single))
+            return [single];
+
+        return [];
     }
 
     private static JsonNode? SubstituteJsonParameters(JsonNode? node, IReadOnlyDictionary<string, object?> paramMap)

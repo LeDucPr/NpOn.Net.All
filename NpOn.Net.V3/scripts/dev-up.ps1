@@ -2,13 +2,93 @@
 param(
     [ValidateSet("docker", "k3s", "down", "status")]
     [string]$Mode = "docker",
-    [ValidateSet("local-dev", "optional-providers", "envoy-mesh")]
+    [ValidateSet("local-dev", "optional-providers", "envoy-mesh", "prod", "kafka-redpanda")]
     [string]$Overlay = "local-dev",
     [switch]$WithInfra,
     [switch]$NoBuild
 )
 
 $ErrorActionPreference = "Stop"
+
+function Normalize-Slashes {
+    param([string]$PathValue)
+    return $PathValue.Replace('\', '/')
+}
+
+function Get-UpstreamContentHash8 {
+    param([string]$RootDir)
+    $extensions = @(".cs", ".csproj", ".props", ".targets", ".slnx", ".sql")
+    $candidates = New-Object System.Collections.Generic.List[string]
+
+    foreach ($repo in @("NpOn.Core", "NpOn.Core.Infras", "NpOn.Platform")) {
+        $repoDir = [System.IO.Path]::Combine($RootDir, $repo)
+        if (-not [System.IO.Directory]::Exists($repoDir)) {
+            continue
+        }
+        foreach ($file in [System.IO.Directory]::EnumerateFiles($repoDir, "*", [System.IO.SearchOption]::AllDirectories)) {
+            $rel = Normalize-Slashes ($file.Substring($RootDir.Length).TrimStart('\', '/'))
+            if ($rel -match '(^|/)(bin|obj|\.git)(/|$)') {
+                continue
+            }
+            $ext = [System.IO.Path]::GetExtension($file)
+            if ($extensions -ccontains $ext) {
+                $candidates.Add($rel)
+            }
+        }
+    }
+
+    $sorted = $candidates.ToArray()
+    [System.Array]::Sort($sorted, [System.StringComparer]::Ordinal)
+
+    $utf8 = New-Object System.Text.UTF8Encoding($false)
+    $manifestSha = [System.Security.Cryptography.SHA256]::Create()
+    $fileSha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        foreach ($relPath in $sorted) {
+            $fullPath = [System.IO.Path]::Combine($RootDir, $relPath)
+            $contentBytes = [System.IO.File]::ReadAllBytes($fullPath)
+            $fileHashBytes = $fileSha.ComputeHash($contentBytes)
+            $fileHex = ([System.BitConverter]::ToString($fileHashBytes)).Replace("-", "").ToLowerInvariant()
+            $lineBytes = $utf8.GetBytes(($relPath + ":" + $fileHex + "`n"))
+            $null = $manifestSha.TransformBlock($lineBytes, 0, $lineBytes.Length, $null, 0)
+        }
+        $empty = New-Object byte[] 0
+        $null = $manifestSha.TransformFinalBlock($empty, 0, 0)
+        $hex = ([System.BitConverter]::ToString($manifestSha.Hash)).Replace("-", "").ToLowerInvariant()
+        return $hex.Substring(0, 8)
+    }
+    finally {
+        $fileSha.Dispose()
+        $manifestSha.Dispose()
+    }
+}
+
+function Ensure-LocalNuGetFeed {
+    param(
+        [string]$AllRoot,
+        [string]$LocalFeedDir
+    )
+    $expectedSha8 = Get-UpstreamContentHash8 -RootDir $AllRoot
+    $expectedVersion = "3.0.0-dev." + $expectedSha8
+    $markerPath = Join-Path $LocalFeedDir ".npon-feed-version"
+    $currentVersion = ""
+    if (Test-Path $markerPath) {
+        $currentVersion = ([System.IO.File]::ReadAllText($markerPath)).Trim()
+    }
+
+    if ($currentVersion -eq $expectedVersion) {
+        Write-Host "[dev-up] Local NuGet feed up-to-date ($currentVersion)." -ForegroundColor Gray
+        return
+    }
+
+    $packScript = Join-Path $AllRoot "scripts/pack-feed.ps1"
+    if (-not (Test-Path $packScript)) {
+        throw "Missing pack-feed.ps1 at $packScript (feed expected=$expectedVersion, current=$currentVersion)"
+    }
+    Write-Host "[dev-up] Packing local NuGet feed ($expectedVersion, previous='$currentVersion')..." -ForegroundColor Yellow
+    & $packScript -Configuration Release -Feed $LocalFeedDir -Version $expectedVersion
+    if ($LASTEXITCODE -ne 0) { throw "pack-feed.ps1 failed" }
+}
 
 function Resolve-HostIp {
     try {
@@ -75,6 +155,17 @@ function Ensure-EnvFile {
     Write-Host "[dev-up] Generated dev secrets file: $TargetPath" -ForegroundColor Green
 }
 
+function Read-EnvMap {
+    param([string]$EnvPath)
+    $map = @{}
+    foreach ($line in (Get-Content -Path $EnvPath)) {
+        if ($line -match "^([A-Z0-9_]+)=(.*)$") {
+            $map[$matches[1]] = $matches[2]
+        }
+    }
+    return $map
+}
+
 function Sync-K8sSecretLiterals {
     param(
         [string]$Namespace,
@@ -93,6 +184,28 @@ function Sync-K8sSecretLiterals {
     $yaml | & kubectl apply -f - | Out-Null
     if ($LASTEXITCODE -ne 0) {
         throw "Failed applying secret $Namespace/$SecretName"
+    }
+}
+
+function Sync-MeshCertSecret {
+    param(
+        [string]$Namespace,
+        [string]$SecretName,
+        [string]$CaCrtPath,
+        [string]$SvidCrtPath,
+        [string]$SvidKeyPath
+    )
+    $yaml = & kubectl -n $Namespace create secret generic $SecretName `
+        "--from-file=ca.crt=$CaCrtPath" `
+        "--from-file=svid.crt=$SvidCrtPath" `
+        "--from-file=svid.key=$SvidKeyPath" `
+        --dry-run=client -o yaml
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed rendering mesh cert secret $Namespace/$SecretName"
+    }
+    $yaml | & kubectl apply -f - | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed applying mesh cert secret $Namespace/$SecretName"
     }
 }
 
@@ -115,6 +228,10 @@ try {
     $localDevSecretsEnv = Join-Path $v3Root "deploy/kubernetes/overlays/local-dev/.env.local-dev"
     $localDevTemplate = Join-Path $v3Root "deploy/kubernetes/overlays/local-dev/secrets/npon-apps/.env.example"
     Ensure-EnvFile -TemplatePath $localDevTemplate -TargetPath $localDevSecretsEnv -HostIp $hostIp
+
+    $grafanaSecretsEnv = Join-Path $v3Root "deploy/kubernetes/overlays/local-dev/.env.grafana.local-dev"
+    $grafanaTemplate = Join-Path $v3Root "deploy/kubernetes/overlays/local-dev/secrets/grafana/.env.example"
+    Ensure-EnvFile -TemplatePath $grafanaTemplate -TargetPath $grafanaSecretsEnv -HostIp $hostIp
 
     if ($Mode -eq "down") {
         if (Get-Command docker -ErrorAction SilentlyContinue) {
@@ -149,11 +266,11 @@ try {
 
         $composeArgs = @("compose", "--env-file", $dockerEnv, "-f", (Join-Path $dockerDir "compose.yaml"), "up", "-d")
         if (-not $NoBuild.IsPresent) {
-            if (-not (Test-Path (Join-Path $localFeedDir ".npon-feed-version"))) {
-                $packScript = Join-Path $allRoot "scripts/pack-feed.ps1"
-                if (Test-Path $packScript) {
-                    & $packScript -Configuration Release -Feed $localFeedDir
-                }
+            Ensure-LocalNuGetFeed -AllRoot $allRoot -LocalFeedDir $localFeedDir
+            $catalogScript = Join-Path $PSScriptRoot "build-query-catalogs.ps1"
+            if (Test-Path $catalogScript) {
+                & $catalogScript
+                if ($LASTEXITCODE -ne 0) { throw "build-query-catalogs.ps1 failed" }
             }
             $composeArgs += "--build"
         }
@@ -165,15 +282,13 @@ try {
 
     if ($Mode -eq "k3s") {
         if (-not $NoBuild.IsPresent) {
-            $feedVersionMarker = Join-Path $localFeedDir ".npon-feed-version"
-            if (-not (Test-Path $feedVersionMarker)) {
-                $packScript = Join-Path $allRoot "scripts/pack-feed.ps1"
-                if (-not (Test-Path $packScript)) {
-                    throw "Missing pack-feed.ps1 at $packScript and feed marker not found at $feedVersionMarker"
-                }
-                & $packScript -Configuration Release -Feed $localFeedDir
-                if ($LASTEXITCODE -ne 0) { throw "pack-feed.ps1 failed" }
+            Ensure-LocalNuGetFeed -AllRoot $allRoot -LocalFeedDir $localFeedDir
+            $catalogScript = Join-Path $PSScriptRoot "build-query-catalogs.ps1"
+            if (-not (Test-Path $catalogScript)) {
+                throw "Missing build-query-catalogs.ps1 at $catalogScript"
             }
+            & $catalogScript
+            if ($LASTEXITCODE -ne 0) { throw "build-query-catalogs.ps1 failed" }
 
             & docker build --build-context "npon-feed=$localFeedDir" -f "src/Services/Account/Service/NpOn.AccountService/Dockerfile" -t npon-v3-account:latest .
             if ($LASTEXITCODE -ne 0) { throw "Failed building npon-v3-account image" }
@@ -181,17 +296,28 @@ try {
             if ($LASTEXITCODE -ne 0) { throw "Failed building npon-v3-tracker image" }
             & docker build --build-context "npon-feed=$localFeedDir" -f "src/Gateways/NpOn.SSO/Dockerfile" -t npon-v3-sso:latest .
             if ($LASTEXITCODE -ne 0) { throw "Failed building npon-v3-sso image" }
-        }
 
-        & kubectl apply -k $k8sOverlayDir
-        if ($LASTEXITCODE -ne 0) { throw "kubectl apply -k failed for $k8sOverlayDir" }
-
-        $secretMap = @{}
-        foreach ($line in (Get-Content -Path $localDevSecretsEnv)) {
-            if ($line -match "^([A-Z0-9_]+)=(.*)$") {
-                $secretMap[$matches[1]] = $matches[2]
+            if (Get-Command k3s -ErrorAction SilentlyContinue) {
+                foreach ($img in @("npon-v3-account:latest", "npon-v3-tracker:latest", "npon-v3-sso:latest")) {
+                    Write-Host "[dev-up] Importing $img into k3s containerd..." -ForegroundColor Cyan
+                    $useSudo = (Get-Command sudo -ErrorAction SilentlyContinue) -and ($env:USER -ne "root")
+                    if ($useSudo) {
+                        & docker save $img | & sudo k3s ctr images import -
+                    }
+                    else {
+                        & docker save $img | & k3s ctr images import -
+                    }
+                    if ($LASTEXITCODE -ne 0) { throw "Failed importing $img into k3s containerd" }
+                }
             }
         }
+
+        $namespacesYaml = Join-Path $v3Root "deploy/kubernetes/base/00-namespaces/namespaces.yaml"
+        & kubectl apply -f $namespacesYaml
+        if ($LASTEXITCODE -ne 0) { throw "Failed applying namespaces from $namespacesYaml" }
+
+        $secretMap = Read-EnvMap -EnvPath $localDevSecretsEnv
+        $grafanaMap = Read-EnvMap -EnvPath $grafanaSecretsEnv
 
         if ($secretMap.Count -gt 0) {
             & kubectl -n npon-apps create secret generic npon-interservice-secret `
@@ -218,9 +344,40 @@ try {
                 REDPANDA_ADMIN_USER     = $secretMap["KAFKA_SASL_USERNAME"]
                 REDPANDA_ADMIN_PASSWORD = $secretMap["KAFKA_SASL_PASSWORD"]
             }
+            Sync-K8sSecretLiterals -Namespace "npon-observability" -SecretName "grafana-secret" -Literals @{
+                GF_SECURITY_ADMIN_USER     = $grafanaMap["GF_SECURITY_ADMIN_USER"]
+                GF_SECURITY_ADMIN_PASSWORD = $grafanaMap["GF_SECURITY_ADMIN_PASSWORD"]
+                CLICKHOUSE_USER            = $secretMap["CLICKHOUSE_USER"]
+                CLICKHOUSE_PASSWORD        = $secretMap["CLICKHOUSE_PASSWORD"]
+            }
         }
 
-        Write-Host "[dev-up] k3s Kustomize overlay '$Overlay' applied and secrets synced across namespaces." -ForegroundColor Green
+        if ($Overlay -eq "envoy-mesh") {
+            $envoyDir = Join-Path $v3Root "deploy/docker/envoy"
+            $envoyCertsDir = Join-Path $envoyDir "certs"
+            if (-not (Test-Path (Join-Path $envoyCertsDir "k8s-account-service.crt"))) {
+                & (Join-Path $envoyDir "gen-certs.ps1") -Target "k8s"
+                if ($LASTEXITCODE -ne 0) { throw "Failed generating Envoy mesh certificates" }
+            }
+            $caCrt = Join-Path $envoyCertsDir "ca.crt"
+            Sync-MeshCertSecret -Namespace "npon-apps" -SecretName "npon-mesh-certs-sso" `
+                -CaCrtPath $caCrt `
+                -SvidCrtPath (Join-Path $envoyCertsDir "k8s-sso-controller.crt") `
+                -SvidKeyPath (Join-Path $envoyCertsDir "k8s-sso-controller.key")
+            Sync-MeshCertSecret -Namespace "npon-apps" -SecretName "npon-mesh-certs-account" `
+                -CaCrtPath $caCrt `
+                -SvidCrtPath (Join-Path $envoyCertsDir "k8s-account-service.crt") `
+                -SvidKeyPath (Join-Path $envoyCertsDir "k8s-account-service.key")
+            Sync-MeshCertSecret -Namespace "npon-apps" -SecretName "npon-mesh-certs-tracker" `
+                -CaCrtPath $caCrt `
+                -SvidCrtPath (Join-Path $envoyCertsDir "k8s-tracker-service.crt") `
+                -SvidKeyPath (Join-Path $envoyCertsDir "k8s-tracker-service.key")
+        }
+
+        & kubectl apply -k $k8sOverlayDir
+        if ($LASTEXITCODE -ne 0) { throw "kubectl apply -k failed for $k8sOverlayDir" }
+
+        Write-Host "[dev-up] k3s secrets synced (all 7) and Kustomize overlay '$Overlay' applied." -ForegroundColor Green
     }
 }
 finally {

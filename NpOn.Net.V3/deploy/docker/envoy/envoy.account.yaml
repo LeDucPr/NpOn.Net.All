@@ -56,6 +56,16 @@ static_resources:
                       domains: ["*"]
                       routes:
                         - match:
+                            prefix: "/internal/"
+                          route:
+                            cluster: local_app_h2c
+                            timeout: 60s
+                        - match:
+                            prefix: "/.well-known/"
+                          route:
+                            cluster: local_app_h2c
+                            timeout: 60s
+                        - match:
                             prefix: "/"
                             grpc: {}
                           route:

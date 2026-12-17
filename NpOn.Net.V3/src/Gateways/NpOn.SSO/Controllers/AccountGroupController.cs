@@ -7,10 +7,13 @@ using MicroServices.Account.Definitions.NpOn.AccountEnum;
 using MicroServices.Account.Service.NpOn.IAccountService;
 using Microsoft.AspNetCore.Mvc;
 using NpOn.Grpc.Contracts;
+using NpOn.Security.Jwt.Attributes;
 using NpOn.Security.Jwt.Services;
 
 namespace Controllers.NpOn.SSO.Controllers;
 
+[PermissionController(EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
+[PermissionRequired]
 public sealed class AccountGroupController(
     ILogger<AccountGroupController> logger,
     ContextService contextService,

@@ -57,6 +57,7 @@ public sealed record PermissionUpdatedEvent : BaseAccountCommonEvent
     [ProtoMember(5)] public Dictionary<string, bool>? PermissionOverrides { get; set; }
     [ProtoMember(6)] public bool IsCatalogBump { get; set; }
     [ProtoMember(7)] public DateTime OccurredUtc { get; set; } = DateTime.UtcNow;
+    [ProtoMember(8)] public bool IsFullAccountOverrideMap { get; set; }
 }
 
 /// <summary>

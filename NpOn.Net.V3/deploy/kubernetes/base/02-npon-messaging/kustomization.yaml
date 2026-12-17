@@ -4,4 +4,3 @@ namespace: npon-messaging
 resources:
   - dragonfly.yaml
   - rabbitmq.yaml
-  - redpanda-kafka.yaml

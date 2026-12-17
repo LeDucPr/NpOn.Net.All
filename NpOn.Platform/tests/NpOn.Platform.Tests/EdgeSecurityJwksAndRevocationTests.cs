@@ -475,7 +475,7 @@ public sealed class EdgeSecurityJwksAndRevocationTests
         Assert.Equal(StatusCodes.Status403Forbidden,
             await InvokePermissionMiddlewareAsync(CreateAuthenticatedControllerContext("acc-perm", permMask: 2, permVer: 2, controllerMask: 2, actionMask: 2)));
 
-        // 4. Stale perm_ver (< 2) rejected even if override says allow -> 403
+        // 4. Stale perm_ver (< 3) rejected with 401 + WWW-Authenticate even if override says allow
         await subscriber.HandleInvalidationAsync(new EdgeAuthInvalidationEvent
         {
             EventType = EdgeAuthInvalidationType.PermissionUpdated,
@@ -483,22 +483,26 @@ public sealed class EdgeSecurityJwksAndRevocationTests
             PermissionVersion = 3,
             PermissionOverrides = new Dictionary<string, bool> { [controllerCode] = true }
         });
-        Assert.Equal(StatusCodes.Status403Forbidden,
-            await InvokePermissionMiddlewareAsync(CreateAuthenticatedControllerContext("acc-perm", permMask: 0, permVer: 2, controllerMask: 2, actionMask: 2)));
+        DefaultHttpContext staleAccountCtx = CreateAuthenticatedControllerContext("acc-perm", permMask: 0, permVer: 2, controllerMask: 2, actionMask: 2);
+        Assert.Equal(StatusCodes.Status401Unauthorized,
+            await InvokePermissionMiddlewareAsync(staleAccountCtx));
+        Assert.Contains("permission_version_stale", staleAccountCtx.Response.Headers.WWWAuthenticate.ToString());
 
         // Fresh perm_ver=3 with explicit allow override passes even with perm=0 -> 200
         Assert.Equal(StatusCodes.Status200OK,
             await InvokePermissionMiddlewareAsync(CreateAuthenticatedControllerContext("acc-perm", permMask: 0, permVer: 3, controllerMask: 2, actionMask: 2)));
 
-        // 5. Catalog bump invalidates all tokens with perm_ver < CatalogVersion
+        // 5. Catalog bump invalidates all tokens with perm_ver < CatalogVersion with 401 + WWW-Authenticate
         await subscriber.HandleInvalidationAsync(new EdgeAuthInvalidationEvent
         {
             EventType = EdgeAuthInvalidationType.CatalogBumped,
             CatalogVersion = 5
         });
         Assert.Equal(5, evaluator.CatalogVersion);
-        Assert.Equal(StatusCodes.Status403Forbidden,
-            await InvokePermissionMiddlewareAsync(CreateAuthenticatedControllerContext("acc-other", permMask: 2, permVer: 4, controllerMask: 2, actionMask: 2)));
+        DefaultHttpContext staleCatalogCtx = CreateAuthenticatedControllerContext("acc-other", permMask: 2, permVer: 4, controllerMask: 2, actionMask: 2);
+        Assert.Equal(StatusCodes.Status401Unauthorized,
+            await InvokePermissionMiddlewareAsync(staleCatalogCtx));
+        Assert.Contains("permission_version_stale", staleCatalogCtx.Response.Headers.WWWAuthenticate.ToString());
         Assert.Equal(StatusCodes.Status200OK,
             await InvokePermissionMiddlewareAsync(CreateAuthenticatedControllerContext("acc-other", permMask: 2, permVer: 5, controllerMask: 2, actionMask: 2)));
     }

@@ -135,7 +135,7 @@ public sealed class PermissionSelfHealingTests
             controllerCode: "NpOn.SSO/Account/Elevated",
             tokenPermissionVersion: 5L));
 
-        // 4. Stale token perm_ver after CatalogBumped push invalidation -> denied (403)
+        // 4. Stale token perm_ver after CatalogBumped push invalidation -> stale + denied
         var subscriber = new EdgeAuthInvalidationSubscriber(
             new InMemoryTokenRevocationCache(),
             evaluator);
@@ -145,12 +145,54 @@ public sealed class PermissionSelfHealingTests
             CatalogVersion = 6L
         });
 
+        Assert.True(await evaluator.IsPermissionVersionStaleAsync(accountId, 5L));
         Assert.False(await evaluator.IsAuthorizedAsync(
             accountId,
             basePermissionMask: (long)EPermission.User,
             requiredPermissionMask: 0L,
             controllerCode: "NpOn.SSO/Account/GetInfo",
             tokenPermissionVersion: 5L));
+    }
+
+    [Fact]
+    public async Task T02b_PermissionValidationMiddleware_StalePermVer_Returns401WithWwwAuthenticate()
+    {
+        var evaluator = new FailClosedEdgePermissionEvaluator();
+        await evaluator.ApplyPermissionSnapshotAsync(new EdgeAuthSnapshotModel { CatalogVersion = 10L });
+
+        bool nextCalled = false;
+        var middleware = new PermissionValidationMiddleware(
+            _ => { nextCalled = true; return Task.CompletedTask; },
+            evaluator);
+
+        string accountId = IndexerMode.CreateGuidV7().ToString("D");
+        var ctx = new DefaultHttpContext();
+        ctx.User = new ClaimsPrincipal(new ClaimsIdentity(
+        [
+            new Claim(SecurityClaimConstants.SubClaim, accountId),
+            new Claim(SecurityClaimConstants.PermissionBitmaskClaim, ((long)EPermission.Administrator).ToString()),
+            new Claim(SecurityClaimConstants.PermissionVersionClaim, "5")
+        ], "Bearer"));
+
+        ctx.SetEndpoint(new Endpoint(
+            _ => Task.CompletedTask,
+            new EndpointMetadataCollection(
+                new PermissionControllerAttribute(EPermission.Administrator),
+                new PermissionRequiredAttribute("Manage")),
+            "ProtectedStalePermVer"));
+
+        var contextSvc = new ContextService(
+            NullLogger<ContextService>.Instance,
+            new HttpContextAccessor { HttpContext = ctx },
+            new EmptyJwksProvider(),
+            Options.Create(new EdgeSecurityOptions()));
+
+        await middleware.InvokeAsync(ctx, contextSvc);
+        Assert.False(nextCalled);
+        Assert.Equal(StatusCodes.Status401Unauthorized, ctx.Response.StatusCode);
+        Assert.Equal(
+            TokenValidationMiddleware.StalePermissionVersionWwwAuthenticate,
+            ctx.Response.Headers["WWW-Authenticate"].ToString());
     }
 
     [Fact]
@@ -250,6 +292,8 @@ public sealed class PermissionSelfHealingTests
         public Task<AccountRModel?> AccountGetById(string accountId) => Task.FromResult(store.Accounts.GetValueOrDefault(accountId));
         public Task<List<AccountRModel>?> AccountGetByIds(string[]? ids) => Task.FromResult<List<AccountRModel>?>([]);
         public Task<AccountLoginRModel?> AccountLoginInfoGetBySessionId(string sid) => Task.FromResult<AccountLoginRModel?>(null);
+        public Task<List<AccountRModel>?> AccountGetDisabledIds() =>
+            Task.FromResult<List<AccountRModel>?>(store.Accounts.Values.Where(a => a.Status != EAccountStatus.Active).ToList());
         public string GetEmbeddedSchemaSql() => string.Empty;
     }
 
@@ -272,6 +316,13 @@ public sealed class PermissionSelfHealingTests
 
         public Task<bool> AccountPermissionExceptionDeleteOrphaned() => Task.FromResult(true);
         public Task<bool> AccountPermissionExceptionsReconcileByControllerCodes(string[] controllerCodes) => Task.FromResult(true);
+        public Task<List<AccountPermissionExceptionRModel>?> AccountPermissionExceptionGetAllActive() =>
+            Task.FromResult<List<AccountPermissionExceptionRModel>?>(store.Exceptions.Values.SelectMany(x => x).ToList());
+        public Task<List<AccountPermissionControllerRModel>?> AccountPermissionControllerGetAll() =>
+            Task.FromResult<List<AccountPermissionControllerRModel>?>(store.Controllers.Values.ToList());
+        public Task<List<AccountPermissionControllerRModel>?> AccountPermissionControllerGetByHostCode(string hostCode) =>
+            Task.FromResult<List<AccountPermissionControllerRModel>?>(
+                store.Controllers.Values.Where(c => string.Equals(c.HostCode, hostCode, StringComparison.OrdinalIgnoreCase)).ToList());
     }
 
     private sealed class InMemoryGroupAdapter(InMemoryPermissionStore store) : IAccountGroupStorageAdapter

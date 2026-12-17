@@ -343,6 +343,9 @@ public sealed class AuthenticationFlowTests(ITestOutputHelper output)
         public Task<AccountLoginRModel?> AccountLoginInfoGetBySessionId(string sessionId) =>
             Task.FromResult(_loginsBySession.GetValueOrDefault(sessionId));
 
+        public Task<List<AccountRModel>?> AccountGetDisabledIds() =>
+            Task.FromResult<List<AccountRModel>?>(_accounts.Values.Where(a => a.Status != EAccountStatus.Active).ToList());
+
         public string GetEmbeddedSchemaSql() => string.Empty;
     }
 }

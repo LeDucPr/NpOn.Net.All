@@ -13,14 +13,19 @@ namespace NpOn.Security.Jwt.Middlewares;
 /// <summary>
 /// Fail-Closed Edge JWT validation middleware:
 /// - Rejects missing/malformed/invalid tokens with 401 Unauthorized.
-/// - Returns 503 Service Unavailable when the L1 revocation store is unhydrated or stale beyond <see cref="EdgeSecurityOptions.MaxStaleWindowSeconds"/> (when <see cref="EdgeSecurityOptions.FailClosedOnStoreOutage"/> is true).
-/// - Enforces standard V3 claims (<c>sub</c>, <c>sid</c>, <c>jti</c>, <c>perm_ver</c>) and checks <see cref="ITokenRevocationCache"/> for revoked sessions/JTIs and disabled accounts (401).
+/// - Returns 503 Service Unavailable when the L1 revocation store is unhydrated, capacity-exceeded, or stale beyond <see cref="EdgeSecurityOptions.MaxStaleWindowSeconds"/> (when <see cref="EdgeSecurityOptions.FailClosedOnStoreOutage"/> is true).
+/// - Enforces standard V3 claims (<c>sub</c>, <c>sid</c>, <c>jti</c>, <c>perm_ver</c>), checks <see cref="ITokenRevocationCache"/> for revoked sessions/JTIs and disabled accounts (401),
+///   and rejects stale <c>perm_ver</c> tokens with 401 Unauthorized + <c>WWW-Authenticate</c> so clients refresh tokens.
 /// </summary>
 public sealed class TokenValidationMiddleware(
     RequestDelegate next,
     ITokenRevocationCache revocationCache,
-    IOptions<EdgeSecurityOptions> securityOptions)
+    IOptions<EdgeSecurityOptions> securityOptions,
+    IEdgePermissionEvaluator? permissionEvaluator = null)
 {
+    public const string StalePermissionVersionWwwAuthenticate =
+        "Bearer error=\"invalid_token\", error_description=\"permission_version_stale\"";
+
     private const string ExecutedContextKey = "__NpOn_TokenValidationExecuted";
 
     public async Task InvokeAsync(HttpContext context, ContextService contextService)
@@ -43,7 +48,8 @@ public sealed class TokenValidationMiddleware(
         EdgeSecurityOptions opts = securityOptions.Value;
         PathString path = context.Request.Path;
 
-        if (MatchesAnyPrefix(path, opts.AnonymousPathPrefixes) ||
+        if (path.StartsWithSegments("/healthz", StringComparison.OrdinalIgnoreCase) ||
+            MatchesAnyPrefix(path, opts.AnonymousPathPrefixes) ||
             MatchesAnyPrefix(path, opts.PublicDownloadPrefixes))
         {
             await next(context).ConfigureAwait(false);
@@ -60,10 +66,14 @@ public sealed class TokenValidationMiddleware(
             return;
         }
 
-        if (opts.FailClosedOnStoreOutage && IsStoreOutage(opts))
+        if (revocationCache.IsCapacityExceeded ||
+            (opts.FailClosedOnStoreOutage &&
+             (IsStoreOutage(opts) || !await contextService.HasSigningKeysAsync(context.RequestAborted).ConfigureAwait(false))))
         {
             context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
-            await context.Response.WriteAsync("Edge revocation store is unavailable or stale.", context.RequestAborted)
+            await context.Response.WriteAsync(
+                    "Edge revocation or JWKS key store is unavailable, stale, or capacity exceeded.",
+                    context.RequestAborted)
                 .ConfigureAwait(false);
             return;
         }
@@ -106,6 +116,16 @@ public sealed class TokenValidationMiddleware(
         {
             context.Response.StatusCode = StatusCodes.Status401Unauthorized;
             await context.Response.WriteAsync("Session or token has been revoked.", context.RequestAborted)
+                .ConfigureAwait(false);
+            return;
+        }
+
+        if (permissionEvaluator is not null &&
+            await permissionEvaluator.IsPermissionVersionStaleAsync(sub, permVer, context.RequestAborted).ConfigureAwait(false))
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            context.Response.Headers[HeaderNames.WWWAuthenticate] = StalePermissionVersionWwwAuthenticate;
+            await context.Response.WriteAsync("Token permission version is stale.", context.RequestAborted)
                 .ConfigureAwait(false);
             return;
         }

@@ -1,4 +1,6 @@
 using System.Collections.Frozen;
+using System.Globalization;
+using System.Security.Cryptography;
 using Common.Extensions.NpOn.CommonDb.DbCommands;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
@@ -114,6 +116,7 @@ public sealed class SqliteLocalQueryCatalogClient : ILocalQueryCatalogClient
             schemaCmd.ExecuteNonQuery();
         }
 
+        string seedSha256 = string.Empty;
         if (!string.IsNullOrWhiteSpace(resolvedSeedSqlPath))
         {
             if (!File.Exists(resolvedSeedSqlPath))
@@ -123,7 +126,10 @@ public sealed class SqliteLocalQueryCatalogClient : ILocalQueryCatalogClient
                     resolvedSeedSqlPath);
             }
 
-            string seedSql = File.ReadAllText(resolvedSeedSqlPath);
+            byte[] seedBytes = File.ReadAllBytes(resolvedSeedSqlPath);
+            seedSha256 = Convert.ToHexStringLower(SHA256.HashData(seedBytes));
+
+            string seedSql = System.Text.Encoding.UTF8.GetString(seedBytes);
             if (!string.IsNullOrWhiteSpace(seedSql))
             {
                 using var seedCmd = connection.CreateCommand();
@@ -131,6 +137,18 @@ public sealed class SqliteLocalQueryCatalogClient : ILocalQueryCatalogClient
                 seedCmd.CommandText = seedSql;
                 seedCmd.ExecuteNonQuery();
             }
+        }
+
+        using (var metaCmd = connection.CreateCommand())
+        {
+            metaCmd.Transaction = tx;
+            metaCmd.CommandText = """
+                INSERT OR REPLACE INTO catalog_metadata (schema_version, seed_sha256, built_utc)
+                VALUES ('1', @seed_sha256, @built_utc);
+                """;
+            metaCmd.Parameters.AddWithValue("@seed_sha256", seedSha256);
+            metaCmd.Parameters.AddWithValue("@built_utc", DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture));
+            metaCmd.ExecuteNonQuery();
         }
 
         tx.Commit();

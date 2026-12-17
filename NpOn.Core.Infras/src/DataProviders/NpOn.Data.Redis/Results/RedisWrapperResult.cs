@@ -2,6 +2,7 @@
 using System.Data;
 using System.Text.Json;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
+using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 using StackExchange.Redis;
 
@@ -273,18 +274,15 @@ public sealed class RedisJsonTableWrapper : NpOnWrapperResult, INpOnTableWrapper
         // Empty read result (key not found / empty set / empty hash) -> Status = true, 0 rows
         if (!rawResult.Status)
         {
-            bool isEmptyRead = commandType is ERedisCommand.Get or ERedisCommand.GetMany
-                or ERedisCommand.SetMembers or ERedisCommand.HashGetAll
+            bool isReadOp = commandType is ERedisCommand.Get or ERedisCommand.GetMany
+                or ERedisCommand.SetMembers or ERedisCommand.HashGet or ERedisCommand.HashGetAll
                 or ERedisCommand.HashGetMany or ERedisCommand.RefHashGetAll or ERedisCommand.SetHashGetAll
-                && string.Equals(rawResult.ErrorMessage, EDbError.RedisValueIsNull.ToString(), StringComparison.OrdinalIgnoreCase);
+                or ERedisCommand.SortedSetRangeByScore;
 
-            if (!isEmptyRead && rawResult.ErrorMessage != null &&
-                rawResult.ErrorMessage.Contains("RedisValueIsNull", StringComparison.OrdinalIgnoreCase))
-            {
-                isEmptyRead = commandType is ERedisCommand.Get or ERedisCommand.GetMany
-                    or ERedisCommand.SetMembers or ERedisCommand.HashGetAll
-                    or ERedisCommand.HashGetMany or ERedisCommand.RefHashGetAll or ERedisCommand.SetHashGetAll;
-            }
+            bool isEmptyRead = isReadOp &&
+                (string.Equals(rawResult.ErrorMessage, EDbError.RedisValueIsNull.GetDisplayName(), StringComparison.OrdinalIgnoreCase)
+                 || string.Equals(rawResult.ErrorMessage, EDbError.RedisValueIsNull.ToString(), StringComparison.OrdinalIgnoreCase)
+                 || (rawResult.ErrorMessage?.Contains("RedisValueIsNull", StringComparison.OrdinalIgnoreCase) ?? false));
 
             if (isEmptyRead)
             {
@@ -305,7 +303,9 @@ public sealed class RedisJsonTableWrapper : NpOnWrapperResult, INpOnTableWrapper
         }
 
         if (commandType is ERedisCommand.Set or ERedisCommand.SetMany or ERedisCommand.Delete or ERedisCommand.DeleteMany
-            or ERedisCommand.SetAdd or ERedisCommand.SetRemove or ERedisCommand.HashSet or ERedisCommand.Batch)
+            or ERedisCommand.SetAdd or ERedisCommand.SetRemove or ERedisCommand.HashSet or ERedisCommand.HashDelete
+            or ERedisCommand.SortedSetAdd or ERedisCommand.SortedSetRemove or ERedisCommand.SortedSetRemoveRangeByScore
+            or ERedisCommand.Batch)
         {
             var ackRow = new Dictionary<string, INpOnCell>(StringComparer.OrdinalIgnoreCase)
             {

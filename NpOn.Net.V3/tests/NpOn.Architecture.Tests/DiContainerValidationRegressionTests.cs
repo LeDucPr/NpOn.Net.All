@@ -22,6 +22,7 @@ using NpOn.Grpc.Auth;
 using NpOn.Grpc.Contracts;
 using NpOn.Grpc.Extensions;
 using NpOn.Grpc.Interceptors;
+using NpOn.Hosting.AspNetCore;
 using NpOn.LocalQueryCatalog;
 using NpOn.Observability.Tracker;
 using NpOn.Security.Jwt;
@@ -87,7 +88,12 @@ public sealed class DiContainerValidationRegressionTests
         services.AddNpOnEdgeSecurity(config);
         services.AddNpOnTracker(config);
         services.AddScoped<IAuthenticationService, StubAuthenticationService>();
-        services.AddHostedService<EdgeAuthSyncHostedService>();
+        services.AddScoped<IAccountPermissionService, StubPermissionService>();
+        services.TryAddSingleton<IEdgeAuthSnapshotClient, GrpcEdgeAuthSnapshotClient>();
+        services.AddNpOnEdgeAuthSync(config);
+        services.TryAddSingleton<IPermissionCatalogSyncTransport, GrpcPermissionCatalogSyncTransport>();
+        services.AddNpOnPermissionCatalogSync(config);
+        services.AddNpOnReadinessCheck<SsoEdgeReadinessCheck>();
 
         await using var sp = services.BuildServiceProvider(new ServiceProviderOptions
         {
@@ -100,6 +106,8 @@ public sealed class DiContainerValidationRegressionTests
         Assert.NotNull(sp.GetRequiredService<IJwksKeyProvider>());
         var hosted = sp.GetServices<IHostedService>().OfType<EdgeAuthSyncHostedService>().Single();
         Assert.NotNull(hosted);
+        Assert.NotNull(sp.GetServices<IHostedService>().OfType<PermissionCatalogSyncHostedService>().Single());
+        Assert.NotNull(sp.GetServices<IReadinessCheck>().OfType<SsoEdgeReadinessCheck>().Single());
     }
 
     [Fact]
@@ -304,5 +312,15 @@ public sealed class DiContainerValidationRegressionTests
         public Task<CommonResponse<bool>> IsValidLogonPermissionExceptionControllers(AccountPermissionExceptionCachingCheckValidQuery query) => throw new NotImplementedException();
         public Task<CommonResponse<string>> LogOut(AccountLogoutQuery query) => throw new NotImplementedException();
         public Task<CommonResponse<EdgeAuthSnapshotRModel>> GetEdgeAuthSnapshotAsync(EdgeAuthSnapshotRequest request) => throw new NotImplementedException();
+    }
+
+    private sealed class StubPermissionService : IAccountPermissionService
+    {
+        public Task<CommonResponse<AccountPermissionExceptionRModel[]?>> AccountPermissionExceptionQuickGetByAccountId(
+            AccountPermissionExceptionGetByAccountIdQuery exceptionGetByAccountIdQuery) => throw new NotImplementedException();
+        public Task<CommonResponse<bool>> SyncPermissionWithController(AccountPermissionControllerAddOrChangeCommand[] command) => throw new NotImplementedException();
+        public Task<CommonResponse<bool>> ClearOldControllersVersion(AccountPermissionControllerDeleteByHostCodeAndVersionIdCommand command) => throw new NotImplementedException();
+        public Task<CommonResponse<bool>> AddOrChangeAccountPermissionException(AccountPermissionExceptionAddOrChangeCommand[] commands) => throw new NotImplementedException();
+        public Task<CommonResponse<bool>> AddOrChangeManyAccountPermissionException(AccountPermissionExceptionAddOrChangeManyCommand command) => throw new NotImplementedException();
     }
 }

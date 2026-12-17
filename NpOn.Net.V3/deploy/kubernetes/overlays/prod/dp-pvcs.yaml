@@ -1,0 +1,46 @@
+# Note: ReadWriteMany supports multi-replica DataProtection key sharing across nodes.
+# Single-node k3s clusters using local-path provisioner may switch to ReadWriteOnce with replicas: 1 or podAffinity.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: sso-dp-keys
+  namespace: npon-apps
+  labels:
+    app: sso-controller
+    app.kubernetes.io/part-of: npon-v3
+    npon.tier: apps
+spec:
+  accessModes: ["ReadWriteMany"]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: account-dp-keys
+  namespace: npon-apps
+  labels:
+    app: account-service
+    app.kubernetes.io/part-of: npon-v3
+    npon.tier: apps
+spec:
+  accessModes: ["ReadWriteMany"]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: tracker-dp-keys
+  namespace: npon-apps
+  labels:
+    app: tracker-service
+    app.kubernetes.io/part-of: npon-v3
+    npon.tier: apps
+spec:
+  accessModes: ["ReadWriteMany"]
+  resources:
+    requests:
+      storage: 1Gi

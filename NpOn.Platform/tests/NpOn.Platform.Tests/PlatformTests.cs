@@ -50,8 +50,9 @@ public class PlatformTests
         Assert.True(await cache.IsRevokedAsync("sid-valid-1"));
 
         var evaluator = new FailClosedEdgePermissionEvaluator();
-        Assert.False(await evaluator.IsAuthorizedAsync(string.Empty, "Account.Read", 1));
-        Assert.True(await evaluator.IsAuthorizedAsync("acc-1", "Account.Read", 1));
+        Assert.False(await evaluator.IsAuthorizedAsync(string.Empty, 1L, 1L, "Account.Read", 1));
+        Assert.False(await evaluator.IsAuthorizedAsync("acc-1", 0L, 1L, "Account.Read", 1));
+        Assert.True(await evaluator.IsAuthorizedAsync("acc-1", 1L, 1L, "Account.Read", 1));
     }
 
     [Fact]

@@ -12,10 +12,12 @@ using MicroServices.Account.Definitions.NpOn.ShareAccountConstant;
 using MicroServices.Account.Service.NpOn.AccountService.Security;
 using MicroServices.Account.Service.NpOn.IAccountService;
 using MicroServices.Account.StorageAdapter.NpOn.AccountStorageAdapter;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NpOn.Grpc.Contracts;
 using NpOn.Hosting.AspNetCore.Services;
+using NpOn.Security.Jwt.Attributes;
 
 namespace MicroServices.Account.Service.NpOn.AccountService.Services;
 
@@ -33,7 +35,8 @@ public sealed class AuthenticationService(
     AsymmetricJwtTokenIssuer jwtIssuer,
     IOptions<JwtIssuerOptions> jwtOptions,
     ILogger<AuthenticationService> logger,
-    ISagaRuntimeAccessor? sagaRuntimeAccessor = null
+    ISagaRuntimeAccessor? sagaRuntimeAccessor = null,
+    IAccountAuthSnapshotStore? snapshotStore = null
 ) : CommonService(logger), IAuthenticationService
 {
     private readonly IPostgresFactoryWrapper _baseRepository =
@@ -52,6 +55,7 @@ public sealed class AuthenticationService(
 
     #region Signup And Account Lifecycle
 
+    [AllowAnonymous]
     public async Task<CommonResponse<AccountLoginRModel>> Signup(AccountSignupCommand command)
     {
         return await CommonProcess<AccountLoginRModel>(async response =>
@@ -122,6 +126,8 @@ public sealed class AuthenticationService(
         });
     }
 
+    [PermissionController(EPermission.SystemAdministrator, EPermission.Administrator)]
+    [PermissionRequired]
     public async Task<CommonResponse<bool>> ChangeAccountStatus(AccountSetStatusCommand command)
     {
         return await CommonProcess<bool>(async response =>
@@ -174,13 +180,15 @@ public sealed class AuthenticationService(
             }
 
             await _redisRepository.MarkAccountDisabled(accountIdAsString, isDisabled);
-            await _redisRepository.DeleteCachingPermissionExceptionsByAccountId(accountIdAsString);
+            await _accountPermissionService.HealAndRefreshPermissionState(accountIdAsString);
 
             response.Data = true;
             response.SetSuccess();
         });
     }
 
+    [PermissionController(EPermission.SystemAdministrator, EPermission.Administrator)]
+    [PermissionRequired]
     public async Task<CommonResponse<bool>> ChangeAccountPassword(AccountChangePasswordCommand command)
     {
         return await CommonProcess<bool>(async response =>
@@ -270,7 +278,7 @@ public sealed class AuthenticationService(
             }
 
             await _redisRepository.ClearActiveSessionsAsync(accountIdAsString);
-            await _redisRepository.DeleteCachingPermissionExceptionsByAccountId(accountIdAsString);
+            await _accountPermissionService.HealAndRefreshPermissionState(accountIdAsString);
 
             response.Data = true;
             response.SetSuccess();
@@ -281,6 +289,7 @@ public sealed class AuthenticationService(
 
     #region Login / Refresh / Logout / Snapshot
 
+    [AllowAnonymous]
     public async Task<CommonResponse<AccountLoginRModel>> Login(AccountLoginQuery query)
     {
         return await CommonProcess<AccountLoginRModel>(async response =>
@@ -313,10 +322,13 @@ public sealed class AuthenticationService(
                 return;
             }
 
-            var healedPermission = await _accountPermissionService.HealAndRefreshPermissionState(
-                accountRModel.Id.ToString("D"));
-            long permissionVersion = healedPermission.Data?.CatalogVersion
-                ?? await _redisRepository.GetPermissionCatalogVersion();
+            string accountIdStr = accountRModel.Id.ToString("D");
+            long catalogVersion = await _redisRepository.GetPermissionCatalogVersion();
+            var healedPermission = await _accountPermissionService.HealAndRefreshPermissionState(accountIdStr);
+            long accountVersion = await _redisRepository.GetAccountPermissionVersionAsync(accountIdStr);
+            long permissionVersion = Math.Max(
+                catalogVersion,
+                Math.Max(healedPermission.Data?.PermissionVersion ?? 0L, accountVersion));
 
             (AccountLoginRModel loginRModel, string jwtId, DateTime expiresUtc) = IssueLoginSession(
                 accountRModel,
@@ -357,6 +369,7 @@ public sealed class AuthenticationService(
         });
     }
 
+    [AllowAnonymous]
     public async Task<CommonResponse<AccountLoginRModel>> RefreshToken(AccountRefreshTokenQuery query)
     {
         return await CommonProcess<AccountLoginRModel>(async response =>
@@ -395,9 +408,12 @@ public sealed class AuthenticationService(
                 return;
             }
 
+            long catalogVersion = await _redisRepository.GetPermissionCatalogVersion();
             var healedPermission = await _accountPermissionService.HealAndRefreshPermissionState(accountId);
-            long permissionVersion = healedPermission.Data?.CatalogVersion
-                ?? await _redisRepository.GetPermissionCatalogVersion();
+            long accountVersion = await _redisRepository.GetAccountPermissionVersionAsync(accountId);
+            long permissionVersion = Math.Max(
+                catalogVersion,
+                Math.Max(healedPermission.Data?.PermissionVersion ?? 0L, accountVersion));
 
             var oldLoginDomain = new AccountLogin(existingLogin);
             oldLoginDomain.Logout();
@@ -449,6 +465,8 @@ public sealed class AuthenticationService(
         });
     }
 
+    [InterServiceOnly]
+    [Obsolete("Deprecated in V3; use Stateless Edge Auth (JWKS + EdgeAuthSnapshot).")]
     public async Task<CommonResponse<AccountLoginRModel>> GetLogonTokenBySessionId(
         AccountGetLogonInfoBySessionIdQuery query)
     {
@@ -484,6 +502,8 @@ public sealed class AuthenticationService(
         });
     }
 
+    [InterServiceOnly]
+    [Obsolete("Deprecated in V3; use Stateless Edge Auth (JWKS + EdgeAuthSnapshot).")]
     public async Task<CommonResponse<bool>> IsValidLogonPermissionExceptionControllers(
         AccountPermissionExceptionCachingCheckValidQuery query)
     {
@@ -507,7 +527,7 @@ public sealed class AuthenticationService(
             }
 
             AccountPermissionExceptionCacheItem? matchedException = state.Exceptions.FirstOrDefault(x =>
-                string.Equals(x.ControllerCode, query.ControllerCode, StringComparison.Ordinal));
+                string.Equals(x.ControllerCode, query.ControllerCode, StringComparison.OrdinalIgnoreCase));
             if (matchedException != null)
             {
                 response.Data = matchedException.AccessPermission == EPermissionAccessController.Enable;
@@ -601,11 +621,14 @@ public sealed class AuthenticationService(
         });
     }
 
+    [InterServiceOnly]
     public async Task<CommonResponse<EdgeAuthSnapshotRModel>> GetEdgeAuthSnapshotAsync(EdgeAuthSnapshotRequest request)
     {
         return await CommonProcess<EdgeAuthSnapshotRModel>(async response =>
         {
-            EdgeAuthSnapshotRModel snapshot = await _redisRepository.BuildEdgeAuthSnapshotAsync();
+            EdgeAuthSnapshotRModel snapshot = snapshotStore != null
+                ? await snapshotStore.GetSnapshotAsync().ConfigureAwait(false)
+                : await _redisRepository.BuildEdgeAuthSnapshotAsync().ConfigureAwait(false);
             response.Data = snapshot;
             response.SetSuccess();
         });

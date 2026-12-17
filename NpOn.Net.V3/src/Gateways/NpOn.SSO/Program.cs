@@ -5,6 +5,7 @@ using Controllers.NpOn.SSO.Controllers;
 using Controllers.NpOn.SSO.Security;
 using MicroServices.Account.Service.NpOn.IAccountService;
 using MicroServices.Tracker.Service.NpOn.ITrackerService;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using NpOn.Grpc.Auth;
 using NpOn.Grpc.Extensions;
@@ -78,20 +79,29 @@ public sealed class SsoEdgeProgram : HttpEdgeProgram
         }
 
         services.AddNpOnEdgeSecurity(configuration);
+        services.AddNpOnGrpcAuthorization(configuration);
         services.AddNpOnTracker(configuration);
 
         bool isUseRabbitMq = configuration?.GetValue("Messaging:RabbitMq:Enabled", true) ?? true;
         if (isUseRabbitMq)
         {
             services.AddNpOnRabbitMq();
+            services.TryAddSingleton<IEdgeAuthInvalidationTransport, RabbitMqEdgeAuthInvalidationTransport>();
         }
 
-        services.AddHostedService<EdgeAuthSyncHostedService>();
+        services.TryAddSingleton<IEdgeAuthSnapshotClient, GrpcEdgeAuthSnapshotClient>();
+        services.AddNpOnEdgeAuthSync(configuration);
+
+        services.TryAddSingleton<IPermissionCatalogSyncTransport, GrpcPermissionCatalogSyncTransport>();
+        services.AddNpOnPermissionCatalogSync(configuration);
+
+        services.AddNpOnReadinessCheck<SsoEdgeReadinessCheck>();
     }
 
     protected override void ConfigurePreAuthPipeline(WebApplication app)
     {
         app.UseTrackerGatewayLogging();
+        app.UseTokenValidation();
     }
 
     protected override Task ConfigurePipeline(WebApplication app)
@@ -100,7 +110,6 @@ public sealed class SsoEdgeProgram : HttpEdgeProgram
         app.MapCodeFirstGrpcReflectionService();
         app.ExportStandaloneProtoFileOnDev(typeof(SsoEdgeProgram).Assembly);
 
-        app.UseTokenValidation();
         app.UsePermissionValidation();
         app.MapTrackerClientMetrics();
 

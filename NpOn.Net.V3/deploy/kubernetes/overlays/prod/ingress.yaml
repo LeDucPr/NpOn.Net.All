@@ -1,0 +1,77 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: sso-controller-ingress
+  namespace: npon-apps
+  labels:
+    app: sso-controller
+    app.kubernetes.io/part-of: npon-v3
+    npon.tier: apps
+spec:
+  tls:
+    - hosts:
+        - sso.npon.local
+      secretName: sso-tls-secret
+  rules:
+    - host: sso.npon.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: sso-controller
+                port:
+                  number: 14023
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: grafana-ingress
+  namespace: npon-observability
+  labels:
+    app: grafana
+    app.kubernetes.io/part-of: npon-v3
+    npon.tier: observability
+spec:
+  tls:
+    - hosts:
+        - grafana.npon.local
+      secretName: grafana-tls-secret
+  rules:
+    - host: grafana.npon.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: grafana
+                port:
+                  number: 3000
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: prometheus-ingress
+  namespace: npon-observability
+  labels:
+    app: prometheus
+    app.kubernetes.io/part-of: npon-v3
+    npon.tier: observability
+spec:
+  tls:
+    - hosts:
+        - prometheus.npon.local
+      secretName: prometheus-tls-secret
+  rules:
+    - host: prometheus.npon.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: prometheus
+                port:
+                  number: 9090

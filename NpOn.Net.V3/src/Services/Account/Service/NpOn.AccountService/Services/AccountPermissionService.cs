@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.Saga;
 using Common.Infrastructures.DbFactories.NpOn.PostgresDbFactory;
@@ -12,6 +13,10 @@ using MicroServices.Account.StorageAdapter.NpOn.AccountStorageAdapter;
 using Microsoft.Extensions.Logging;
 using NpOn.Grpc.Contracts;
 using NpOn.Hosting.AspNetCore.Services;
+using NpOn.Security.Jwt;
+using NpOn.Security.Jwt.Attributes;
+using NpOn.Security.Jwt.Services;
+using AccountDomain = MicroServices.Account.Contracts.NpOn.AccountServiceDomain.Domains.Account;
 
 namespace MicroServices.Account.Service.NpOn.AccountService.Services;
 
@@ -25,6 +30,12 @@ public sealed class AccountPermissionService(
     ISagaRuntimeAccessor? sagaRuntimeAccessor = null
 ) : CommonService(logger), IAccountPermissionInternalService
 {
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> HostCatalogSyncLocks =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> AccountPermissionLocks =
+        new(StringComparer.OrdinalIgnoreCase);
+
     public static bool HasEffectiveBasePermission(
         long accountPermissionMask,
         EPermission controllerPermission,
@@ -45,6 +56,8 @@ public sealed class AccountPermissionService(
     public static long ToPermissionMask(AccountRModel? account) =>
         account?.Permission is { } permission ? (long)permission : 0L;
 
+    [PermissionController(EPermission.SystemAdministrator, EPermission.Administrator)]
+    [PermissionRequired]
     public async Task<CommonResponse<AccountPermissionExceptionRModel[]?>>
         AccountPermissionExceptionQuickGetByAccountId(
             AccountPermissionExceptionGetByAccountIdQuery exceptionGetByAccountIdQuery)
@@ -91,11 +104,130 @@ public sealed class AccountPermissionService(
             }
 
             response.Data = controllers.FirstOrDefault(x =>
-                string.Equals(x.Code, controllerCode, StringComparison.Ordinal));
+                string.Equals(x.Code, controllerCode, StringComparison.OrdinalIgnoreCase));
             response.SetSuccess();
         });
     }
 
+    public async Task<CommonResponse<bool>> ChangeAccountBasePermissionAsync(
+        Guid accountId,
+        EPermission newPermission,
+        CancellationToken cancellationToken = default)
+    {
+        return await CommonProcess<bool>(async response =>
+        {
+            if (accountId == Guid.Empty)
+            {
+                response.Data = false;
+                response.SetFail("AccountId is required");
+                return;
+            }
+
+            string accountIdAsString = accountId.AsDefaultString();
+            using var accountLock = await AcquireAccountLocksAsync([accountIdAsString], cancellationToken)
+                .ConfigureAwait(false);
+
+            AccountRModel? account = await authenticationStorageAdapter.AccountGetById(accountIdAsString);
+            if (account == null)
+            {
+                response.Data = false;
+                response.SetFail("Account not found");
+                return;
+            }
+
+            long newAccountMask = (long)newPermission;
+            List<AccountPermissionExceptionRModel>? existingExceptions =
+                await accountPermissionStorageAdapter.AccountPermissionExceptionGetByAccountId(accountIdAsString);
+
+            List<AccountPermissionException> toDelete = [];
+            Dictionary<string, bool> survivingMap = new(StringComparer.OrdinalIgnoreCase);
+
+            if (existingExceptions is { Count: > 0 })
+            {
+                string[] codes = existingExceptions
+                    .Select(x => x.ControllerCode)
+                    .Where(static c => !string.IsNullOrWhiteSpace(c))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+
+                List<AccountPermissionControllerRModel>? controllers = codes.Length > 0
+                    ? await accountPermissionStorageAdapter.AccountPermissionControllerGetByCodes(codes)
+                    : [];
+
+                if (controllers == null)
+                {
+                    response.Data = false;
+                    response.SetFail("Failed to load permission controller metadata");
+                    return;
+                }
+
+                var controllerMap = controllers.ToDictionary(x => x.Code, StringComparer.OrdinalIgnoreCase);
+                var existingDomains = existingExceptions.Select(ToDomain).ToArray();
+                var (surviving, redundant) = PartitionExceptionChanges(newAccountMask, existingDomains, controllerMap);
+                toDelete.AddRange(redundant);
+                survivingMap = surviving.ToDictionary(
+                    x => x.ControllerCode,
+                    x => x.AccessPermission == EPermissionAccessController.Enable,
+                    StringComparer.OrdinalIgnoreCase);
+            }
+
+            var updatedAccount = new AccountDomain(account)
+            {
+                Permission = newPermission,
+                UpdatedAt = DateTime.UtcNow
+            };
+
+            long catalogVersion = await redisRepository.GetPermissionCatalogVersion();
+            long nextAccountVersion = await redisRepository.BumpAccountPermissionVersionAsync(accountIdAsString);
+
+            var updatedEvent = new PermissionUpdatedEvent
+            {
+                EventId = IndexerMode.CreateGuidV7(),
+                AccountId = accountId,
+                PermissionVersion = nextAccountVersion,
+                CatalogVersion = catalogVersion,
+                PermissionOverrides = survivingMap,
+                IsCatalogBump = false,
+                IsFullAccountOverrideMap = true,
+                OccurredUtc = DateTime.UtcNow
+            };
+
+            var saga = baseRepository
+                .WithSaga(accountId, sagaRuntimeAccessor)
+                .WithLock($"acc_perm_exc:{accountIdAsString}")
+                .Update([updatedAccount]);
+
+            if (toDelete.Count > 0)
+            {
+                saga.Delete(toDelete);
+            }
+
+            var commit = await saga
+                .PublishOutboxEvent(
+                    nameof(PermissionUpdatedEvent),
+                    accountIdAsString,
+                    updatedEvent,
+                    preVersion: 0,
+                    postVersion: 1)
+                .CommitAsync(response, "Change account base permission fail", cancellationToken);
+
+            if (!commit.Succeeded)
+            {
+                response.Data = false;
+                return;
+            }
+
+            await HealAndBuildPermissionStateAsync(
+                accountIdAsString,
+                persistToRedis: true,
+                accountPermissionVersionOverride: nextAccountVersion);
+
+            response.Data = true;
+            response.SetSuccess();
+        });
+    }
+
+    [InterServiceOnly]
     public async Task<CommonResponse<bool>> SyncPermissionWithController(
         AccountPermissionControllerAddOrChangeCommand[] command)
     {
@@ -108,45 +240,134 @@ public sealed class AccountPermissionService(
                 return;
             }
 
-            List<AccountPermissionController> accountPermissions =
-                command.Select(x => new AccountPermissionController(x)).ToList();
+            var hostGroups = command
+                .Where(static x => !string.IsNullOrWhiteSpace(x.HostCode) && !string.IsNullOrWhiteSpace(x.ControllerName))
+                .GroupBy(static x => x.HostCode.Trim(), StringComparer.OrdinalIgnoreCase)
+                .OrderBy(static g => g.Key, StringComparer.OrdinalIgnoreCase);
 
-            long nextCatalogVersion = await redisRepository.BumpPermissionCatalogVersion();
-            var permissionUpdated = new PermissionUpdatedEvent
+            foreach (IGrouping<string, AccountPermissionControllerAddOrChangeCommand> group in hostGroups)
             {
-                EventId = IndexerMode.CreateGuidV7(),
-                AccountId = null,
-                PermissionVersion = nextCatalogVersion,
-                CatalogVersion = nextCatalogVersion,
-                IsCatalogBump = true,
-                OccurredUtc = DateTime.UtcNow
-            };
+                string hostCode = group.Key;
+                SemaphoreSlim hostLock = HostCatalogSyncLocks.GetOrAdd(hostCode, static _ => new SemaphoreSlim(1, 1));
+                await hostLock.WaitAsync().ConfigureAwait(false);
+                IDisposable? distributedLock = null;
+                try
+                {
+                    distributedLock = await redisRepository
+                        .TryAcquireDistributedLockAsync(
+                            $"perm_catalog_lock:{hostCode}",
+                            TimeSpan.FromSeconds(15),
+                            TimeSpan.FromSeconds(10))
+                        .ConfigureAwait(false);
+                    if (distributedLock is null)
+                    {
+                        response.Data = false;
+                        response.SetFail($"Timeout acquiring permission catalog lock for host '{hostCode}'.");
+                        return;
+                    }
 
-            var commit = await baseRepository
-                .WithSaga(IndexerMode.CreateGuidV7(), sagaRuntimeAccessor)
-                .Merge(accountPermissions)
-                .PublishOutboxEvent(
-                    nameof(PermissionUpdatedEvent),
-                    "catalog",
-                    permissionUpdated,
-                    preVersion: 0,
-                    postVersion: 1)
-                .CommitAsync(response, "Sync AccountPermissionControllers fail");
+                    AccountPermissionControllerAddOrChangeCommand[] sortedCommands = group
+                        .GroupBy(static c => c.Code, StringComparer.OrdinalIgnoreCase)
+                        .Select(static g => g.Last())
+                        .OrderBy(static c => c.Code, StringComparer.Ordinal)
+                        .ToArray();
 
-            if (!commit.Succeeded)
-            {
-                response.Data = false;
-                return;
+                    if (sortedCommands.Length == 0)
+                        continue;
+
+                    Guid computedVersionId = ResolveBatchVersionId(hostCode, sortedCommands);
+
+                    List<AccountPermissionControllerRModel>? existingRows =
+                        await accountPermissionStorageAdapter.AccountPermissionControllerGetByHostCode(hostCode);
+
+                    if (existingRows != null &&
+                        existingRows.Count == sortedCommands.Length &&
+                        existingRows.All(r => r.VersionId == computedVersionId))
+                    {
+                        continue;
+                    }
+
+                    var existingByCode = (existingRows ?? [])
+                        .ToDictionary(x => x.Code, StringComparer.OrdinalIgnoreCase);
+
+                    var bitmaskChangedCodes = new List<string>();
+                    var domainsToUpsert = new List<AccountPermissionController>(sortedCommands.Length);
+
+                    foreach (AccountPermissionControllerAddOrChangeCommand cmd in sortedCommands)
+                    {
+                        AccountPermissionControllerAddOrChangeCommand stampedCmd =
+                            cmd.VersionId == computedVersionId ? cmd : cmd with { VersionId = computedVersionId };
+                        domainsToUpsert.Add(new AccountPermissionController(stampedCmd));
+
+                        if (existingByCode.TryGetValue(cmd.Code, out AccountPermissionControllerRModel? prev))
+                        {
+                            EPermission prevReq = prev.RequiredPermission ?? EPermission.Unknown;
+                            EPermission nextReq = cmd.RequiredPermission ?? EPermission.Unknown;
+                            if (prev.Permission != cmd.Permission || prevReq != nextReq)
+                            {
+                                bitmaskChangedCodes.Add(cmd.Code);
+                            }
+                        }
+                    }
+
+                    var saga = baseRepository
+                        .WithSaga(IndexerMode.CreateGuidV7(), sagaRuntimeAccessor)
+                        .WithLock($"perm_catalog:{hostCode}")
+                        .Merge(domainsToUpsert);
+
+                    if (bitmaskChangedCodes.Count > 0)
+                    {
+                        long nextCatalogVersion = await redisRepository.BumpPermissionCatalogVersion();
+                        var permissionUpdated = new PermissionUpdatedEvent
+                        {
+                            EventId = IndexerMode.CreateGuidV7(),
+                            AccountId = null,
+                            PermissionVersion = nextCatalogVersion,
+                            CatalogVersion = nextCatalogVersion,
+                            IsCatalogBump = true,
+                            OccurredUtc = DateTime.UtcNow
+                        };
+
+                        saga.PublishOutboxEvent(
+                            nameof(PermissionUpdatedEvent),
+                            "catalog",
+                            permissionUpdated,
+                            preVersion: 0,
+                            postVersion: 1);
+                    }
+
+                    var commit = await saga.CommitAsync(response, "Sync AccountPermissionControllers fail");
+                    if (!commit.Succeeded)
+                    {
+                        response.Data = false;
+                        return;
+                    }
+
+                    if (bitmaskChangedCodes.Count > 0)
+                    {
+                        await accountPermissionStorageAdapter.AccountPermissionExceptionsReconcileByControllerCodes(
+                            bitmaskChangedCodes.ToArray());
+
+                        IReadOnlyList<string> overrideAccountIds = await redisRepository.GetOverrideAccountIdsAsync();
+                        foreach (string accId in overrideAccountIds)
+                        {
+                            await HealAndBuildPermissionStateAsync(accId, persistToRedis: true);
+                        }
+                    }
+                }
+                finally
+                {
+                    distributedLock?.Dispose();
+                    hostLock.Release();
+                }
             }
-
-            string[] syncedCodes = command.Select(x => x.Code).Distinct(StringComparer.Ordinal).ToArray();
-            await accountPermissionStorageAdapter.AccountPermissionExceptionsReconcileByControllerCodes(syncedCodes);
 
             response.Data = true;
             response.SetSuccess();
         });
     }
 
+    [InterServiceOnly]
     public async Task<CommonResponse<bool>> ClearOldControllersVersion(
         AccountPermissionControllerDeleteByHostCodeAndVersionIdCommand command)
     {
@@ -188,6 +409,8 @@ public sealed class AccountPermissionService(
         });
     }
 
+    [PermissionController(EPermission.SystemAdministrator, EPermission.Administrator)]
+    [PermissionRequired]
     public async Task<CommonResponse<bool>> AddOrChangeAccountPermissionException(
         AccountPermissionExceptionAddOrChangeCommand[] commands)
     {
@@ -206,7 +429,7 @@ public sealed class AccountPermissionService(
                 return;
             }
 
-            if (commands.Select(x => x.ControllerCode).Distinct().ToArray().Length != commands.Length)
+            if (commands.Select(x => x.ControllerCode).Distinct(StringComparer.OrdinalIgnoreCase).ToArray().Length != commands.Length)
             {
                 response.SetFail("ControllerCode Duplicated in Commands");
                 return;
@@ -214,8 +437,11 @@ public sealed class AccountPermissionService(
 
             Guid accountId = commands.First().AccountId;
             string accountIdAsString = accountId.AsDefaultString();
-            AccountPermissionException[] permissionExceptions =
+            AccountPermissionException[] incomingExceptions =
                 commands.Select(AccountPermissionException.FromCommands).ToArray();
+
+            using var accountLock = await AcquireAccountLocksAsync([accountIdAsString], CancellationToken.None)
+                .ConfigureAwait(false);
 
             AccountRModel? accountTakePermission = await authenticationStorageAdapter.AccountGetById(accountIdAsString);
             if (accountTakePermission == null)
@@ -226,46 +452,104 @@ public sealed class AccountPermissionService(
 
             long accountMask = ToPermissionMask(accountTakePermission);
 
+            string[] requestedCodes = incomingExceptions
+                .Select(x => x.ControllerCode)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
             List<AccountPermissionControllerRModel>? rAccountPermissions =
-                await accountPermissionStorageAdapter.AccountPermissionControllerGetByCodes(
-                    permissionExceptions.Select(x => x.ControllerCode).ToArray());
+                await accountPermissionStorageAdapter.AccountPermissionControllerGetByCodes(requestedCodes);
 
             if (rAccountPermissions is not { Count: > 0 } ||
-                rAccountPermissions.Count != permissionExceptions.Length)
+                rAccountPermissions.Count != requestedCodes.Length)
             {
                 response.SetFail("ControllerCode not found");
                 return;
             }
 
-            var controllerMap = rAccountPermissions.ToDictionary(x => x.Code, StringComparer.Ordinal);
-            var (permissionExceptionsNeedChange, permissionExceptionsNeedDelete) =
-                PartitionExceptionChanges(accountMask, permissionExceptions, controllerMap);
+            var controllerMap = rAccountPermissions.ToDictionary(x => x.Code, StringComparer.OrdinalIgnoreCase);
 
-            var saga = baseRepository.WithSaga(accountId, sagaRuntimeAccessor);
-            if (permissionExceptionsNeedChange is { Count: > 0 })
+            List<AccountPermissionExceptionRModel>? existingExceptions =
+                await accountPermissionStorageAdapter.AccountPermissionExceptionGetByAccountId(accountIdAsString);
+            if (existingExceptions is { Count: > 0 })
+            {
+                string[] missingExistingCodes = existingExceptions
+                    .Select(x => x.ControllerCode)
+                    .Where(c => !string.IsNullOrWhiteSpace(c) && !controllerMap.ContainsKey(c))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+                if (missingExistingCodes.Length > 0)
+                {
+                    List<AccountPermissionControllerRModel>? extraControllers =
+                        await accountPermissionStorageAdapter.AccountPermissionControllerGetByCodes(missingExistingCodes);
+                    if (extraControllers != null)
+                    {
+                        foreach (AccountPermissionControllerRModel ctrl in extraControllers)
+                        {
+                            controllerMap[ctrl.Code] = ctrl;
+                        }
+                    }
+                }
+            }
+
+            var mergedByCode = new Dictionary<string, AccountPermissionException>(StringComparer.OrdinalIgnoreCase);
+            if (existingExceptions is { Count: > 0 })
+            {
+                foreach (AccountPermissionExceptionRModel existing in existingExceptions)
+                {
+                    if (!string.IsNullOrWhiteSpace(existing.ControllerCode))
+                    {
+                        mergedByCode[existing.ControllerCode] = ToDomain(existing);
+                    }
+                }
+            }
+
+            foreach (AccountPermissionException incoming in incomingExceptions)
+            {
+                mergedByCode[incoming.ControllerCode] = incoming;
+            }
+
+            var (permissionExceptionsNeedChange, incomingNeedDelete) =
+                PartitionExceptionChanges(accountMask, incomingExceptions, controllerMap);
+            var (survivingMerged, redundantExisting) =
+                PartitionExceptionChanges(accountMask, mergedByCode.Values, controllerMap);
+
+            var deleteByCode = new Dictionary<string, AccountPermissionException>(StringComparer.OrdinalIgnoreCase);
+            foreach (AccountPermissionException del in incomingNeedDelete)
+                deleteByCode[del.ControllerCode] = del;
+            foreach (AccountPermissionException del in redundantExisting)
+                deleteByCode.TryAdd(del.ControllerCode, del);
+
+            var survivingMap = survivingMerged.ToDictionary(
+                s => s.ControllerCode,
+                s => s.AccessPermission == EPermissionAccessController.Enable,
+                StringComparer.OrdinalIgnoreCase);
+
+            long catalogVersion = await redisRepository.GetPermissionCatalogVersion();
+            long nextAccountVersion = await redisRepository.BumpAccountPermissionVersionAsync(accountIdAsString);
+
+            var saga = baseRepository
+                .WithSaga(accountId, sagaRuntimeAccessor)
+                .WithLock($"acc_perm_exc:{accountIdAsString}");
+            if (permissionExceptionsNeedChange.Count > 0)
             {
                 saga.Merge(permissionExceptionsNeedChange);
             }
 
-            if (permissionExceptionsNeedDelete is { Count: > 0 })
+            if (deleteByCode.Count > 0)
             {
-                saga.Delete(permissionExceptionsNeedDelete);
+                saga.Delete(deleteByCode.Values.ToList());
             }
 
-            var overrideMap = commands.ToDictionary(
-                c => c.ControllerCode,
-                c => c.AccessPermission == EPermissionAccessController.Enable,
-                StringComparer.OrdinalIgnoreCase);
-
-            long catalogVersion = await redisRepository.GetPermissionCatalogVersion();
             var updatedEvent = new PermissionUpdatedEvent
             {
                 EventId = IndexerMode.CreateGuidV7(),
                 AccountId = accountId,
-                PermissionVersion = catalogVersion,
+                PermissionVersion = nextAccountVersion,
                 CatalogVersion = catalogVersion,
-                PermissionOverrides = overrideMap,
+                PermissionOverrides = survivingMap,
                 IsCatalogBump = false,
+                IsFullAccountOverrideMap = true,
                 OccurredUtc = DateTime.UtcNow
             };
 
@@ -284,17 +568,18 @@ public sealed class AccountPermissionService(
                 return;
             }
 
-            var (healedState, _, _) = await HealAndBuildPermissionStateAsync(accountIdAsString, persistToRedis: true);
-            if (healedState == null)
-            {
-                await redisRepository.DeleteCachingPermissionExceptionsByAccountId(accountIdAsString);
-            }
+            await HealAndBuildPermissionStateAsync(
+                accountIdAsString,
+                persistToRedis: true,
+                accountPermissionVersionOverride: nextAccountVersion);
 
             response.Data = true;
             response.SetSuccess();
         });
     }
 
+    [PermissionController(EPermission.SystemAdministrator, EPermission.Administrator)]
+    [PermissionRequired]
     public async Task<CommonResponse<bool>> AddOrChangeManyAccountPermissionException(
         AccountPermissionExceptionAddOrChangeManyCommand command)
     {
@@ -306,8 +591,25 @@ public sealed class AccountPermissionService(
                 return;
             }
 
-            string[]? controllerCodes = command.ControllerComponents?
-                .Select(x => x.ControllerCode).ToArray();
+            if (command.ControllerComponents is not { Length: > 0 })
+            {
+                response.SetFail("ControllerComponents not null");
+                return;
+            }
+
+            if (command.ControllerComponents
+                .Select(x => x.ControllerCode)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Count() != command.ControllerComponents.Length)
+            {
+                response.SetFail("ControllerCode Duplicated in Commands");
+                return;
+            }
+
+            string[]? controllerCodes = command.ControllerComponents
+                .Select(x => x.ControllerCode)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
             List<AccountPermissionControllerRModel>? rAccountPermissions =
                 await accountPermissionStorageAdapter.AccountPermissionControllerGetByCodes(controllerCodes);
 
@@ -320,7 +622,10 @@ public sealed class AccountPermissionService(
 
             if (command.AccountIds is { Length: > 0 })
             {
-                Guid[] directAccountIds = command.AccountIds.Distinct().ToArray();
+                Guid[] directAccountIds = command.AccountIds
+                    .Distinct()
+                    .OrderBy(static id => id.ToString("D"), StringComparer.Ordinal)
+                    .ToArray();
                 if (!await ApplyBatchPermissionExceptionsAsync(directAccountIds, command.ControllerComponents!, rAccountPermissions))
                 {
                     response.SetFail("Add/Change AccountPermissionExceptions fail");
@@ -345,6 +650,7 @@ public sealed class AccountPermissionService(
                         .Where(x => x.Member != Guid.Empty)
                         .Select(x => x.Member.AsDefaultGuid())
                         .Distinct()
+                        .OrderBy(static id => id.ToString("D"), StringComparer.Ordinal)
                         .ToArray();
 
                     if (groupMemberIds.Length > 0 &&
@@ -368,7 +674,13 @@ public sealed class AccountPermissionService(
         AccountPermissionExceptionAddOrChangeManyControllerCodeCommand[] controllerComponents,
         List<AccountPermissionControllerRModel> rAccountPermissions)
     {
-        var permissionExceptions = accountIds
+        Guid[] sortedAccountIds = accountIds
+            .Where(static id => id != Guid.Empty)
+            .Distinct()
+            .OrderBy(static id => id.ToString("D"), StringComparer.Ordinal)
+            .ToArray();
+
+        var permissionExceptions = sortedAccountIds
             .SelectMany(accountId => controllerComponents.Select(controllerComponent =>
                 new AccountPermissionException
                 {
@@ -380,7 +692,7 @@ public sealed class AccountPermissionService(
                 }))
             .ToArray();
 
-        return await ChangePermissionAccount(accountIds, permissionExceptions, rAccountPermissions);
+        return await ChangePermissionAccount(sortedAccountIds, permissionExceptions, rAccountPermissions);
     }
 
     private async Task<bool> ChangePermissionAccount(
@@ -391,67 +703,160 @@ public sealed class AccountPermissionService(
         if (accountIds is not { Length: > 0 })
             return true;
 
+        Guid[] sortedIds = accountIds
+            .Where(static id => id != Guid.Empty)
+            .Distinct()
+            .OrderBy(static id => id.ToString("D"), StringComparer.Ordinal)
+            .ToArray();
+
+        if (sortedIds.Length == 0)
+            return true;
+
+        string[] sortedIdStrings = sortedIds.Select(static id => id.ToString("D")).ToArray();
+        using var accountLocks = await AcquireAccountLocksAsync(sortedIdStrings, CancellationToken.None)
+            .ConfigureAwait(false);
+
         List<AccountRModel>? accountsTakePermission =
-            await authenticationStorageAdapter.AccountGetByIds(accountIds.Select(x => x.ToString()).ToArray());
+            await authenticationStorageAdapter.AccountGetByIds(sortedIdStrings);
         if (accountsTakePermission is not { Count: > 0 })
             return true;
 
-        var controllerMap = rAccountPermissions.ToDictionary(x => x.Code, StringComparer.Ordinal);
-        List<string> accountIdAsStringNeedRefresh = [];
-        List<AccountPermissionException> permissionExceptionsNeedChange = [];
-        List<AccountPermissionException> permissionExceptionsNeedDelete = [];
+        List<AccountRModel> orderedAccounts = accountsTakePermission
+            .OrderBy(static a => a.Id.ToString("D"), StringComparer.Ordinal)
+            .ToList();
 
-        foreach (AccountRModel accountTakePermission in accountsTakePermission)
+        var baseControllerMap = rAccountPermissions.ToDictionary(x => x.Code, StringComparer.OrdinalIgnoreCase);
+        long catalogVersion = await redisRepository.GetPermissionCatalogVersion();
+
+        foreach (AccountRModel accountTakePermission in orderedAccounts)
         {
+            string accountIdStr = accountTakePermission.Id.AsDefaultString();
             long accountMask = ToPermissionMask(accountTakePermission);
             var accountScopedExceptions = permissionExceptions
                 .Where(x => x.AccountId == accountTakePermission.Id)
                 .ToArray();
-            var (changes, deletes) =
-                PartitionExceptionChanges(accountMask, accountScopedExceptions, controllerMap);
 
-            permissionExceptionsNeedChange.AddRange(changes);
-            permissionExceptionsNeedDelete.AddRange(deletes);
-            accountIdAsStringNeedRefresh.Add(accountTakePermission.Id.AsDefaultString());
-        }
+            var effectiveControllerMap = new Dictionary<string, AccountPermissionControllerRModel>(
+                baseControllerMap,
+                StringComparer.OrdinalIgnoreCase);
 
-        if (permissionExceptionsNeedChange is { Count: > 0 })
-            if (!((await baseRepository.Merge(permissionExceptionsNeedChange))?.Status ?? false))
-                return false;
+            List<AccountPermissionExceptionRModel>? existingExceptions =
+                await accountPermissionStorageAdapter.AccountPermissionExceptionGetByAccountId(accountIdStr);
 
-        if (permissionExceptionsNeedDelete is { Count: > 0 })
-            if (!((await baseRepository.Delete(permissionExceptionsNeedDelete))?.Status ?? false))
-                return false;
+            if (existingExceptions is { Count: > 0 })
+            {
+                string[] missingCodes = existingExceptions
+                    .Select(x => x.ControllerCode)
+                    .Where(c => !string.IsNullOrWhiteSpace(c) && !effectiveControllerMap.ContainsKey(c))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+                if (missingCodes.Length > 0)
+                {
+                    List<AccountPermissionControllerRModel>? extra =
+                        await accountPermissionStorageAdapter.AccountPermissionControllerGetByCodes(missingCodes);
+                    if (extra != null)
+                    {
+                        foreach (AccountPermissionControllerRModel ctrl in extra)
+                        {
+                            effectiveControllerMap[ctrl.Code] = ctrl;
+                        }
+                    }
+                }
+            }
 
-        long catalogVersion = await redisRepository.GetPermissionCatalogVersion();
-        foreach (string id in accountIdAsStringNeedRefresh.Distinct(StringComparer.OrdinalIgnoreCase))
-        {
-            var (_, surviving, _) = await HealAndBuildPermissionStateAsync(id, persistToRedis: true);
-            var overrideMap = surviving.ToDictionary(
+            var mergedByCode = new Dictionary<string, AccountPermissionException>(StringComparer.OrdinalIgnoreCase);
+            if (existingExceptions is { Count: > 0 })
+            {
+                foreach (AccountPermissionExceptionRModel existing in existingExceptions)
+                {
+                    if (!string.IsNullOrWhiteSpace(existing.ControllerCode))
+                    {
+                        mergedByCode[existing.ControllerCode] = ToDomain(existing);
+                    }
+                }
+            }
+
+            foreach (AccountPermissionException incoming in accountScopedExceptions)
+            {
+                mergedByCode[incoming.ControllerCode] = incoming;
+            }
+
+            var (changes, incomingDeletes) =
+                PartitionExceptionChanges(accountMask, accountScopedExceptions, effectiveControllerMap);
+            var (survivingMerged, redundantExisting) =
+                PartitionExceptionChanges(accountMask, mergedByCode.Values, effectiveControllerMap);
+
+            var deleteByCode = new Dictionary<string, AccountPermissionException>(StringComparer.OrdinalIgnoreCase);
+            foreach (AccountPermissionException del in incomingDeletes)
+                deleteByCode[del.ControllerCode] = del;
+            foreach (AccountPermissionException del in redundantExisting)
+                deleteByCode.TryAdd(del.ControllerCode, del);
+
+            var survivingMap = survivingMerged.ToDictionary(
                 s => s.ControllerCode,
                 s => s.AccessPermission == EPermissionAccessController.Enable,
                 StringComparer.OrdinalIgnoreCase);
 
+            long nextAccountVersion = await redisRepository.BumpAccountPermissionVersionAsync(accountIdStr);
+
             var updatedEvent = new PermissionUpdatedEvent
             {
                 EventId = IndexerMode.CreateGuidV7(),
-                AccountId = Guid.TryParse(id, out Guid g) ? g : null,
-                PermissionVersion = catalogVersion,
+                AccountId = accountTakePermission.Id,
+                PermissionVersion = nextAccountVersion,
                 CatalogVersion = catalogVersion,
-                PermissionOverrides = overrideMap,
+                PermissionOverrides = survivingMap,
                 IsCatalogBump = false,
+                IsFullAccountOverrideMap = true,
                 OccurredUtc = DateTime.UtcNow
             };
 
+            var saga = baseRepository
+                .WithSaga(accountTakePermission.Id, sagaRuntimeAccessor)
+                .WithLock($"acc_perm_exc:{accountIdStr}");
+
+            if (changes.Count > 0)
+                saga.Merge(changes);
+            if (deleteByCode.Count > 0)
+                saga.Delete(deleteByCode.Values.ToList());
+
             var outboxResponse = new CommonResponse();
-            await baseRepository
-                .WithSaga(Guid.TryParse(id, out Guid agg) ? agg : IndexerMode.CreateGuidV7(), sagaRuntimeAccessor)
-                .PublishOutboxEvent(nameof(PermissionUpdatedEvent), id, updatedEvent, preVersion: 0, postVersion: 1)
+            var commit = await saga
+                .PublishOutboxEvent(nameof(PermissionUpdatedEvent), accountIdStr, updatedEvent, preVersion: 0, postVersion: 1)
                 .CommitAsync(outboxResponse, "Publish permission update outbox fail");
+
+            if (!commit.Succeeded)
+                return false;
+
+            await HealAndBuildPermissionStateAsync(
+                accountIdStr,
+                persistToRedis: true,
+                accountPermissionVersionOverride: nextAccountVersion);
         }
 
-        return await redisRepository.DeleteCachingPermissionExceptionsByAccountIds(
-            accountIdAsStringNeedRefresh.Distinct().ToArray());
+        return true;
+    }
+
+    private static Guid ResolveBatchVersionId(
+        string hostCode,
+        AccountPermissionControllerAddOrChangeCommand[] sortedCommands)
+    {
+        Guid first = sortedCommands[0].VersionId;
+        if (first != Guid.Empty && sortedCommands.All(c => c.VersionId == first))
+            return first;
+
+        PermissionCatalogEntry[] entries = sortedCommands
+            .Select(c => new PermissionCatalogEntry
+            {
+                HostCode = hostCode,
+                Code = c.Code,
+                Permission = (long)c.Permission,
+                RequiredPermission = c.RequiredPermission.HasValue ? (long)c.RequiredPermission.Value : 0L,
+                Description = c.Description
+            })
+            .ToArray();
+
+        return PermissionCatalogSyncService.ComputeDeterministicVersionId(entries);
     }
 
     private static (List<AccountPermissionException> NeedChange, List<AccountPermissionException> NeedDelete)
@@ -484,19 +889,26 @@ public sealed class AccountPermissionService(
     private async Task<(
         AccountPermissionExceptionCacheState? State,
         List<AccountPermissionExceptionRModel> SurvivingExceptions,
-        int HealedCount)> HealAndBuildPermissionStateAsync(string accountId, bool persistToRedis)
+        int HealedCount)> HealAndBuildPermissionStateAsync(
+            string accountId,
+            bool persistToRedis,
+            long? accountPermissionVersionOverride = null)
     {
         if (string.IsNullOrWhiteSpace(accountId))
             return (null, [], 0);
 
+        long catalogVersion = await redisRepository.GetPermissionCatalogVersion();
+        long effectiveAccountVersion = accountPermissionVersionOverride
+            ?? await redisRepository.GetAccountPermissionVersionAsync(accountId);
+        long resolvedPermissionVersion = Math.Max(catalogVersion, effectiveAccountVersion);
+
         AccountRModel? account = await authenticationStorageAdapter.AccountGetById(accountId);
         if (account == null)
         {
-            if (persistToRedis)
-                await redisRepository.DeleteCachingPermissionExceptionsByAccountId(accountId);
             return (new AccountPermissionExceptionCacheState
             {
-                CatalogVersion = await redisRepository.GetPermissionCatalogVersion(),
+                CatalogVersion = catalogVersion,
+                PermissionVersion = resolvedPermissionVersion,
                 BasePermissionMask = 0,
                 IsAccountActive = false,
                 Exceptions = []
@@ -516,7 +928,7 @@ public sealed class AccountPermissionService(
             string[] codes = rawExceptions
                 .Select(x => x.ControllerCode)
                 .Where(c => !string.IsNullOrWhiteSpace(c))
-                .Distinct(StringComparer.Ordinal)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToArray();
 
             List<AccountPermissionControllerRModel>? controllers = codes.Length > 0
@@ -526,10 +938,10 @@ public sealed class AccountPermissionService(
             if (controllers == null)
             {
                 surviving = rawExceptions;
-                long versionOnDegraded = await redisRepository.GetPermissionCatalogVersion();
                 var degradedState = new AccountPermissionExceptionCacheState
                 {
-                    CatalogVersion = versionOnDegraded,
+                    CatalogVersion = catalogVersion,
+                    PermissionVersion = resolvedPermissionVersion,
                     BasePermissionMask = baseMask,
                     IsAccountActive = isActive,
                     Exceptions = surviving.Select(x => new AccountPermissionExceptionCacheItem
@@ -541,7 +953,7 @@ public sealed class AccountPermissionService(
                 return (degradedState, surviving, 0);
             }
 
-            var controllerMap = controllers.ToDictionary(x => x.Code, StringComparer.Ordinal);
+            var controllerMap = controllers.ToDictionary(x => x.Code, StringComparer.OrdinalIgnoreCase);
             foreach (var raw in rawExceptions)
             {
                 if (!controllerMap.TryGetValue(raw.ControllerCode, out var ctrl))
@@ -567,10 +979,10 @@ public sealed class AccountPermissionService(
             }
         }
 
-        long catalogVersion = await redisRepository.GetPermissionCatalogVersion();
         var cacheState = new AccountPermissionExceptionCacheState
         {
             CatalogVersion = catalogVersion,
+            PermissionVersion = resolvedPermissionVersion,
             BasePermissionMask = baseMask,
             IsAccountActive = isActive,
             Exceptions = surviving.Select(x => new AccountPermissionExceptionCacheItem
@@ -594,4 +1006,76 @@ public sealed class AccountPermissionService(
         CreatedAt = DateTime.UtcNow,
         UpdatedAt = DateTime.UtcNow
     };
+
+    private async Task<IDisposable> AcquireAccountLocksAsync(
+        IReadOnlyList<string> accountIds,
+        CancellationToken cancellationToken)
+    {
+        string[] orderedKeys = accountIds
+            .Where(static id => !string.IsNullOrWhiteSpace(id))
+            .Select(static id => id.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(static id => id, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        var semaphores = new List<SemaphoreSlim>(orderedKeys.Length);
+        var distributedLocks = new List<IDisposable>(orderedKeys.Length);
+
+        try
+        {
+            foreach (string key in orderedKeys)
+            {
+                SemaphoreSlim sem = AccountPermissionLocks.GetOrAdd(key, static _ => new SemaphoreSlim(1, 1));
+                await sem.WaitAsync(cancellationToken).ConfigureAwait(false);
+                semaphores.Add(sem);
+
+                IDisposable? distLock = await redisRepository
+                    .TryAcquireDistributedLockAsync(
+                        $"acc_perm_exc_lock:{key}",
+                        TimeSpan.FromSeconds(15),
+                        TimeSpan.FromSeconds(10),
+                        cancellationToken)
+                    .ConfigureAwait(false);
+                if (distLock is null)
+                {
+                    throw new TimeoutException($"Timed out acquiring distributed permission lock for account '{key}'.");
+                }
+
+                distributedLocks.Add(distLock);
+            }
+
+            return new CompositeLockReleaser(semaphores, distributedLocks);
+        }
+        catch
+        {
+            for (int i = distributedLocks.Count - 1; i >= 0; i--)
+                distributedLocks[i].Dispose();
+            for (int i = semaphores.Count - 1; i >= 0; i--)
+                semaphores[i].Release();
+            throw;
+        }
+    }
+
+    private sealed class CompositeLockReleaser(
+        List<SemaphoreSlim> semaphores,
+        List<IDisposable> distributedLocks) : IDisposable
+    {
+        private int _disposed;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
+                return;
+
+            for (int i = distributedLocks.Count - 1; i >= 0; i--)
+            {
+                try { distributedLocks[i].Dispose(); } catch { }
+            }
+
+            for (int i = semaphores.Count - 1; i >= 0; i--)
+            {
+                try { semaphores[i].Release(); } catch { }
+            }
+        }
+    }
 }

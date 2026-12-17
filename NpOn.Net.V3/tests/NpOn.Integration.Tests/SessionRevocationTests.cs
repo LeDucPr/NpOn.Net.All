@@ -351,13 +351,15 @@ public sealed class SessionRevocationTests
         string revokedJwtId = $"jti-restart-{Guid.NewGuid():N}";
         DateTime expiresUtc = DateTime.UtcNow.AddMinutes(45);
 
-        await writerRepo.BumpPermissionCatalogVersion();
+        long bumpedCatalogVer = await writerRepo.BumpPermissionCatalogVersion();
+        long accountPermVer = await writerRepo.BumpAccountPermissionVersionAsync(accountId);
         await writerRepo.MarkSessionRevoked(revokedSessionId, expiresUtc);
         await writerRepo.MarkJwtRevoked(revokedJwtId, expiresUtc);
         await writerRepo.MarkAccountDisabled(disabledAccountId, isDisabled: true);
         await writerRepo.SetAccountPermissionState(accountId, new AccountPermissionExceptionCacheState
         {
-            CatalogVersion = 7,
+            CatalogVersion = bumpedCatalogVer,
+            PermissionVersion = accountPermVer,
             BasePermissionMask = 1,
             IsAccountActive = true,
             Exceptions =
@@ -375,7 +377,7 @@ public sealed class SessionRevocationTests
         EdgeAuthSnapshotRModel snapshot = await coldReplicaRepo.BuildEdgeAuthSnapshotAsync();
 
         Assert.NotNull(snapshot);
-        Assert.True(snapshot.CatalogVersion >= 2);
+        Assert.Equal(bumpedCatalogVer, snapshot.CatalogVersion);
         Assert.Contains(snapshot.RevokedTokens, t => t.SessionOrJwtId == revokedSessionId);
         Assert.Contains(snapshot.RevokedTokens, t => t.SessionOrJwtId == revokedJwtId);
         Assert.Contains(disabledAccountId, snapshot.DisabledAccountIds);
@@ -383,7 +385,8 @@ public sealed class SessionRevocationTests
         EdgeAuthPermissionOverrideRModel? overrideEntry = snapshot.PermissionOverrides
             .FirstOrDefault(p => string.Equals(p.AccountId, accountId, StringComparison.OrdinalIgnoreCase));
         Assert.NotNull(overrideEntry);
-        Assert.Equal(7L, overrideEntry!.PermissionVersion);
+        Assert.Equal(accountPermVer, overrideEntry!.PermissionVersion);
+        Assert.True(overrideEntry.PermissionVersion > bumpedCatalogVer);
         Assert.True(overrideEntry.Overrides["NpOn.SSO.Billing.Approve"]);
 
         Assert.True(await coldReplicaRepo.IsSessionRevoked(revokedSessionId));
@@ -434,6 +437,9 @@ public sealed class SessionRevocationTests
         public Task<AccountLoginRModel?> AccountLoginInfoGetBySessionId(string sessionId) =>
             Task.FromResult(_loginsBySession.GetValueOrDefault(sessionId));
 
+        public Task<List<AccountRModel>?> AccountGetDisabledIds() =>
+            Task.FromResult<List<AccountRModel>?>(_accounts.Values.Where(a => a.Status != EAccountStatus.Active).ToList());
+
         public string GetEmbeddedSchemaSql() => string.Empty;
     }
 
@@ -470,6 +476,10 @@ public sealed class SessionRevocationTests
     private sealed class InMemoryRedisFactoryWrapper : IRedisFactoryWrapper
     {
         private readonly ConcurrentDictionary<string, string> _store = new(StringComparer.Ordinal);
+        private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, string>> _hashes = new(StringComparer.Ordinal);
+        private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, byte>> _sets = new(StringComparer.Ordinal);
+        private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, double>> _sortedSets = new(StringComparer.Ordinal);
+        private readonly Lock _counterLock = new();
 
         public string? FactoryOptionCode => "in-memory-redis";
         public EDb GetDbType() => EDb.Redis;
@@ -493,6 +503,9 @@ public sealed class SessionRevocationTests
         public Task<INpOnWrapperResult?> DeleteAsBaseResult(string key)
         {
             _store.TryRemove(key, out _);
+            _hashes.TryRemove(key, out _);
+            _sets.TryRemove(key, out _);
+            _sortedSets.TryRemove(key, out _);
             return Task.FromResult<INpOnWrapperResult?>(Ok());
         }
 
@@ -511,6 +524,9 @@ public sealed class SessionRevocationTests
         public Task<RedisValueWrapper?> Delete(string key)
         {
             _store.TryRemove(key, out _);
+            _hashes.TryRemove(key, out _);
+            _sets.TryRemove(key, out _);
+            _sortedSets.TryRemove(key, out _);
             return Task.FromResult<RedisValueWrapper?>(new RedisValueWrapper(new RedisValueContainer((RedisValue)"1")));
         }
 
@@ -520,7 +536,12 @@ public sealed class SessionRevocationTests
         public Task<INpOnWrapperResult?> DeleteManyAsBaseResult(params string[] keys)
         {
             foreach (string key in keys)
+            {
                 _store.TryRemove(key, out _);
+                _hashes.TryRemove(key, out _);
+                _sets.TryRemove(key, out _);
+                _sortedSets.TryRemove(key, out _);
+            }
             return Task.FromResult<INpOnWrapperResult?>(Ok());
         }
 
@@ -533,6 +554,198 @@ public sealed class SessionRevocationTests
         public Task<INpOnWrapperResult?> CustomizeCommandAsBaseResult(INpOnDbCommand command) => Task.FromResult<INpOnWrapperResult?>(Ok());
         public Task<INpOnWrapperResult?> Publish(string channel) => Task.FromResult<INpOnWrapperResult?>(Ok());
         public Task<INpOnWrapperResult?> Subscribe(BaseBroadcastMessage message) => Task.FromResult<INpOnWrapperResult?>(Ok());
+
+        public Task<RedisValueWrapper?> SetIfNotExistsAsync(string key, string value, TimeSpan? expiry = null)
+        {
+            bool set = _store.TryAdd(key, value);
+            return Task.FromResult<RedisValueWrapper?>(new RedisValueWrapper(new RedisValueContainer((RedisValue)set)));
+        }
+
+        public Task<RedisValueWrapper?> StringIncrementAsync(string key, long value = 1, TimeSpan? expiry = null)
+        {
+            long next;
+            lock (_counterLock)
+            {
+                long current = _store.TryGetValue(key, out string? existing) && long.TryParse(existing, out long parsed)
+                    ? parsed
+                    : 0L;
+                next = current + value;
+                _store[key] = next.ToString();
+            }
+
+            return Task.FromResult<RedisValueWrapper?>(new RedisValueWrapper(new RedisValueContainer((RedisValue)next)));
+        }
+
+        public Task<RedisValueWrapper?> HashGetAsync(string key, string field)
+        {
+            RedisValue val = _hashes.TryGetValue(key, out var hash) && hash.TryGetValue(field, out string? found)
+                ? (RedisValue)found
+                : RedisValue.Null;
+            return Task.FromResult<RedisValueWrapper?>(new RedisValueWrapper(new RedisValueContainer(val)));
+        }
+
+        public Task<RedisValueWrapper?> HashSetEntryAsync(string key, string field, string value, TimeSpan? expiry = null)
+        {
+            var hash = _hashes.GetOrAdd(key, static _ => new ConcurrentDictionary<string, string>(StringComparer.Ordinal));
+            hash[field] = value;
+            return Task.FromResult<RedisValueWrapper?>(new RedisValueWrapper(new RedisValueContainer((RedisValue)true)));
+        }
+
+        public Task<RedisValueWrapper?> HashSetAsync(string key, HashEntry[] entries, TimeSpan? expiry = null)
+        {
+            var hash = _hashes.GetOrAdd(key, static _ => new ConcurrentDictionary<string, string>(StringComparer.Ordinal));
+            foreach (HashEntry entry in entries)
+            {
+                hash[entry.Name.ToString()] = entry.Value.ToString();
+            }
+            return Task.FromResult<RedisValueWrapper?>(new RedisValueWrapper(new RedisValueContainer((RedisValue)true)));
+        }
+
+        public Task<RedisHashWrapper?> HashGetAllAsync(string key)
+        {
+            if (!_hashes.TryGetValue(key, out var hash) || hash.IsEmpty)
+            {
+                return Task.FromResult<RedisHashWrapper?>(new RedisHashWrapper(Array.Empty<HashEntry>()));
+            }
+
+            HashEntry[] entries = hash.Select(kvp => new HashEntry(kvp.Key, kvp.Value)).ToArray();
+            return Task.FromResult<RedisHashWrapper?>(new RedisHashWrapper(entries));
+        }
+
+        public Task<RedisValueWrapper?> HashDeleteAsync(string key, string field) =>
+            HashDeleteAsync(key, [field]);
+
+        public Task<RedisValueWrapper?> HashDeleteAsync(string key, params string[] fields)
+        {
+            long removed = 0;
+            if (_hashes.TryGetValue(key, out var hash))
+            {
+                foreach (string field in fields)
+                {
+                    if (hash.TryRemove(field, out _))
+                        removed++;
+                }
+            }
+            return Task.FromResult<RedisValueWrapper?>(new RedisValueWrapper(new RedisValueContainer((RedisValue)removed)));
+        }
+
+        public Task<RedisValueWrapper?> SetAddAsync(string key, string member, TimeSpan? expiry = null) =>
+            SetAddAsync(key, [member], expiry);
+
+        public Task<RedisValueWrapper?> SetAddAsync(string key, string[] members, TimeSpan? expiry = null)
+        {
+            var set = _sets.GetOrAdd(key, static _ => new ConcurrentDictionary<string, byte>(StringComparer.Ordinal));
+            long added = 0;
+            foreach (string member in members)
+            {
+                if (set.TryAdd(member, 1))
+                    added++;
+            }
+            return Task.FromResult<RedisValueWrapper?>(new RedisValueWrapper(new RedisValueContainer((RedisValue)added)));
+        }
+
+        public Task<RedisValueWrapper?> SetRemoveAsync(string key, string member) =>
+            SetRemoveAsync(key, [member]);
+
+        public Task<RedisValueWrapper?> SetRemoveAsync(string key, string[] members)
+        {
+            long removed = 0;
+            if (_sets.TryGetValue(key, out var set))
+            {
+                foreach (string member in members)
+                {
+                    if (set.TryRemove(member, out _))
+                        removed++;
+                }
+            }
+            return Task.FromResult<RedisValueWrapper?>(new RedisValueWrapper(new RedisValueContainer((RedisValue)removed)));
+        }
+
+        public Task<RedisValueWrapper?> SetMembersAsync(string key)
+        {
+            RedisValue[] values = _sets.TryGetValue(key, out var set)
+                ? set.Keys.Select(static k => (RedisValue)k).ToArray()
+                : Array.Empty<RedisValue>();
+            return Task.FromResult<RedisValueWrapper?>(new RedisValueWrapper(new RedisValueContainer(values)));
+        }
+
+        public Task<RedisValueWrapper?> SortedSetAddAsync(string key, string member, double score, TimeSpan? expiry = null)
+        {
+            var zset = _sortedSets.GetOrAdd(key, static _ => new ConcurrentDictionary<string, double>(StringComparer.Ordinal));
+            bool added = !zset.ContainsKey(member);
+            zset[member] = score;
+            return Task.FromResult<RedisValueWrapper?>(new RedisValueWrapper(new RedisValueContainer((RedisValue)(added ? 1L : 0L))));
+        }
+
+        public Task<RedisValueWrapper?> SortedSetRemoveAsync(string key, string member) =>
+            SortedSetRemoveAsync(key, [member]);
+
+        public Task<RedisValueWrapper?> SortedSetRemoveAsync(string key, string[] members)
+        {
+            long removed = 0;
+            if (_sortedSets.TryGetValue(key, out var zset))
+            {
+                foreach (string member in members)
+                {
+                    if (zset.TryRemove(member, out _))
+                        removed++;
+                }
+            }
+            return Task.FromResult<RedisValueWrapper?>(new RedisValueWrapper(new RedisValueContainer((RedisValue)removed)));
+        }
+
+        public Task<RedisValueWrapper?> SortedSetRangeByScoreAsync(
+            string key,
+            double minScore = double.NegativeInfinity,
+            double maxScore = double.PositiveInfinity,
+            Exclude exclude = Exclude.None,
+            Order order = Order.Ascending,
+            long skip = 0,
+            long take = -1)
+        {
+            if (!_sortedSets.TryGetValue(key, out var zset))
+            {
+                return Task.FromResult<RedisValueWrapper?>(new RedisValueWrapper(new RedisValueContainer(Array.Empty<RedisValue>())));
+            }
+
+            IEnumerable<KeyValuePair<string, double>> query = zset.Where(kvp => MatchesScore(kvp.Value, minScore, maxScore, exclude));
+            query = order == Order.Descending
+                ? query.OrderByDescending(kvp => kvp.Value)
+                : query.OrderBy(kvp => kvp.Value);
+
+            if (skip > 0)
+                query = query.Skip((int)skip);
+            if (take >= 0)
+                query = query.Take((int)take);
+
+            RedisValue[] values = query.Select(kvp => (RedisValue)kvp.Key).ToArray();
+            return Task.FromResult<RedisValueWrapper?>(new RedisValueWrapper(new RedisValueContainer(values)));
+        }
+
+        public Task<RedisValueWrapper?> SortedSetRemoveRangeByScoreAsync(
+            string key,
+            double minScore = double.NegativeInfinity,
+            double maxScore = double.PositiveInfinity,
+            Exclude exclude = Exclude.None)
+        {
+            long removed = 0;
+            if (_sortedSets.TryGetValue(key, out var zset))
+            {
+                foreach (var kvp in zset.Where(kvp => MatchesScore(kvp.Value, minScore, maxScore, exclude)).ToArray())
+                {
+                    if (zset.TryRemove(kvp.Key, out _))
+                        removed++;
+                }
+            }
+            return Task.FromResult<RedisValueWrapper?>(new RedisValueWrapper(new RedisValueContainer((RedisValue)removed)));
+        }
+
+        private static bool MatchesScore(double score, double min, double max, Exclude exclude)
+        {
+            bool minOk = (exclude & Exclude.Start) != 0 ? score > min : score >= min;
+            bool maxOk = (exclude & Exclude.Stop) != 0 ? score < max : score <= max;
+            return minOk && maxOk;
+        }
 
         public Task<INpOnWrapperResult?> Execute(NpOnDbExecuteCommand npOnExecuteCommand) => Task.FromResult<INpOnWrapperResult?>(Ok());
         public Task<INpOnWrapperResult?> ExecuteAsync(IBaseNpOnDbCommand dbCommand) => Task.FromResult<INpOnWrapperResult?>(Ok());

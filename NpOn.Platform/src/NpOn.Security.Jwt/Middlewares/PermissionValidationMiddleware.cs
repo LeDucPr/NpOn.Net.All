@@ -5,14 +5,15 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Controllers;
+using Microsoft.Net.Http.Headers;
 using NpOn.Security.Jwt.Attributes;
 using NpOn.Security.Jwt.Services;
 
 namespace NpOn.Security.Jwt.Middlewares;
 
 /// <summary>
-/// Enforces controller-level bitwise permissions, <c>perm_ver</c> freshness, and per-account overrides
-/// via <see cref="IEdgePermissionEvaluator"/> with zero per-request gRPC calls.
+/// Enforces controller-level bitwise permissions, <c>perm_ver</c> freshness (401 + <c>WWW-Authenticate</c>),
+/// and per-account overrides (403) via <see cref="IEdgePermissionEvaluator"/> with zero per-request gRPC calls.
 /// </summary>
 public sealed class PermissionValidationMiddleware(
     RequestDelegate next,
@@ -49,16 +50,33 @@ public sealed class PermissionValidationMiddleware(
             return;
         }
 
+        var identity = context.User.Identity as ClaimsIdentity;
+        string? rawPermVer = identity?.FindFirst(SecurityClaimConstants.PermissionVersionClaim)?.Value;
+        if (!long.TryParse(rawPermVer, NumberStyles.Integer, CultureInfo.InvariantCulture, out long permVer))
+        {
+            permVer = 0;
+        }
+
+        string accountId = contextService.GetAccountIdAsString().AsDefaultString();
+        if (await permissionEvaluator
+                .IsPermissionVersionStaleAsync(accountId, permVer, context.RequestAborted)
+                .ConfigureAwait(false))
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            context.Response.Headers[HeaderNames.WWWAuthenticate] =
+                TokenValidationMiddleware.StalePermissionVersionWwwAuthenticate;
+            return;
+        }
+
         PermissionControllerAttribute? permissionControllerAttribute = endpoint.Metadata
             .OfType<PermissionControllerAttribute>()
-            .FirstOrDefault();
+            .LastOrDefault();
         if (permissionControllerAttribute == null)
         {
             await next(context).ConfigureAwait(false);
             return;
         }
 
-        var identity = context.User.Identity as ClaimsIdentity;
         string? rawPermission = identity?.FindFirst(SecurityClaimConstants.PermissionBitmaskClaim)?.Value;
         long permissionMask = 0;
         if (!string.IsNullOrWhiteSpace(rawPermission))
@@ -66,15 +84,9 @@ public sealed class PermissionValidationMiddleware(
             long.TryParse(rawPermission, NumberStyles.Integer, CultureInfo.InvariantCulture, out permissionMask);
         }
 
-        string? rawPermVer = identity?.FindFirst(SecurityClaimConstants.PermissionVersionClaim)?.Value;
-        if (!long.TryParse(rawPermVer, NumberStyles.Integer, CultureInfo.InvariantCulture, out long permVer))
-        {
-            permVer = 0;
-        }
-
         PermissionRequiredAttribute? pmsRequired = endpoint.Metadata
             .OfType<PermissionRequiredAttribute>()
-            .FirstOrDefault();
+            .LastOrDefault();
         if (pmsRequired == null)
         {
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
@@ -82,14 +94,21 @@ public sealed class PermissionValidationMiddleware(
         }
 
         ControllerActionDescriptor? cad = endpoint.Metadata.GetMetadata<ControllerActionDescriptor>();
-        string? hostCode = cad?.ControllerTypeInfo.Assembly.GetName().Name;
-        string? controller = null;
-        string? action = null;
-        if (cad != null)
+        if (cad == null)
         {
-            cad.RouteValues.TryGetValue("controller", out controller);
-            cad.RouteValues.TryGetValue("action", out action);
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return;
         }
+
+        string? hostCode = cad.ControllerTypeInfo.Assembly.GetName().Name;
+        string controller = cad.RouteValues.TryGetValue("controller", out string? routeController) &&
+                            !string.IsNullOrWhiteSpace(routeController)
+            ? routeController
+            : PermissionControllerCodeFormatter.FormatControllerOrServiceName(cad.ControllerTypeInfo);
+        string? action = cad.RouteValues.TryGetValue("action", out string? routeAction) &&
+                         !string.IsNullOrWhiteSpace(routeAction)
+            ? routeAction
+            : cad.MethodInfo?.Name;
 
         if (string.IsNullOrWhiteSpace(hostCode) ||
             string.IsNullOrWhiteSpace(controller) ||
@@ -99,8 +118,7 @@ public sealed class PermissionValidationMiddleware(
             return;
         }
 
-        string accountId = contextService.GetAccountIdAsString().AsDefaultString();
-        string accessControllerCode = contextService.GenControllerCodeFormula(hostCode, controller, action);
+        string accessControllerCode = PermissionControllerCodeFormatter.Format(hostCode, controller, action);
 
         bool isAuthorized = await permissionEvaluator.IsAuthorizedAsync(
             accountId,

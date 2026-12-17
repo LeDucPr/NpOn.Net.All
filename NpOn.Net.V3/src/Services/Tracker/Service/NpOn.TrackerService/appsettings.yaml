@@ -52,6 +52,10 @@ Databases:
     ConnectionNumber: 200
 
 Messaging:
+  RabbitMq:
+    Enabled: true
+    ConnectionString: "amqp://rabbitmq:password@localhost:5672/"
+    ExchangeName: "npon.edge.auth.invalidation"
   Kafka:
     Enabled: false
     BootstrapServers: "localhost:19092"
@@ -59,3 +63,14 @@ Messaging:
     Sasl:
       Username: npon_admin
       Password: npon_admin_pass
+
+EdgeSecurity:
+  Issuer: "https://sso.npon.local"
+  Audience: "npon-api"
+  JwksUri: "http://localhost:40104/.well-known/jwks.json"
+  SnapshotUri: "http://localhost:40104/internal/edge-auth-snapshot"
+  PermissionSyncUri: "http://localhost:40104/internal/permission-catalog/sync"
+  RequireHttpsMetadata: false
+  FailClosedOnStoreOutage: true
+  MaxStaleWindowSeconds: 300
+  MaxRevokedEntries: 100000

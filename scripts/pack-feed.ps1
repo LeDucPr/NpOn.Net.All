@@ -6,14 +6,19 @@ param(
     [switch]$Timestamp,
     [string]$PushUrl = "",
     [string]$ApiKey = "",
+    [int]$KeepVersions = 2,
     [switch]$Help
 )
 
 $ErrorActionPreference = "Stop"
 
 if ($Help.IsPresent) {
-    Write-Host "Usage: ./scripts/pack-feed.ps1 [-Configuration <Release|Debug>] [-Version <semver>] [-Feed <path>] [-Timestamp] [-PushUrl <url>] [-ApiKey <key>] [-Help]"
+    Write-Host "Usage: ./scripts/pack-feed.ps1 [-Configuration <Release|Debug>] [-Version <semver>] [-Feed <path>] [-Timestamp] [-PushUrl <url>] [-ApiKey <key>] [-KeepVersions <n>] [-Help]"
     return
+}
+
+if ($KeepVersions -lt 1) {
+    throw "-KeepVersions must be >= 1."
 }
 
 function Normalize-Slashes {
@@ -206,6 +211,55 @@ try {
     $versionMarkerPath = [System.IO.Path]::Combine($feedDir, ".npon-feed-version")
     [System.IO.File]::WriteAllText($versionMarkerPath, ($Version + "`n"), (New-Object System.Text.UTF8Encoding($false)))
     Write-Host ("==> Packed version {0} into {1}" -f $Version, $feedDir)
+
+    $versionFiles = @{}
+    $versionTimes = @{}
+    foreach ($ext in @("*.nupkg", "*.snupkg")) {
+        foreach ($f in [System.IO.Directory]::GetFiles($feedDir, $ext)) {
+            $fileName = [System.IO.Path]::GetFileName($f)
+            if ($fileName -match '^.+\.(3\.0\.0-(?:dev|local)\.[0-9A-Za-z-]+)\.(?:nupkg|snupkg)$') {
+                $ver = $matches[1]
+                if (-not $versionFiles.ContainsKey($ver)) {
+                    $versionFiles[$ver] = New-Object System.Collections.Generic.List[string]
+                    $versionTimes[$ver] = [System.DateTime]::MinValue
+                }
+                $versionFiles[$ver].Add($f)
+                $mtime = [System.IO.File]::GetLastWriteTimeUtc($f)
+                if ($mtime -gt $versionTimes[$ver]) {
+                    $versionTimes[$ver] = $mtime
+                }
+            }
+        }
+    }
+
+    if ($versionFiles.Count -gt $KeepVersions) {
+        $keepSet = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::Ordinal)
+        if ($versionFiles.ContainsKey($Version)) {
+            $null = $keepSet.Add($Version)
+        }
+        $orderedOther = $versionTimes.GetEnumerator() |
+            Where-Object { $_.Key -ne $Version } |
+            Sort-Object -Property Value -Descending
+        foreach ($entry in $orderedOther) {
+            if ($keepSet.Count -ge $KeepVersions) { break }
+            $null = $keepSet.Add($entry.Key)
+        }
+
+        $prunedVersions = 0
+        $prunedFiles = 0
+        foreach ($ver in $versionFiles.Keys) {
+            if (-not $keepSet.Contains($ver)) {
+                $prunedVersions++
+                foreach ($oldFile in $versionFiles[$ver]) {
+                    [System.IO.File]::Delete($oldFile)
+                    $prunedFiles++
+                }
+            }
+        }
+        if ($prunedFiles -gt 0) {
+            Write-Host ("==> Retention pruning: removed {0} old feed version(s) ({1} files), kept {2}." -f $prunedVersions, $prunedFiles, $keepSet.Count)
+        }
+    }
 
     if (-not [string]::IsNullOrWhiteSpace($PushUrl)) {
         $resolvedKey = $ApiKey

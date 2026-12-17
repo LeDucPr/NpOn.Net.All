@@ -24,6 +24,8 @@ public interface IAuthenticationStorageAdapter
 
     Task<AccountLoginRModel?> AccountLoginInfoGetBySessionId(string sessionId);
 
+    Task<List<AccountRModel>?> AccountGetDisabledIds();
+
     string GetEmbeddedSchemaSql();
 }
 
@@ -114,6 +116,21 @@ public sealed class AuthenticationStorageAdapter(
         var result = await postgresFactoryWrapper.Execute(command
             .AddParameterValue("session_id", sessionId)).ConfigureAwait(false);
         return result.ToFirstOrDefault<AccountLoginRModel>();
+    }
+
+    public async Task<List<AccountRModel>?> AccountGetDisabledIds()
+    {
+        var command = await catalogClient
+            .GetExecCommandAsync(AuthenServiceQueryCode.AccountGetDisabledIds, EDb.Postgres)
+            .ConfigureAwait(false);
+        if (command == null)
+            return null;
+
+        var result = await postgresFactoryWrapper.Execute(command).ConfigureAwait(false);
+        if (result is not { Status: true })
+            return null;
+
+        return result.ToList<AccountRModel>() ?? [];
     }
 
     public string GetEmbeddedSchemaSql()

@@ -125,6 +125,12 @@ services:
       - Databases__ClickHouse__Enabled=true
       - Databases__ClickHouse__ConnectionString=Host=host.docker.internal;Port=8123;User=${CLICKHOUSE_USER:-default};Password=${CLICKHOUSE_PASSWORD:?Set CLICKHOUSE_PASSWORD in .env};Database=np_on_db;
       - Databases__Redis__Enabled=false
+      - EdgeSecurity__JwksUri=${EDGE_JWKS_URI:-http://accountservice:40104/.well-known/jwks.json}
+      - EdgeSecurity__SnapshotUri=http://accountservice:40104/internal/edge-auth-snapshot
+      - EdgeSecurity__PermissionSyncUri=http://accountservice:40104/internal/permission-catalog/sync
+      - Messaging__RabbitMq__Enabled=true
+      - Messaging__RabbitMq__ConnectionString=amqp://${RABBITMQ_USER:-rabbitmq}:${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env}@host.docker.internal:5672/
+      - Messaging__RabbitMq__ExchangeName=npon.edge.auth.invalidation
       - Messaging__Kafka__Enabled=${KAFKA_ENABLED:-false}
       - Messaging__Kafka__BootstrapServers=host.docker.internal:19092
       - Messaging__Kafka__TopicName=npon.logs.normal

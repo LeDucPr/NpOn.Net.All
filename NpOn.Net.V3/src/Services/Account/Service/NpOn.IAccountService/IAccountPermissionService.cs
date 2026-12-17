@@ -2,6 +2,7 @@ using System.ServiceModel;
 using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands;
 using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Queries;
 using MicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModels;
+using MicroServices.Account.Definitions.NpOn.AccountEnum;
 using NpOn.Grpc.Contracts;
 
 namespace MicroServices.Account.Service.NpOn.IAccountService;
@@ -38,4 +39,9 @@ public interface IAccountPermissionInternalService : IAccountPermissionService
     Task<CommonResponse<AccountPermissionExceptionCacheState?>> HealAndRefreshPermissionState(string accountId);
 
     Task<CommonResponse<AccountPermissionControllerRModel?>> GetPermissionControllerByCode(string controllerCode);
+
+    Task<CommonResponse<bool>> ChangeAccountBasePermissionAsync(
+        Guid accountId,
+        EPermission newPermission,
+        CancellationToken cancellationToken = default);
 }

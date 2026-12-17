@@ -1,0 +1,13 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tracker-service
+  namespace: npon-apps
+spec:
+  template:
+    spec:
+      containers:
+        - name: tracker-service
+          env:
+            - name: Messaging__Kafka__Enabled
+              value: "true"

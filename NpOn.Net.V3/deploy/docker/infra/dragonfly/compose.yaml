@@ -14,7 +14,7 @@ services:
     command:
       - "--logtostderr"
       - "--requirepass=${REDIS_PASSWORD:?Set REDIS_PASSWORD}"
-      - "--cache_mode=true"
+      - "--cache_mode=false"
       - "--maxmemory=1536mb"
       - "--proactor_threads=4"
       - "--dir=/data"

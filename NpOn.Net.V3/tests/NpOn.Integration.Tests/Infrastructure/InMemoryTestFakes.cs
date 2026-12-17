@@ -70,6 +70,12 @@ public sealed class StubPermissionInternalService : IAccountPermissionInternalSe
 
     public Task<CommonResponse<AccountPermissionControllerRModel?>> GetPermissionControllerByCode(string controllerCode) =>
         Task.FromResult(new CommonResponse<AccountPermissionControllerRModel?> { Status = true, Data = null });
+
+    public Task<CommonResponse<bool>> ChangeAccountBasePermissionAsync(
+        Guid accountId,
+        MicroServices.Account.Definitions.NpOn.AccountEnum.EPermission newPermission,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(new CommonResponse<bool> { Status = true, Data = true });
 }
 
 public sealed class InMemoryPostgresFactoryWrapper(bool returnNull = false) : IPostgresFactoryWrapper

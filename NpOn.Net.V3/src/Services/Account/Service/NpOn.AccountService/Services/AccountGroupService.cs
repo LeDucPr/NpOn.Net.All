@@ -5,14 +5,18 @@ using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands;
 using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Queries;
 using MicroServices.Account.Contracts.NpOn.AccountServiceDomain.Domains;
 using MicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModels;
+using MicroServices.Account.Definitions.NpOn.AccountEnum;
 using MicroServices.Account.Service.NpOn.IAccountService;
 using MicroServices.Account.StorageAdapter.NpOn.AccountStorageAdapter;
 using Microsoft.Extensions.Logging;
 using NpOn.Grpc.Contracts;
 using NpOn.Hosting.AspNetCore.Services;
+using NpOn.Security.Jwt.Attributes;
 
 namespace MicroServices.Account.Service.NpOn.AccountService.Services;
 
+[PermissionController(EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
+[PermissionRequired]
 public sealed class AccountGroupService(
     IPostgresFactoryWrapper baseRepository,
     IAccountGroupStorageAdapter accountGroupStorageAdapter,

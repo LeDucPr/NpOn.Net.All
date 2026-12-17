@@ -348,7 +348,7 @@ public abstract class CommonProgram
         }
 
         app.MapGet("/", () => appName).AllowAnonymous();
-        app.MapGet("/healthz", () => Results.Ok(new { status = "healthy", service = appName })).AllowAnonymous();
+        app.MapNpOnHealthEndpoints(appName);
     }
 
     public static void ConfigureDefaultRateLimiter(RateLimiterOptions options)
