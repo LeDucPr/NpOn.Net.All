@@ -1,0 +1,31 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: npon-data
+  labels:
+    app.kubernetes.io/part-of: npon-v3
+    npon.tier: data
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: npon-messaging
+  labels:
+    app.kubernetes.io/part-of: npon-v3
+    npon.tier: messaging
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: npon-observability
+  labels:
+    app.kubernetes.io/part-of: npon-v3
+    npon.tier: observability
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: npon-apps
+  labels:
+    app.kubernetes.io/part-of: npon-v3
+    npon.tier: apps

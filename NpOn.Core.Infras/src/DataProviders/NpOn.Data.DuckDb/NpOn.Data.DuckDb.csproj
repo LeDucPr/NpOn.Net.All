@@ -1,0 +1,17 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>NpOn.Data.DuckDb</PackageId>
+    <AssemblyName>NpOn.Data.DuckDb</AssemblyName>
+    <RootNamespace>NpOn.Data.DuckDb</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="DuckDB.NET.Data.Full" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <PackageReference Include="NpOn.Core" />
+    <PackageReference Include="NpOn.Data.Abstractions" />
+    <PackageReference Include="NpOn.Data" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
+    <PackageReference Include="Microsoft.Extensions.Options.DataAnnotations" />
+  </ItemGroup>
+</Project>

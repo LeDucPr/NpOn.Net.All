@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/NpOn.Core/NpOn.Core.csproj" />
+    <Project Path="src/NpOn.Data.Abstractions/NpOn.Data.Abstractions.csproj" />
+    <Project Path="src/NpOn.Data/NpOn.Data.csproj" />
+    <Project Path="src/NpOn.Messaging.Abstractions/NpOn.Messaging.Abstractions.csproj" />
+    <Project Path="src/NpOn.Saga/NpOn.Saga.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/NpOn.Core.Tests/NpOn.Core.Tests.csproj" />
+  </Folder>
+</Solution>

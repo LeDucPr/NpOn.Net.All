@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>NpOn.Data.Abstractions</PackageId>
+    <AssemblyName>NpOn.Data.Abstractions</AssemblyName>
+    <RootNamespace>Common.Extensions.NpOn.ICommonDb</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../NpOn.Core/NpOn.Core.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,23 @@
+using System.ServiceModel;
+using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands;
+using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Queries;
+using MicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModels;
+using NpOn.Grpc.Contracts;
+
+namespace MicroServices.Account.Service.NpOn.IAccountService;
+
+[ServiceContract]
+public interface IAccountInfoService
+{
+    [OperationContract]
+    Task<CommonResponse<AccountInfoRModel[]?>> AccountInfoGetByAccountIds(AccountInfoGetByAccountIdsQuery query);
+
+    [OperationContract]
+    Task<CommonResponse<AccountInfoRModel?>> AccountInfoGetByAccountId(AccountInfoGetByAccountIdQuery query);
+
+    [OperationContract]
+    Task<CommonResponse> AccountInfoAddOrChange(AccountInfoAddOrChangeCommand command);
+
+    [OperationContract]
+    Task<CommonResponse> AccountAddressesAddOrChange(AccountAddressAddOrChangeCommand[] commands);
+}

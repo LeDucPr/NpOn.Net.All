@@ -1,0 +1,112 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: npon-common-config
+  namespace: npon-apps
+data:
+  InterService__AuthMode: "ServiceMesh"
+  ServiceUrls__Tracker: "http://127.0.0.1:15003"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sso-controller
+  namespace: npon-apps
+spec:
+  template:
+    spec:
+      containers:
+        - name: sso-controller
+          env:
+            - name: ServiceUrls__Account
+              value: "http://127.0.0.1:15004"
+            - name: ServiceUrls__AccountService
+              value: "http://127.0.0.1:15004"
+        - name: envoy
+          image: envoyproxy/envoy:v1.31-latest
+          imagePullPolicy: IfNotPresent
+          command: ["envoy", "-c", "/etc/envoy/envoy-sso.yaml", "--log-level", "info"]
+          ports:
+            - containerPort: 15443
+              name: mesh-grpc
+            - containerPort: 15021
+              name: envoy-health
+          volumeMounts:
+            - name: envoy-config
+              mountPath: /etc/envoy
+              readOnly: true
+            - name: mesh-certs
+              mountPath: /certs
+              readOnly: true
+      volumes:
+        - name: envoy-config
+          configMap:
+            name: npon-envoy-mesh-config
+        - name: mesh-certs
+          secret:
+            secretName: npon-mesh-certs-sso
+            optional: true
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: account-service
+  namespace: npon-apps
+spec:
+  template:
+    spec:
+      containers:
+        - name: envoy
+          image: envoyproxy/envoy:v1.31-latest
+          imagePullPolicy: IfNotPresent
+          command: ["envoy", "-c", "/etc/envoy/envoy-account.yaml", "--log-level", "info"]
+          ports:
+            - containerPort: 15443
+              name: mesh-grpc
+          volumeMounts:
+            - name: envoy-config
+              mountPath: /etc/envoy
+              readOnly: true
+            - name: mesh-certs
+              mountPath: /certs
+              readOnly: true
+      volumes:
+        - name: envoy-config
+          configMap:
+            name: npon-envoy-mesh-config
+        - name: mesh-certs
+          secret:
+            secretName: npon-mesh-certs-account
+            optional: true
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tracker-service
+  namespace: npon-apps
+spec:
+  template:
+    spec:
+      containers:
+        - name: envoy
+          image: envoyproxy/envoy:v1.31-latest
+          imagePullPolicy: IfNotPresent
+          command: ["envoy", "-c", "/etc/envoy/envoy-tracker.yaml", "--log-level", "info"]
+          ports:
+            - containerPort: 15443
+              name: mesh-grpc
+          volumeMounts:
+            - name: envoy-config
+              mountPath: /etc/envoy
+              readOnly: true
+            - name: mesh-certs
+              mountPath: /certs
+              readOnly: true
+      volumes:
+        - name: envoy-config
+          configMap:
+            name: npon-envoy-mesh-config
+        - name: mesh-certs
+          secret:
+            secretName: npon-mesh-certs-tracker
+            optional: true

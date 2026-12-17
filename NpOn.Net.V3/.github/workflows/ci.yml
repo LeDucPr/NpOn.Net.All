@@ -1,0 +1,153 @@
+name: NpOn.Net.V3 CI
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main, master ]
+    types: [ closed, opened, synchronize ]
+  workflow_dispatch:
+    inputs:
+      upstream_npon_version:
+        description: 'Optional upstream NpOn.* package version override'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-and-test:
+    uses: LeDucPr/NpOn.Net.All/.github/workflows/ci-reusable-dotnet.yml@main
+    with:
+      repo_name: NpOn.Net.V3
+      solution_path: NpOn.Net.V3.slnx
+      dotnet_version: '10.0.x'
+      configuration: Release
+      pack_packages: false
+      push_packages: false
+      upstream_npon_version: ${{ inputs.upstream_npon_version || '' }}
+    secrets: inherit
+
+  build-containers:
+    name: Build & Publish Chiseled Containers
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      SHOULD_PUSH: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))) || (github.event_name == 'pull_request' && github.event.pull_request.merged == true) || contains(github.event.head_commit.message, 'buildci') }}
+      NPON_NUGET_USER: ${{ github.actor }}
+      NPON_NUGET_TOKEN: ${{ secrets.NUGET_TOKEN || github.token }}
+      UPSTREAM_VERSION: ${{ inputs.upstream_npon_version || '' }}
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+          include-prerelease: true
+
+      - name: Configure Authenticated GitHub Packages Source
+        shell: bash
+        run: |
+          set -euo pipefail
+          OWNER_LOWER="$(printf '%s' "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')"
+          SOURCE_URL="https://nuget.pkg.github.com/${OWNER_LOWER}/index.json"
+          echo "OWNER_LOWER=${OWNER_LOWER}" >> "${GITHUB_ENV}"
+          if [ -n "${NPON_NUGET_TOKEN}" ]; then
+            dotnet nuget remove source npon-github --configfile NuGet.Config >/dev/null 2>&1 || true
+            dotnet nuget add source "${SOURCE_URL}" \
+              --name npon-github \
+              --username "${NPON_NUGET_USER}" \
+              --password "${NPON_NUGET_TOKEN}" \
+              --store-password-in-clear-text \
+              --configfile NuGet.Config >/dev/null
+            dotnet nuget enable source npon-github --configfile NuGet.Config >/dev/null 2>&1 || true
+          fi
+
+      - name: Restore Solution
+        shell: bash
+        run: |
+          set -euo pipefail
+          EXTRA_PROPS=()
+          if [ -n "${UPSTREAM_VERSION}" ]; then
+            EXTRA_PROPS+=("-p:NpOnPackageVersion=${UPSTREAM_VERSION}")
+            EXTRA_PROPS+=("-p:NpOnCoreVersion=${UPSTREAM_VERSION}")
+            EXTRA_PROPS+=("-p:NpOnCoreInfrasVersion=${UPSTREAM_VERSION}")
+            EXTRA_PROPS+=("-p:NpOnPlatformVersion=${UPSTREAM_VERSION}")
+          fi
+          dotnet restore NpOn.Net.V3.slnx -p:UseLocalProjectReferences=false "${EXTRA_PROPS[@]}"
+
+      - name: Log in to GitHub Container Registry (GHCR)
+        if: env.SHOULD_PUSH == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build Chiseled Containers
+        shell: bash
+        run: |
+          set -euo pipefail
+          SHORT_SHA="${GITHUB_SHA:0:8}"
+          declare -A SERVICES=(
+            ["npon-v3-sso"]="src/Gateways/NpOn.SSO/NpOn.SSO.csproj"
+            ["npon-v3-account"]="src/Services/Account/Service/NpOn.AccountService/NpOn.AccountService.csproj"
+            ["npon-v3-tracker"]="src/Services/Tracker/Service/NpOn.TrackerService/NpOn.TrackerService.csproj"
+          )
+          mkdir -p artifacts/containers
+          for image_name in "${!SERVICES[@]}"; do
+            csproj="${SERVICES[${image_name}]}"
+            if [ "${SHOULD_PUSH}" = "true" ]; then
+              dotnet publish "${csproj}" \
+                -t:PublishContainer -c Release --no-restore \
+                -p:UseLocalProjectReferences=false \
+                -p:ContainerBaseImage=mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled \
+                -p:ContainerRegistry=ghcr.io \
+                -p:ContainerRepository="${OWNER_LOWER}/${image_name}" \
+                -p:ContainerImageTag="" \
+                -p:ContainerImageTags="latest;sha-${SHORT_SHA}"
+            else
+              dotnet publish "${csproj}" \
+                -t:PublishContainer -c Release --no-restore \
+                -p:UseLocalProjectReferences=false \
+                -p:ContainerBaseImage=mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled \
+                -p:ContainerArchiveOutputPath="artifacts/containers/${image_name}.tar.gz" \
+                -p:ContainerImageTag="ci-${SHORT_SHA}"
+            fi
+          done
+
+      - name: Prune Old Images - npon-v3-sso (Keep 2)
+        if: env.SHOULD_PUSH == 'true'
+        uses: actions/delete-package-versions@v5
+        continue-on-error: true
+        with:
+          package-name: 'npon-v3-sso'
+          package-type: 'container'
+          min-versions-to-keep: 2
+
+      - name: Prune Old Images - npon-v3-account (Keep 2)
+        if: env.SHOULD_PUSH == 'true'
+        uses: actions/delete-package-versions@v5
+        continue-on-error: true
+        with:
+          package-name: 'npon-v3-account'
+          package-type: 'container'
+          min-versions-to-keep: 2
+
+      - name: Prune Old Images - npon-v3-tracker (Keep 2)
+        if: env.SHOULD_PUSH == 'true'
+        uses: actions/delete-package-versions@v5
+        continue-on-error: true
+        with:
+          package-name: 'npon-v3-tracker'
+          package-type: 'container'
+          min-versions-to-keep: 2

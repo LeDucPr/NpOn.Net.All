@@ -1,0 +1,17 @@
+using Microsoft.Extensions.DependencyInjection;
+using NpOn.Grpc.Interceptors;
+
+namespace MicroServices.Account.Service.NpOn.IAccountService;
+
+public sealed class AccountServiceClientResolver : SharedGrpcClientResolver
+{
+    protected override Func<IServiceCollection, string, Task> RegistrationAction =>
+        (services, url) =>
+        {
+            services.RegisterGrpcClientLoadBalancing<IAccountInfoService>(url);
+            services.RegisterGrpcClientLoadBalancing<IAuthenticationService>(url);
+            services.RegisterGrpcClientLoadBalancing<IAccountPermissionService>(url);
+            services.RegisterGrpcClientLoadBalancing<IAccountGroupService>(url);
+            return Task.CompletedTask;
+        };
+}

@@ -1,0 +1,21 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>NpOn.Saga.ClickHouse</PackageId>
+    <AssemblyName>NpOn.Saga.ClickHouse</AssemblyName>
+    <RootNamespace>Common.Extensions.NpOn.Saga</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ClickHouse.Client" />
+    <PackageReference Include="NpOn.Core" />
+    <PackageReference Include="NpOn.Data.Abstractions" />
+    <PackageReference Include="NpOn.Data" />
+    <PackageReference Include="NpOn.Saga" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
+    <PackageReference Include="Microsoft.Extensions.Options.DataAnnotations" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../DataProviders/NpOn.Data.ClickHouse/NpOn.Data.ClickHouse.csproj" />
+  </ItemGroup>
+</Project>

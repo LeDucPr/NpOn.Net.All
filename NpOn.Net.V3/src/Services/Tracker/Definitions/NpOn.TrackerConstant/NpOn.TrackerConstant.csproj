@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>NpOn.TrackerConstant</PackageId>
+    <AssemblyName>NpOn.TrackerConstant</AssemblyName>
+    <RootNamespace>MicroServices.Tracker.Definitions.NpOn.TrackerConstant</RootNamespace>
+  </PropertyGroup>
+
+</Project>

@@ -1,0 +1,61 @@
+Logging:
+  LogLevel:
+    Default: Information
+    Microsoft.AspNetCore: Warning
+
+App:
+  Name: TrackerService
+  IsDevEnvironment: true
+  IsStartAsync: false
+  WorkerThreadMin: 2500
+
+Host:
+  Domain: "http://0.0.0.0"
+  Port: 40003
+  HttpPort: 40013
+
+Grpc:
+  StandardMode: true
+  EnableUnencrypted: true
+  EnableCodeFirstReflection: true
+  MaxMessageSizeBytes: 31457280
+  TimeoutSeconds: 60
+  DnsRefreshSeconds: 60
+  KeepAlive:
+    PingDelaySeconds: 60
+    PingTimeoutSeconds: 30
+
+InterService:
+  AuthMode: "Jwt"
+  RequireAuth: true
+  AllowedIdentities: "SSO,AccountService,TrackerService"
+  Jwt:
+    SecretKey: "NpOn-V3-Dev-InterService-Placeholder-Key-Only"
+    TokenLifetimeMinutes: 60
+    KeyRotationMinutes: 360
+
+LocalQueryCatalog:
+  ServiceName: "TrackerService"
+  CatalogDbPath: "Catalog/tracker_queries.db"
+  SeedSqlPath: "Catalog/tracker_queries.seed.sql"
+  AutoSeedIfMissing: true
+  ReadOnlyAfterSeed: true
+
+Databases:
+  ClickHouse:
+    Enabled: true
+    ConnectionString: "Host=localhost;Port=8123;User=default;Password=password;Database=np_on_db;"
+    ConnectionNumber: 100
+  Redis:
+    Enabled: true
+    ConnectionString: "localhost:6379,user=default,password=NpOn.Net-V3_Dragonfly"
+    ConnectionNumber: 200
+
+Messaging:
+  Kafka:
+    Enabled: false
+    BootstrapServers: "localhost:19092"
+    TopicName: "npon.logs.normal"
+    Sasl:
+      Username: npon_admin
+      Password: npon_admin_pass

@@ -1,0 +1,96 @@
+services:
+  redpanda:
+    image: docker.redpanda.com/redpandadata/redpanda:latest
+    container_name: npon-v3-redpanda
+    networks:
+      - npon-redpanda-net
+    ports:
+      - "9092:9092"
+      - "19092:19092"
+      - "9644:9644"
+    command:
+      - redpanda
+      - start
+      - --overprovisioned
+      - --smp
+      - "1"
+      - --memory
+      - "1G"
+      - --reserve-memory
+      - "0M"
+      - --node-id
+      - "0"
+      - --check=false
+      - --set
+      - redpanda.enable_sasl=true
+      - --set
+      - 'redpanda.superusers=["npon_admin"]'
+      - --kafka-addr
+      - "PLAINTEXT://0.0.0.0:9092,OUTSIDE://0.0.0.0:19092"
+      - --advertise-kafka-addr
+      - "PLAINTEXT://redpanda:9092,OUTSIDE://${HOST_IP:-127.0.0.1}:19092"
+    volumes:
+      - redpanda_data:/var/lib/redpanda/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9644/metrics >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  redpanda-init:
+    image: docker.redpanda.com/redpandadata/redpanda:latest
+    networks:
+      - npon-redpanda-net
+    environment:
+      KAFKA_SASL_USERNAME: ${KAFKA_SASL_USERNAME:-npon_admin}
+      KAFKA_SASL_PASSWORD: ${KAFKA_SASL_PASSWORD:?Set KAFKA_SASL_PASSWORD}
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        while ! rpk cluster health --api-urls redpanda:9644; do sleep 1; done
+        rpk acl user create "$${KAFKA_SASL_USERNAME}" -p "$${KAFKA_SASL_PASSWORD}" --api-urls redpanda:9644 --mechanism SCRAM-SHA-256 || true
+        rpk topic create npon.logs.error npon.logs.warning npon.logs.normal -X brokers=redpanda:9092 -X user="$${KAFKA_SASL_USERNAME}" -X pass="$${KAFKA_SASL_PASSWORD}" -X sasl.mechanism=SCRAM-SHA-256 || true
+    depends_on:
+      redpanda:
+        condition: service_healthy
+
+  redpanda-console:
+    container_name: npon-v3-redpanda-console
+    image: docker.redpanda.com/redpandadata/console:latest
+    networks:
+      - npon-redpanda-net
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        cat > /tmp/config.yml <<EOF
+        kafka:
+          brokers: ["redpanda:9092"]
+          sasl:
+            enabled: true
+            username: $${KAFKA_SASL_USERNAME}
+            password: $${KAFKA_SASL_PASSWORD}
+            mechanism: SCRAM-SHA-256
+        EOF
+        exec /app/console
+    environment:
+      CONFIG_FILEPATH: /tmp/config.yml
+      KAFKA_SASL_USERNAME: ${KAFKA_SASL_USERNAME:-npon_admin}
+      KAFKA_SASL_PASSWORD: ${KAFKA_SASL_PASSWORD:?Set KAFKA_SASL_PASSWORD}
+    ports:
+      - "8001:8080"
+    depends_on:
+      redpanda:
+        condition: service_healthy
+      redpanda-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  redpanda_data:
+
+networks:
+  npon-redpanda-net:
+    driver: bridge

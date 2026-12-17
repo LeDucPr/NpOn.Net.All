@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>NpOn.Security.Jwt</PackageId>
+    <AssemblyName>NpOn.Security.Jwt</AssemblyName>
+    <RootNamespace>NpOn.Security.Jwt</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" />
+    <PackageReference Include="Microsoft.IdentityModel.Protocols" />
+    <PackageReference Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" />
+    <PackageReference Include="Microsoft.IdentityModel.Tokens" />
+    <PackageReference Include="NpOn.Core" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../NpOn.Grpc/NpOn.Grpc.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,147 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tracker-service
+  namespace: npon-apps
+  labels:
+    app: tracker-service
+    app.kubernetes.io/part-of: npon-v3
+    npon.tier: apps
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: tracker-service
+  template:
+    metadata:
+      labels:
+        app: tracker-service
+        app.kubernetes.io/part-of: npon-v3
+        npon.tier: apps
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "40013"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: tracker-service
+          image: npon-v3-tracker:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 40003
+              name: grpc
+            - containerPort: 40013
+              name: http
+          env:
+            - name: App__Name
+              value: "TrackerService"
+            - name: Host__Domain
+              value: "http://0.0.0.0"
+            - name: Host__Port
+              value: "40003"
+            - name: Host__HttpPort
+              value: "40013"
+            - name: App__IsStartAsync
+              value: "true"
+            - name: LocalQueryCatalog__ServiceName
+              value: "TrackerService"
+            - name: LocalQueryCatalog__CatalogDbPath
+              value: "Catalog/tracker_queries.db"
+            - name: LocalQueryCatalog__SeedSqlPath
+              value: "Catalog/tracker_queries.seed.sql"
+            - name: InterService__AllowedIdentities
+              value: "SSO,AccountService,TrackerService"
+            - name: InterService__Jwt__SecretKey
+              valueFrom:
+                secretKeyRef:
+                  name: npon-interservice-secret
+                  key: INTERSERVICE_JWT_SECRET
+            - name: CLICKHOUSE_USER
+              valueFrom:
+                secretKeyRef:
+                  name: npon-interservice-secret
+                  key: CLICKHOUSE_USER
+            - name: CLICKHOUSE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: npon-interservice-secret
+                  key: CLICKHOUSE_PASSWORD
+            - name: KAFKA_SASL_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: npon-interservice-secret
+                  key: KAFKA_SASL_USERNAME
+            - name: KAFKA_SASL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: npon-interservice-secret
+                  key: KAFKA_SASL_PASSWORD
+            - name: Databases__ClickHouse__Enabled
+              value: "true"
+            - name: Databases__ClickHouse__ConnectionString
+              value: "Host=clickhouse.npon-data.svc.cluster.local;Port=8123;User=$(CLICKHOUSE_USER);Password=$(CLICKHOUSE_PASSWORD);Database=np_on_db;"
+            - name: Databases__Redis__Enabled
+              value: "false"
+            - name: Messaging__Kafka__Enabled
+              value: "false"
+            - name: Messaging__Kafka__BootstrapServers
+              value: "redpanda.npon-messaging.svc.cluster.local:9092"
+            - name: Messaging__Kafka__TopicName
+              value: "npon.logs.normal"
+            - name: Messaging__Kafka__Sasl__Username
+              value: "$(KAFKA_SASL_USERNAME)"
+            - name: Messaging__Kafka__Sasl__Password
+              value: "$(KAFKA_SASL_PASSWORD)"
+          envFrom:
+            - configMapRef:
+                name: npon-common-config
+          volumeMounts:
+            - name: dp-keys
+              mountPath: /home/app/.aspnet
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 40013
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 40013
+            initialDelaySeconds: 15
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: "200m"
+              memory: "256Mi"
+            limits:
+              cpu: "2000m"
+              memory: "1536Mi"
+      volumes:
+        - name: dp-keys
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tracker-service
+  namespace: npon-apps
+  labels:
+    app: tracker-service
+    app.kubernetes.io/part-of: npon-v3
+    npon.tier: apps
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "40013"
+    prometheus.io/path: "/metrics"
+spec:
+  type: ClusterIP
+  selector:
+    app: tracker-service
+  ports:
+    - name: grpc
+      port: 40003
+      targetPort: 40003
+    - name: http
+      port: 40013
+      targetPort: 40013

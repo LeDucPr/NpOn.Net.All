@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>NpOn.Hosting.AspNetCore</PackageId>
+    <AssemblyName>NpOn.Hosting.AspNetCore</AssemblyName>
+    <RootNamespace>NpOn.Hosting.AspNetCore</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <PackageReference Include="NetEscapades.Configuration.Yaml" />
+    <PackageReference Include="Serilog" />
+    <PackageReference Include="Serilog.AspNetCore" />
+    <PackageReference Include="Serilog.Sinks.Console" />
+    <PackageReference Include="Serilog.Sinks.File" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" />
+    <PackageReference Include="NpOn.Core" />
+    <PackageReference Include="NpOn.Data.Abstractions" />
+    <PackageReference Include="NpOn.Data" />
+    <PackageReference Include="NpOn.Messaging.Abstractions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../NpOn.Grpc/NpOn.Grpc.csproj" />
+    <ProjectReference Include="../NpOn.Security.Jwt/NpOn.Security.Jwt.csproj" />
+  </ItemGroup>
+
+</Project>

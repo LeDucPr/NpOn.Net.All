@@ -1,0 +1,555 @@
+using System.Collections.Concurrent;
+using Common.Extensions.NpOn.BaseDbFactory.Broadcasts;
+using Common.Extensions.NpOn.BaseDbFactory.Generics;
+using Common.Extensions.NpOn.CommonBaseDomain;
+using Common.Extensions.NpOn.CommonDb.DbCommands;
+using Common.Extensions.NpOn.CommonEnums;
+using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
+using Common.Extensions.NpOn.CommonMode;
+using Common.Extensions.NpOn.ICommonDb.DbCommands;
+using Common.Extensions.NpOn.ICommonDb.DbResults;
+using Common.Extensions.NpOn.Saga;
+using Common.Infrastructures.DbFactories.NpOn.PostgresDbFactory;
+using Common.Infrastructures.DbFactories.NpOn.RedisFactory;
+using Common.Infrastructures.NpOn.RedisExtCm.Results;
+using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands;
+using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Events;
+using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Queries;
+using MicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModels;
+using MicroServices.Account.Definitions.NpOn.AccountEnum;
+using MicroServices.Account.Service.NpOn.AccountService.Security;
+using MicroServices.Account.Service.NpOn.AccountService.Services;
+using MicroServices.Account.Service.NpOn.IAccountService;
+using MicroServices.Account.StorageAdapter.NpOn.AccountStorageAdapter;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Tokens;
+using Microsoft.Net.Http.Headers;
+using NpOn.Grpc.Contracts;
+using NpOn.Integration.Tests.Infrastructure;
+using NpOn.Security.Jwt;
+using NpOn.Security.Jwt.Middlewares;
+using NpOn.Security.Jwt.Options;
+using NpOn.Security.Jwt.Services;
+using StackExchange.Redis;
+
+namespace NpOn.Integration.Tests;
+
+/// <summary>
+/// Integration tests for pure V3 stateless Edge Fail-Closed session/JTI revocation,
+/// Push Invalidation (<see cref="EdgeAuthInvalidationEvent"/>), and <see cref="AuthenticationService.LogOut"/>.
+/// </summary>
+public sealed class SessionRevocationTests
+{
+    [Fact]
+    public async Task TokenValidationMiddleware_FailClosed_401OnRevokedSessionOrJtiOrDisabledAccount_503OnUnhydratedOrStaleStore()
+    {
+        var issuerOpts = new JwtIssuerOptions
+        {
+            Algorithm = "ES256",
+            Issuer = "https://sso.npon.local",
+            Audience = "npon-api",
+            AllowEphemeralDevKey = true
+        };
+        using var issuer = new AsymmetricJwtTokenIssuer(
+            Options.Create(issuerOpts),
+            new ConfigurationBuilder().Build(),
+            new TestHostEnvironment("Development"),
+            NullLogger<AsymmetricJwtTokenIssuer>.Instance);
+
+        var jwks = new JsonWebKeySet(issuer.GetJwksJson());
+        var edgeOpts = Options.Create(new EdgeSecurityOptions
+        {
+            Issuer = "https://sso.npon.local",
+            Audience = "npon-api",
+            FailClosedOnStoreOutage = true,
+            MaxStaleWindowSeconds = 60
+        });
+
+        using var jwksProvider = new JwksKeyProvider(
+            optionsMonitor: null,
+            new EmptyHttpClientFactory(),
+            NullLogger<JwksKeyProvider>.Instance);
+        jwksProvider.UpdateKeys(jwks.GetSigningKeys());
+
+        var revocationCache = new InMemoryTokenRevocationCache(edgeOpts);
+
+        Guid activeAccId = IndexerMode.CreateGuidV7();
+        Guid disabledAccId = IndexerMode.CreateGuidV7();
+        IssuedJwtToken activeTok = issuer.IssueToken(new AccountRModel { Id = activeAccId, UserName = "active", Permission = EPermission.User }, EAuthentication.WebApp, ELoginType.Default, 1L);
+        IssuedJwtToken revokedSidTok = issuer.IssueToken(new AccountRModel { Id = activeAccId, UserName = "revoked-sid", Permission = EPermission.User }, EAuthentication.WebApp, ELoginType.Default, 1L);
+        IssuedJwtToken disabledTok = issuer.IssueToken(new AccountRModel { Id = disabledAccId, UserName = "disabled", Permission = EPermission.User }, EAuthentication.WebApp, ELoginType.Default, 1L);
+
+        bool nextCalled = false;
+        var middleware = new TokenValidationMiddleware(
+            _ => { nextCalled = true; return Task.CompletedTask; },
+            revocationCache,
+            edgeOpts);
+
+        // 1. Unhydrated store with FailClosedOnStoreOutage = true -> 503 Service Unavailable
+        DefaultHttpContext unhydratedCtx = CreateBearerContext(activeTok.AccessToken);
+        await middleware.InvokeAsync(unhydratedCtx, CreateContextService(unhydratedCtx, jwksProvider, edgeOpts));
+        Assert.False(nextCalled);
+        Assert.Equal(StatusCodes.Status503ServiceUnavailable, unhydratedCtx.Response.StatusCode);
+
+        // Hydrate via cold-start snapshot & push revocation events
+        await revocationCache.ApplySnapshotAsync(new EdgeAuthSnapshotModel
+        {
+            RevokedTokens =
+            [
+                new RevokedTokenSnapshotItem
+                {
+                    SessionOrJwtId = revokedSidTok.SessionId,
+                    ExpiresUtc = DateTime.UtcNow.AddMinutes(30)
+                }
+            ],
+            DisabledAccountIds = [disabledAccId.ToString("D")],
+            GeneratedUtc = DateTime.UtcNow
+        });
+
+        // 2. Active token on hydrated store -> 200 OK
+        nextCalled = false;
+        DefaultHttpContext okCtx = CreateBearerContext(activeTok.AccessToken);
+        await middleware.InvokeAsync(okCtx, CreateContextService(okCtx, jwksProvider, edgeOpts));
+        Assert.True(nextCalled);
+        Assert.Equal(StatusCodes.Status200OK, okCtx.Response.StatusCode);
+
+        // 3. Revoked sid -> 401 Unauthorized
+        nextCalled = false;
+        DefaultHttpContext revSidCtx = CreateBearerContext(revokedSidTok.AccessToken);
+        await middleware.InvokeAsync(revSidCtx, CreateContextService(revSidCtx, jwksProvider, edgeOpts));
+        Assert.False(nextCalled);
+        Assert.Equal(StatusCodes.Status401Unauthorized, revSidCtx.Response.StatusCode);
+
+        // 4. Disabled sub -> 401 Unauthorized
+        nextCalled = false;
+        DefaultHttpContext disabledCtx = CreateBearerContext(disabledTok.AccessToken);
+        await middleware.InvokeAsync(disabledCtx, CreateContextService(disabledCtx, jwksProvider, edgeOpts));
+        Assert.False(nextCalled);
+        Assert.Equal(StatusCodes.Status401Unauthorized, disabledCtx.Response.StatusCode);
+
+        // 5. Push invalidation immediately revokes activeTok.JwtId
+        var subscriber = new EdgeAuthInvalidationSubscriber(
+            revocationCache,
+            new FailClosedEdgePermissionEvaluator());
+        await subscriber.HandleInvalidationAsync(new EdgeAuthInvalidationEvent
+        {
+            EventType = EdgeAuthInvalidationType.SessionRevoked,
+            SessionId = activeTok.SessionId,
+            JwtId = activeTok.JwtId,
+            ExpiresUtc = DateTime.UtcNow.AddMinutes(30)
+        });
+
+        nextCalled = false;
+        DefaultHttpContext pushedRevCtx = CreateBearerContext(activeTok.AccessToken);
+        await middleware.InvokeAsync(pushedRevCtx, CreateContextService(pushedRevCtx, jwksProvider, edgeOpts));
+        Assert.False(nextCalled);
+        Assert.Equal(StatusCodes.Status401Unauthorized, pushedRevCtx.Response.StatusCode);
+    }
+
+    [Fact]
+    public async Task AuthenticationService_LogOut_ImmediatelyRevokesSession_AndIncludesInSnapshotRpc()
+    {
+        Guid accountId = IndexerMode.CreateGuidV7();
+        string activeSessionId = $"sid-live-{Guid.NewGuid():N}";
+        string refreshToken = $"rt-{Guid.NewGuid():N}";
+
+        var redisRepo = new AccountTokenAndPermissionRedisRepository();
+        var postgres = new InMemoryPostgresFactoryWrapper();
+        var storage = new InMemoryAuthStorageAdapter();
+
+        storage.SeedAccount(new AccountRModel
+        {
+            Id = accountId,
+            UserName = "revocation_user",
+            Password = PasswordSecurityMode.HashPassword("StrongPass@123!"),
+            FullName = "Revocation User",
+            PhoneNumber = "0900000001",
+            Email = "revocation@npon.vn",
+            Status = EAccountStatus.Active,
+            Permission = EPermission.User
+        });
+
+        storage.SeedLogin(new AccountLoginRModel
+        {
+            Id = IndexerMode.CreateGuidV7(),
+            AccountId = accountId,
+            UserName = "revocation_user",
+            Password = "hashed-password",
+            AuthType = EAuthentication.WebApp,
+            LoginType = ELoginType.Default,
+            SessionId = activeSessionId,
+            RefreshToken = refreshToken,
+            Token = "jwt-placeholder",
+            MinuteExpire = 60,
+            TokenStatus = ETokenStatus.Active
+        });
+
+        var jwtOpts = new JwtIssuerOptions
+        {
+            Algorithm = "ES256",
+            Issuer = "https://sso.npon.local",
+            Audience = "npon-api",
+            AllowEphemeralDevKey = true
+        };
+        using var issuer = new AsymmetricJwtTokenIssuer(
+            Options.Create(jwtOpts),
+            new ConfigurationBuilder().Build(),
+            new TestHostEnvironment("Development"),
+            NullLogger<AsymmetricJwtTokenIssuer>.Instance);
+
+        var runtimeCtx = new SagaRuntimeContext(
+            executor: null,
+            auditChannel: null,
+            loggerFactory: null,
+            fieldPlugins: null,
+            coreOptions: new NpOnSagaCoreOptions(),
+            telemetryObserver: null,
+            postgresMergeStrategy: new StubSagaPostgresMergeStrategy());
+
+        var authService = new AuthenticationService(
+            postgres,
+            storage,
+            new StubPermissionInternalService(),
+            redisRepo,
+            issuer,
+            Options.Create(jwtOpts),
+            NullLogger<AuthenticationService>.Instance,
+            new SagaRuntimeAccessor(runtimeCtx));
+
+        // 1. LogOut succeeds and marks session revoked synchronously
+        var logoutRes = await authService.LogOut(new AccountLogoutQuery
+        {
+            SessionId = activeSessionId,
+            ProcessUId = accountId.ToString("D")
+        });
+        Assert.True(logoutRes.Status, logoutRes.Message);
+        Assert.Equal("Logout successful", logoutRes.Data);
+
+        // 2. GetLogonTokenBySessionId immediately sees Inactive
+        var sessionRes = await authService.GetLogonTokenBySessionId(
+            new AccountGetLogonInfoBySessionIdQuery { SessionId = activeSessionId });
+        Assert.True(sessionRes.Status, sessionRes.Message);
+        Assert.NotNull(sessionRes.Data);
+        Assert.Equal(ETokenStatus.Inactive, sessionRes.Data!.TokenStatus);
+
+        // 3. RefreshToken with revoked session fails immediately
+        var refreshRes = await authService.RefreshToken(new AccountRefreshTokenQuery
+        {
+            RefreshToken = refreshToken,
+            SessionId = activeSessionId,
+            AuthType = EAuthentication.WebApp,
+            LoginType = ELoginType.Default
+        });
+        Assert.False(refreshRes.Status);
+
+        // 4. Cold-start snapshot RPC surfaces the revoked session
+        var snapshotRes = await authService.GetEdgeAuthSnapshotAsync(new EdgeAuthSnapshotRequest { KnownCatalogVersion = 0 });
+        Assert.True(snapshotRes.Status, snapshotRes.Message);
+        Assert.NotNull(snapshotRes.Data);
+        Assert.Contains(snapshotRes.Data!.RevokedTokens, t => t.SessionOrJwtId == activeSessionId);
+    }
+
+    [Fact]
+    public async Task AuthenticationService_ChangeAccountPassword_RevokesActiveSessions_AndPublishesOutboxEvents()
+    {
+        Guid accountId = IndexerMode.CreateGuidV7();
+        string sessionId1 = $"sid-pw-1-{Guid.NewGuid():N}";
+        string sessionId2 = $"sid-pw-2-{Guid.NewGuid():N}";
+        string jwtId1 = $"jti-pw-1-{Guid.NewGuid():N}";
+        string jwtId2 = $"jti-pw-2-{Guid.NewGuid():N}";
+
+        var redisRepo = new AccountTokenAndPermissionRedisRepository();
+        await redisRepo.TrackActiveSessionAsync(accountId.ToString("D"), sessionId1, jwtId1, DateTime.UtcNow.AddMinutes(30));
+        await redisRepo.TrackActiveSessionAsync(accountId.ToString("D"), sessionId2, jwtId2, DateTime.UtcNow.AddMinutes(30));
+
+        var postgres = new InMemoryPostgresFactoryWrapper();
+        var storage = new InMemoryAuthStorageAdapter();
+        storage.SeedAccount(new AccountRModel
+        {
+            Id = accountId,
+            UserName = "pw_change_user",
+            Password = PasswordSecurityMode.HashPassword("OldPass@123!"),
+            FullName = "PW Change User",
+            PhoneNumber = "0900000002",
+            Email = "pwchange@npon.vn",
+            Status = EAccountStatus.Active,
+            Permission = EPermission.User
+        });
+
+        var jwtOpts = new JwtIssuerOptions
+        {
+            Algorithm = "ES256",
+            Issuer = "https://sso.npon.local",
+            Audience = "npon-api",
+            AllowEphemeralDevKey = true
+        };
+        using var issuer = new AsymmetricJwtTokenIssuer(
+            Options.Create(jwtOpts),
+            new ConfigurationBuilder().Build(),
+            new TestHostEnvironment("Development"),
+            NullLogger<AsymmetricJwtTokenIssuer>.Instance);
+
+        var capturingStrategy = new CapturingSagaPostgresMergeStrategy();
+        var runtimeCtx = new SagaRuntimeContext(
+            executor: null,
+            auditChannel: null,
+            loggerFactory: null,
+            fieldPlugins: null,
+            coreOptions: new NpOnSagaCoreOptions(),
+            telemetryObserver: null,
+            postgresMergeStrategy: capturingStrategy);
+
+        var authService = new AuthenticationService(
+            postgres,
+            storage,
+            new StubPermissionInternalService(),
+            redisRepo,
+            issuer,
+            Options.Create(jwtOpts),
+            NullLogger<AuthenticationService>.Instance,
+            new SagaRuntimeAccessor(runtimeCtx));
+
+        CommonResponse<bool> res = await authService.ChangeAccountPassword(new AccountChangePasswordCommand
+        {
+            AccountId = accountId,
+            NewPassword = "NewStrongPass@456!"
+        });
+
+        Assert.True(res.Status, res.Message);
+        Assert.True(res.Data);
+
+        // Both active sessions and their JTIs must be marked revoked immediately
+        Assert.True(await redisRepo.IsSessionRevoked(sessionId1));
+        Assert.True(await redisRepo.IsSessionRevoked(sessionId2));
+        Assert.True(await redisRepo.IsSessionRevoked(jwtId1));
+        Assert.True(await redisRepo.IsSessionRevoked(jwtId2));
+        Assert.Empty(await redisRepo.GetActiveSessionsAsync(accountId.ToString("D")));
+
+        // Outbox must contain SessionRevokedEvent entries for both active sessions with Reason = PasswordChanged
+        List<SagaOutboxEvent> revokedOutboxEvents = capturingStrategy.CapturedOutboxEvents
+            .Where(e => string.Equals(e.EventType, nameof(SessionRevokedEvent), StringComparison.Ordinal))
+            .ToList();
+        Assert.Equal(2, revokedOutboxEvents.Count);
+        Assert.Contains(revokedOutboxEvents, e => e.EntityKey == sessionId1 && e.PayloadJson.Contains("PasswordChanged", StringComparison.Ordinal));
+        Assert.Contains(revokedOutboxEvents, e => e.EntityKey == sessionId2 && e.PayloadJson.Contains("PasswordChanged", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task AccountTokenAndPermissionRedisRepository_BuildEdgeAuthSnapshotAsync_HydratesAcrossRestart()
+    {
+        var sharedRedis = new InMemoryRedisFactoryWrapper();
+        var writerRepo = new AccountTokenAndPermissionRedisRepository(sharedRedis);
+
+        string accountId = Guid.CreateVersion7().ToString("D");
+        string disabledAccountId = Guid.CreateVersion7().ToString("D");
+        string revokedSessionId = $"sid-restart-{Guid.NewGuid():N}";
+        string revokedJwtId = $"jti-restart-{Guid.NewGuid():N}";
+        DateTime expiresUtc = DateTime.UtcNow.AddMinutes(45);
+
+        await writerRepo.BumpPermissionCatalogVersion();
+        await writerRepo.MarkSessionRevoked(revokedSessionId, expiresUtc);
+        await writerRepo.MarkJwtRevoked(revokedJwtId, expiresUtc);
+        await writerRepo.MarkAccountDisabled(disabledAccountId, isDisabled: true);
+        await writerRepo.SetAccountPermissionState(accountId, new AccountPermissionExceptionCacheState
+        {
+            CatalogVersion = 7,
+            BasePermissionMask = 1,
+            IsAccountActive = true,
+            Exceptions =
+            [
+                new AccountPermissionExceptionCacheItem
+                {
+                    ControllerCode = "NpOn.SSO.Billing.Approve",
+                    AccessPermission = EPermissionAccessController.Enable
+                }
+            ]
+        });
+
+        // Simulate pod restart / cold replica with a brand-new repository instance backed by the same Redis store
+        var coldReplicaRepo = new AccountTokenAndPermissionRedisRepository(sharedRedis);
+        EdgeAuthSnapshotRModel snapshot = await coldReplicaRepo.BuildEdgeAuthSnapshotAsync();
+
+        Assert.NotNull(snapshot);
+        Assert.True(snapshot.CatalogVersion >= 2);
+        Assert.Contains(snapshot.RevokedTokens, t => t.SessionOrJwtId == revokedSessionId);
+        Assert.Contains(snapshot.RevokedTokens, t => t.SessionOrJwtId == revokedJwtId);
+        Assert.Contains(disabledAccountId, snapshot.DisabledAccountIds);
+
+        EdgeAuthPermissionOverrideRModel? overrideEntry = snapshot.PermissionOverrides
+            .FirstOrDefault(p => string.Equals(p.AccountId, accountId, StringComparison.OrdinalIgnoreCase));
+        Assert.NotNull(overrideEntry);
+        Assert.Equal(7L, overrideEntry!.PermissionVersion);
+        Assert.True(overrideEntry.Overrides["NpOn.SSO.Billing.Approve"]);
+
+        Assert.True(await coldReplicaRepo.IsSessionRevoked(revokedSessionId));
+    }
+
+    private static DefaultHttpContext CreateBearerContext(string token)
+    {
+        var ctx = new DefaultHttpContext();
+        ctx.Request.Path = "/api/v1/protected";
+        ctx.Request.Headers[HeaderNames.Authorization] = $"Bearer {token}";
+        return ctx;
+    }
+
+    private static ContextService CreateContextService(HttpContext ctx, IJwksKeyProvider jwksProvider, IOptions<EdgeSecurityOptions> opts) =>
+        new(NullLogger<ContextService>.Instance, new HttpContextAccessor { HttpContext = ctx }, jwksProvider, opts);
+
+    private sealed class InMemoryAuthStorageAdapter : IAuthenticationStorageAdapter
+    {
+        private readonly Dictionary<string, AccountRModel> _accounts = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, AccountLoginRModel> _loginsByRefresh = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, AccountLoginRModel> _loginsBySession = new(StringComparer.Ordinal);
+
+        public void SeedAccount(AccountRModel account) => _accounts[account.Id.ToString("D")] = account;
+
+        public void SeedLogin(AccountLoginRModel login)
+        {
+            if (!string.IsNullOrWhiteSpace(login.RefreshToken))
+                _loginsByRefresh[login.RefreshToken] = login;
+            if (!string.IsNullOrWhiteSpace(login.SessionId))
+                _loginsBySession[login.SessionId] = login;
+        }
+
+        public Task<List<AccountRModel>?> AccountGetByNumberPhoneOrEmailOrUsername(string phoneNumber, string email, string username) =>
+            Task.FromResult<List<AccountRModel>?>(_accounts.Values.ToList());
+
+        public Task<AccountRModel?> AccountGetByUsernameAndPassword(string username, string password) =>
+            Task.FromResult(_accounts.Values.FirstOrDefault(a => a.UserName == username && a.Password == password));
+
+        public Task<List<AccountLoginRModel>?> AccountLoginInfoGetByRefreshToken(string refreshToken) =>
+            Task.FromResult<List<AccountLoginRModel>?>(_loginsByRefresh.TryGetValue(refreshToken, out var l) ? [l] : []);
+
+        public Task<AccountRModel?> AccountGetById(string accountId) =>
+            Task.FromResult(_accounts.GetValueOrDefault(accountId));
+
+        public Task<List<AccountRModel>?> AccountGetByIds(string[]? accountIds) =>
+            Task.FromResult<List<AccountRModel>?>((accountIds ?? []).Select(id => _accounts.GetValueOrDefault(id)).Where(x => x != null).Cast<AccountRModel>().ToList());
+
+        public Task<AccountLoginRModel?> AccountLoginInfoGetBySessionId(string sessionId) =>
+            Task.FromResult(_loginsBySession.GetValueOrDefault(sessionId));
+
+        public string GetEmbeddedSchemaSql() => string.Empty;
+    }
+
+    private sealed class CapturingSagaPostgresMergeStrategy : ISagaPostgresMergeStrategy
+    {
+        public List<SagaOutboxEvent> CapturedOutboxEvents { get; } = [];
+
+        public bool CanHandle(IBulkCapableFactoryWrapper repository) => true;
+
+        public Task<SagaCommitResult> CommitAsync(
+            SagaTransactionExecutionPlan plan,
+            CancellationToken cancellationToken = default)
+        {
+            if (plan.Repository is InMemoryPostgresFactoryWrapper pg)
+            {
+                foreach (SagaDomainBatchOp op in plan.DomainOps)
+                {
+                    if (op.Action == ERepositoryAction.Add) pg.AddedDomains.AddRange(op.Domains);
+                    else if (op.Action == ERepositoryAction.Update) pg.UpdatedDomains.AddRange(op.Domains);
+                    else if (op.Action == ERepositoryAction.Merge) pg.MergedDomains.AddRange(op.Domains);
+                }
+            }
+
+            CapturedOutboxEvents.AddRange(plan.ExplicitOutboxEvents);
+
+            return Task.FromResult(new SagaCommitResult
+            {
+                Succeeded = true,
+                OutboxInsertedCount = plan.ExplicitOutboxEvents.Count
+            });
+        }
+    }
+
+    private sealed class InMemoryRedisFactoryWrapper : IRedisFactoryWrapper
+    {
+        private readonly ConcurrentDictionary<string, string> _store = new(StringComparer.Ordinal);
+
+        public string? FactoryOptionCode => "in-memory-redis";
+        public EDb GetDbType() => EDb.Redis;
+
+        private static NpOnWrapperResult Ok()
+        {
+            var r = new NpOnWrapperResult();
+            r.SetSuccess();
+            return r;
+        }
+
+        public Task<INpOnWrapperResult?> GetAsBaseResult(string key) =>
+            Task.FromResult<INpOnWrapperResult?>(Get(key).Result);
+
+        public Task<INpOnWrapperResult?> SetAsBaseResult(string key, string value, TimeSpan? expiry = null)
+        {
+            _store[key] = value;
+            return Task.FromResult<INpOnWrapperResult?>(Ok());
+        }
+
+        public Task<INpOnWrapperResult?> DeleteAsBaseResult(string key)
+        {
+            _store.TryRemove(key, out _);
+            return Task.FromResult<INpOnWrapperResult?>(Ok());
+        }
+
+        public Task<RedisValueWrapper?> Get(string key)
+        {
+            RedisValue val = _store.TryGetValue(key, out string? found) ? (RedisValue)found : RedisValue.Null;
+            return Task.FromResult<RedisValueWrapper?>(new RedisValueWrapper(new RedisValueContainer(val)));
+        }
+
+        public Task<RedisValueWrapper?> Set(string key, string value, TimeSpan? expiry = null)
+        {
+            _store[key] = value;
+            return Task.FromResult<RedisValueWrapper?>(new RedisValueWrapper(new RedisValueContainer((RedisValue)value)));
+        }
+
+        public Task<RedisValueWrapper?> Delete(string key)
+        {
+            _store.TryRemove(key, out _);
+            return Task.FromResult<RedisValueWrapper?>(new RedisValueWrapper(new RedisValueContainer((RedisValue)"1")));
+        }
+
+        public Task<INpOnWrapperResult?> GetManyAsBaseResult(params string[] keys) => Task.FromResult<INpOnWrapperResult?>(Ok());
+        public Task<INpOnWrapperResult?> SetManyAsBaseResult(Dictionary<string, string> keyValues, TimeSpan? expiry = null) => Task.FromResult<INpOnWrapperResult?>(Ok());
+
+        public Task<INpOnWrapperResult?> DeleteManyAsBaseResult(params string[] keys)
+        {
+            foreach (string key in keys)
+                _store.TryRemove(key, out _);
+            return Task.FromResult<INpOnWrapperResult?>(Ok());
+        }
+
+        public Task<RedisValueWrapper?> GetMany(params string[] keys) => Task.FromResult<RedisValueWrapper?>(null);
+        public Task<RedisValueWrapper?> SetMany(Dictionary<string, string> keyValues, TimeSpan? expiry = null) => Task.FromResult<RedisValueWrapper?>(null);
+        public Task<RedisValueWrapper?> DeleteMany(params string[] keys) => Task.FromResult<RedisValueWrapper?>(null);
+        public Task<RedisValueWrapper?> CustomizeString(string commandText) => Task.FromResult<RedisValueWrapper?>(null);
+        public Task<RedisValueWrapper?> CustomizeCommand(INpOnDbCommand command) => Task.FromResult<RedisValueWrapper?>(null);
+        public Task<INpOnWrapperResult?> CustomizeStringAsBaseResult(string commandText) => Task.FromResult<INpOnWrapperResult?>(Ok());
+        public Task<INpOnWrapperResult?> CustomizeCommandAsBaseResult(INpOnDbCommand command) => Task.FromResult<INpOnWrapperResult?>(Ok());
+        public Task<INpOnWrapperResult?> Publish(string channel) => Task.FromResult<INpOnWrapperResult?>(Ok());
+        public Task<INpOnWrapperResult?> Subscribe(BaseBroadcastMessage message) => Task.FromResult<INpOnWrapperResult?>(Ok());
+
+        public Task<INpOnWrapperResult?> Execute(NpOnDbExecuteCommand npOnExecuteCommand) => Task.FromResult<INpOnWrapperResult?>(Ok());
+        public Task<INpOnWrapperResult?> ExecuteAsync(IBaseNpOnDbCommand dbCommand) => Task.FromResult<INpOnWrapperResult?>(Ok());
+        public Task<INpOnWrapperResult?> ExecuteAsync(string queryString, List<INpOnDbCommandParam> parameters) => Task.FromResult<INpOnWrapperResult?>(Ok());
+        public Task<List<T>> QueryAsync<T>(IBaseNpOnDbCommand dbCommand) where T : class => Task.FromResult(new List<T>());
+        public Task<List<T>> QueryAsync<T>(string queryString, List<INpOnDbCommandParam>? parameters = null) where T : class => Task.FromResult(new List<T>());
+        public Task<INpOnWrapperResult?> ExecuteFuncParams(string funcName, List<INpOnDbCommandParam>? parameters) => Task.FromResult<INpOnWrapperResult?>(Ok());
+        public Task<Dictionary<IBaseNpOnDbCommand, INpOnWrapperResult>?> ExecuteWithTransaction(IEnumerable<IBaseNpOnDbCommand> commands) =>
+            Task.FromResult<Dictionary<IBaseNpOnDbCommand, INpOnWrapperResult>?>(new());
+        public IBaseNpOnDbCommand CommandBuilder<T>(IEnumerable<T> domains, ERepositoryAction actionType, bool isUseDefaultWhenNull = false) where T : BaseDomain =>
+            new NpOnDbCommand(EDb.Redis, "-- in-memory-redis");
+        public Task<INpOnWrapperResult?> Add<T>(IEnumerable<T> domains, bool isUseDefaultWhenNull = false) where T : BaseDomain => Task.FromResult<INpOnWrapperResult?>(Ok());
+        public Task<INpOnWrapperResult?> Update<T>(IEnumerable<T> domains, bool isUseDefaultWhenNull = false) where T : BaseDomain => Task.FromResult<INpOnWrapperResult?>(Ok());
+        public Task<INpOnWrapperResult?> Merge<T>(IEnumerable<T> domains, bool isUseDefaultWhenNull = false) where T : BaseDomain => Task.FromResult<INpOnWrapperResult?>(Ok());
+        public Task<INpOnWrapperResult?> Delete<T>(IEnumerable<T> domains) where T : BaseDomain => Task.FromResult<INpOnWrapperResult?>(Ok());
+        public Task<INpOnWrapperResult?> BulkCopy(INpOnTableWrapper table, string tableName) => Task.FromResult<INpOnWrapperResult?>(Ok());
+        public Task<INpOnWrapperResult?> BulkCopy<T>(IEnumerable<T> domains, bool isUseDefaultWhenNull = false) where T : BaseDomain => Task.FromResult<INpOnWrapperResult?>(Ok());
+        public Task<INpOnWrapperResult?> BulkMerge<T>(IEnumerable<T> domains, bool isUseDefaultWhenNull = false) where T : BaseDomain => Task.FromResult<INpOnWrapperResult?>(Ok());
+    }
+}

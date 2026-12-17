@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>NpOn.Grpc</PackageId>
+    <AssemblyName>NpOn.Grpc</AssemblyName>
+    <RootNamespace>NpOn.Grpc</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Grpc.Net.ClientFactory" />
+    <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" />
+    <PackageReference Include="Microsoft.IdentityModel.Tokens" />
+    <PackageReference Include="protobuf-net" />
+    <PackageReference Include="protobuf-net.Grpc.AspNetCore" />
+    <PackageReference Include="protobuf-net.Grpc.AspNetCore.Reflection" />
+    <PackageReference Include="protobuf-net.Grpc.ClientFactory" />
+    <PackageReference Include="protobuf-net.Grpc.Reflection" />
+    <PackageReference Include="System.ServiceModel.Primitives" />
+    <PackageReference Include="NpOn.Core" />
+    <PackageReference Include="NpOn.Data.Abstractions" />
+    <PackageReference Include="NpOn.Data" />
+    <PackageReference Include="NpOn.Messaging.Abstractions" />
+  </ItemGroup>
+
+</Project>

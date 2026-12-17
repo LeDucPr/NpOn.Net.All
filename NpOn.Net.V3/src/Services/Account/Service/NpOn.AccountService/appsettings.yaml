@@ -1,0 +1,76 @@
+Logging:
+  LogLevel:
+    Default: Information
+    Microsoft.AspNetCore: Warning
+
+App:
+  Name: AccountService
+  IsDevEnvironment: true
+  IsStartAsync: false
+  WorkerThreadMin: 2500
+
+Host:
+  Domain: "http://0.0.0.0"
+  Port: 40004
+  HttpPort: 40104
+
+Grpc:
+  StandardMode: true
+  EnableUnencrypted: true
+  EnableCodeFirstReflection: true
+  MaxMessageSizeBytes: 31457280
+  TimeoutSeconds: 60
+  DnsRefreshSeconds: 60
+  KeepAlive:
+    PingDelaySeconds: 60
+    PingTimeoutSeconds: 30
+
+InterService:
+  AuthMode: "Jwt"
+  RequireAuth: true
+  AllowedIdentities: "SSO,AccountService,TrackerService"
+  Jwt:
+    SecretKey: "NpOn-V3-Dev-InterService-Placeholder-Key-Only"
+    TokenLifetimeMinutes: 60
+    KeyRotationMinutes: 360
+
+LocalQueryCatalog:
+  ServiceName: "AccountService"
+  CatalogDbPath: "Catalog/account_queries.db"
+  SeedSqlPath: "Catalog/account_queries.seed.sql"
+  AutoSeedIfMissing: true
+  ReadOnlyAfterSeed: true
+
+JwtIssuer:
+  Algorithm: "ES256"
+  Issuer: "https://sso.npon.local"
+  Audience: "npon-api"
+  AccessTokenExpiresMinutes: 15
+  RefreshTokenExpiresMinutes: 10080
+  AllowEphemeralDevKey: true
+
+Databases:
+  Postgres:
+    Enabled: true
+    ConnectionString: "Host=localhost;Port=5432;Username=postgres;Password=password;Database=account;"
+    ConnectionNumber: 100
+  Redis:
+    Enabled: true
+    ConnectionString: "localhost:6379,user=default,password=NpOn.Net-V3_Dragonfly"
+    ConnectionNumber: 200
+
+Messaging:
+  RabbitMq:
+    Enabled: true
+    ConnectionString: "amqp://rabbitmq:password@localhost:5672/"
+    ExchangeName: "npon.edge.auth.invalidation"
+
+Observability:
+  Tracker:
+    Enabled: true
+    ServiceName: "AccountService"
+    CorrelationPrefix: "acct"
+    CapturePayload: false
+
+ServiceUrls:
+  Tracker: "http://localhost:40003"

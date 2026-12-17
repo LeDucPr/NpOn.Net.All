@@ -1,0 +1,151 @@
+using Common.Extensions.NpOn.CommonBaseDomain.Attributes;
+using Common.Extensions.NpOn.CommonMode;
+using Common.Extensions.NpOn.HandleFlow.Attributes;
+using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands;
+using MicroServices.Account.Definitions.NpOn.AccountEnum;
+using ProtoBuf;
+
+namespace MicroServices.Account.Contracts.NpOn.AccountServiceDomain.Domains;
+
+[ProtoContract]
+[TableLoader("acc_srv_account_group")]
+public sealed record AccountGroup : BaseAccountDomain
+{
+    [ProtoMember(1)]
+    [Field("id")]
+    [Pk("id")]
+    public Guid GroupId { get; set; }
+
+    [ProtoMember(2)]
+    [Field("acc_srv_account_leader_id")]
+    [Pk("acc_srv_account_leader_id")]
+    public Guid Leader { get; set; }
+
+    [ProtoMember(3)]
+    [Field("acc_srv_account_member")]
+    [Pk("acc_srv_account_member")]
+    public Guid? Member { get; set; }
+
+    [ProtoMember(4)] [Field("group_name")] public string? GroupName { get; set; }
+    [ProtoMember(5)] [Field("group_type")] public EAccountGroupType? GroupType { get; set; }
+    [ProtoMember(9)] [Field("created_at")] public DateTime? CreatedAt { get; set; }
+    [ProtoMember(10)] [Field("updated_at")] public DateTime? UpdatedAt { get; set; }
+
+    public AccountGroup()
+    {
+    }
+
+    public AccountGroup(AccountGroupAddOrChangeCommand command, Guid? member = null)
+    {
+        if (command.GroupId != null && command.GroupId != Guid.Empty)
+            GroupId = command.GroupId.AsDefaultGuid();
+        Leader = command.Leader;
+        GroupName = command.GroupName;
+        Member = member ?? Guid.Empty;
+        GroupType = command.GroupTypes.CombineFlags();
+        CreatedAt = DateTime.UtcNow;
+        UpdatedAt = DateTime.UtcNow;
+    }
+
+    public AccountGroup(AccountGroupDeleteCommand command, Guid? member = null)
+    {
+        GroupId = command.GroupId;
+        Leader = command.Leader;
+        GroupName = command.GroupName;
+        Member = member;
+    }
+}
+
+public static class AccountGroupExtensions
+{
+    public static List<AccountGroup> FromCommand(this AccountGroupAddOrChangeCommand command)
+    {
+        List<AccountGroup> groupMembers = [new AccountGroup(command)];
+        if (command.Members is not { Length: > 0 })
+            return groupMembers;
+
+        foreach (var memberId in command.Members.Where(x => x != Guid.Empty).Distinct())
+            groupMembers.Add(new AccountGroup(command, memberId));
+        return groupMembers;
+    }
+
+    public static List<AccountGroup> FromCommand(this AccountGroupDeleteCommand command)
+    {
+        if (command.Members is not { Length: > 0 })
+            return [new AccountGroup(command)];
+
+        List<AccountGroup> groupMembers = [];
+        foreach (var memberId in command.Members)
+            groupMembers.Add(new AccountGroup(command, memberId));
+        return groupMembers;
+    }
+
+    public static List<AccountGroup>? FromCommand(
+        this AccountGroupCopyCommand command,
+        Guid[]? accountExistedFromOldGroups)
+    {
+        if (command.Components is not { Length: > 0 })
+            return null;
+
+        List<AccountGroup> groupMembers = new();
+        var existed = accountExistedFromOldGroups != null
+            ? new HashSet<Guid>(accountExistedFromOldGroups.Where(x => x != Guid.Empty))
+            : new HashSet<Guid>();
+
+        foreach (var component in command.Components)
+        {
+            EAccountGroupType groupType = component.GroupTypes.CombineFlags();
+            if (groupType == EAccountGroupType.InvalidGroup)
+                return null;
+
+            var adds = new List<Guid>();
+            var excludes = new List<Guid>();
+            Guid newGroupId = IndexerMode.CreateGuidV7();
+            groupMembers.Add(new AccountGroup
+            {
+                Leader = component.Leader,
+                GroupName = component.GroupName,
+                GroupType = groupType,
+                Member = Guid.Empty,
+                GroupId = newGroupId,
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            });
+
+            if (component.MemberAdds != null)
+            {
+                var toAdd = component.MemberAdds.Where(x => x != Guid.Empty && !existed.Contains(x)).ToList();
+                adds.AddRange(toAdd);
+                foreach (var id in toAdd)
+                    existed.Add(id);
+            }
+
+            if (component.MemberExcludes != null)
+            {
+                var toExclude = component.MemberExcludes.Where(x => existed.Contains(x)).ToList();
+                excludes.AddRange(toExclude);
+                foreach (var id in toExclude)
+                    existed.Remove(id);
+            }
+
+            foreach (var existedAccountId in existed)
+            {
+                groupMembers.Add(new AccountGroup
+                {
+                    Leader = component.Leader,
+                    GroupName = component.GroupName,
+                    GroupType = groupType,
+                    Member = existedAccountId,
+                    GroupId = newGroupId,
+                    CreatedAt = DateTime.UtcNow,
+                    UpdatedAt = DateTime.UtcNow
+                });
+            }
+
+            component.MemberAdds = adds.ToArray();
+            component.MemberExcludes = excludes.ToArray();
+        }
+
+        return groupMembers;
+    }
+}

@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>NpOn.IAccountService</PackageId>
+    <AssemblyName>NpOn.IAccountService</AssemblyName>
+    <RootNamespace>MicroServices.Account.Service.NpOn.IAccountService</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.ServiceModel.Primitives" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="NpOn.Core" />
+    <PackageReference Include="NpOn.Grpc" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../Contract/NpOn.AccountServiceCommand/NpOn.AccountServiceCommand.csproj" />
+    <ProjectReference Include="../../Contract/NpOn.AccountServiceReadModel/NpOn.AccountServiceReadModel.csproj" />
+  </ItemGroup>
+
+</Project>

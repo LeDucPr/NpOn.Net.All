@@ -1,0 +1,66 @@
+services:
+  sso:
+    environment:
+      - InterService__AuthMode=ServiceMesh
+      - InterService__UseMtls=false
+      - InterService__ServiceMesh__TrustDomain=cluster.local
+      - InterService__ServiceMesh__TrustedProxyIps=127.0.0.1,::1
+      - InterService__AllowedIdentities=AccountService
+      - Grpc__MaxMessageSizeBytes=31457280
+      - Grpc__TimeoutSeconds=60
+      - ServiceUrls__Account=http://127.0.0.1:15004
+      - ServiceUrls__AccountService=http://127.0.0.1:15004
+      - ServiceUrls__Tracker=http://127.0.0.1:15003
+
+  accountservice:
+    environment:
+      - Host__Domain=http://127.0.0.1
+      - InterService__AuthMode=ServiceMesh
+      - InterService__UseMtls=false
+      - InterService__ServiceMesh__TrustDomain=cluster.local
+      - InterService__ServiceMesh__TrustedProxyIps=127.0.0.1,::1
+      - InterService__AllowedIdentities=SSO,AccountService,TrackerService
+      - Grpc__MaxMessageSizeBytes=31457280
+      - Grpc__TimeoutSeconds=60
+      - ServiceUrls__Tracker=http://127.0.0.1:15003
+
+  trackerservice:
+    environment:
+      - Host__Domain=http://127.0.0.1
+      - InterService__AuthMode=ServiceMesh
+      - InterService__UseMtls=false
+      - InterService__ServiceMesh__TrustDomain=cluster.local
+      - InterService__ServiceMesh__TrustedProxyIps=127.0.0.1,::1
+      - InterService__AllowedIdentities=SSO,AccountService,TrackerService
+      - Grpc__MaxMessageSizeBytes=31457280
+      - Grpc__TimeoutSeconds=60
+
+  envoy-sso:
+    image: envoyproxy/envoy:v1.31-latest
+    container_name: npon-v3-envoy-sso
+    network_mode: "service:sso"
+    command: ["envoy", "-c", "/etc/envoy/envoy.yaml", "--log-level", "info"]
+    volumes:
+      - ./envoy/envoy.sso.yaml:/etc/envoy/envoy.yaml:ro
+      - ./envoy/certs:/certs:ro
+    restart: unless-stopped
+
+  envoy-account:
+    image: envoyproxy/envoy:v1.31-latest
+    container_name: npon-v3-envoy-account
+    network_mode: "service:accountservice"
+    command: ["envoy", "-c", "/etc/envoy/envoy.yaml", "--log-level", "info"]
+    volumes:
+      - ./envoy/envoy.account.yaml:/etc/envoy/envoy.yaml:ro
+      - ./envoy/certs:/certs:ro
+    restart: unless-stopped
+
+  envoy-tracker:
+    image: envoyproxy/envoy:v1.31-latest
+    container_name: npon-v3-envoy-tracker
+    network_mode: "service:trackerservice"
+    command: ["envoy", "-c", "/etc/envoy/envoy.yaml", "--log-level", "info"]
+    volumes:
+      - ./envoy/envoy.tracker.yaml:/etc/envoy/envoy.yaml:ro
+      - ./envoy/certs:/certs:ro
+    restart: unless-stopped

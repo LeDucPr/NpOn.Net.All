@@ -1,0 +1,46 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: npon-common-config
+  namespace: npon-apps
+data:
+  App__IsDevEnvironment: "true"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: account-service
+  namespace: npon-apps
+spec:
+  template:
+    spec:
+      containers:
+        - name: account-service
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: JwtIssuer__AllowEphemeralDevKey
+              value: "true"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tracker-service
+  namespace: npon-apps
+spec:
+  template:
+    spec:
+      containers:
+        - name: tracker-service
+          imagePullPolicy: IfNotPresent
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sso-controller
+  namespace: npon-apps
+spec:
+  template:
+    spec:
+      containers:
+        - name: sso-controller
+          imagePullPolicy: IfNotPresent

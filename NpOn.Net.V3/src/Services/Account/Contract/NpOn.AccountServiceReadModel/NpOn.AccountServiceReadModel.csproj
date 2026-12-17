@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>NpOn.AccountServiceReadModel</PackageId>
+    <AssemblyName>NpOn.AccountServiceReadModel</AssemblyName>
+    <RootNamespace>MicroServices.Account.Contracts.NpOn.AccountServiceReadModel</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="protobuf-net" />
+    <PackageReference Include="NpOn.Core" />
+    <PackageReference Include="NpOn.Grpc" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../Definitions/NpOn.AccountEnum/NpOn.AccountEnum.csproj" />
+    <ProjectReference Include="../NpOn.AccountServiceCommand/NpOn.AccountServiceCommand.csproj" />
+  </ItemGroup>
+
+</Project>

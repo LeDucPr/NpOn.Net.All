@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>NpOn.Observability.Tracker</PackageId>
+    <AssemblyName>NpOn.Observability.Tracker</AssemblyName>
+    <RootNamespace>NpOn.Observability.Tracker</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Grpc.AspNetCore" />
+    <PackageReference Include="Grpc.Core.Api" />
+    <PackageReference Include="Grpc.Net.ClientFactory" />
+    <PackageReference Include="NpOn.Core" />
+    <PackageReference Include="NpOn.Saga" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../NpOn.Grpc/NpOn.Grpc.csproj" />
+  </ItemGroup>
+
+</Project>

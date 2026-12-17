@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>MicroServices.Tracker.StorageAdapter.NpOn.TrackerStorageAdapter</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NpOn.Core" />
+    <PackageReference Include="NpOn.Data.Abstractions" />
+    <PackageReference Include="NpOn.Data" />
+    <PackageReference Include="NpOn.Data.ClickHouse" />
+    <PackageReference Include="NpOn.Data.Redis" />
+    <PackageReference Include="NpOn.Grpc" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../../Shared/NpOn.LocalQueryCatalog/NpOn.LocalQueryCatalog.csproj" />
+    <ProjectReference Include="../../Contract/NpOn.TrackerServiceDomain/NpOn.TrackerServiceDomain.csproj" />
+    <ProjectReference Include="../../Contract/NpOn.TrackerServiceReadModel/NpOn.TrackerServiceReadModel.csproj" />
+    <ProjectReference Include="../../Definitions/NpOn.TrackerEnum/NpOn.TrackerEnum.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="Catalog\**\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <Content Include="SqlScripts\**\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <EmbeddedResource Include="SqlScripts/*.sql" />
+  </ItemGroup>
+
+</Project>

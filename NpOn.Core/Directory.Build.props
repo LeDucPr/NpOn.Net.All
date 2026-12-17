@@ -1,0 +1,33 @@
+<Project>
+  <PropertyGroup>
+    <RepoRootDir>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)'))</RepoRootDir>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+
+    <VersionPrefix Condition="'$(VersionPrefix)' == ''">3.0.0</VersionPrefix>
+    <Version Condition="'$(NpOnPackageVersion)' != ''">$(NpOnPackageVersion)</Version>
+    <PackageVersion Condition="'$(NpOnPackageVersion)' != ''">$(NpOnPackageVersion)</PackageVersion>
+
+    <Deterministic>true</Deterministic>
+    <DebugType Condition="'$(DebugType)' == ''">portable</DebugType>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true' or '$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <Authors>LeDucPr</Authors>
+    <Company>NpOn.Net</Company>
+    <Product>NpOn.Core</Product>
+    <Copyright>Copyright (c) 2026 LeDucPr</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/LeDucPr/NpOn.Core</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageTags>dotnet;udal;il-emit;zero-allocation;saga;npon;v3</PackageTags>
+    <Description Condition="'$(Description)' == ''">NpOn.Net V3 pure CLR kernel, Unified UDAL abstractions, Dynamic IL Emit, and lock-free Saga contracts ($(MSBuildProjectName)).</Description>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,97 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+    <NpOnPackageVersion Condition="'$(NpOnPackageVersion)' == ''">3.0.0</NpOnPackageVersion>
+    <NpOnCoreVersion Condition="'$(NpOnCoreVersion)' == ''">$(NpOnPackageVersion)</NpOnCoreVersion>
+    <NpOnCoreInfrasVersion Condition="'$(NpOnCoreInfrasVersion)' == ''">$(NpOnPackageVersion)</NpOnCoreInfrasVersion>
+    <NpOnPlatformVersion Condition="'$(NpOnPlatformVersion)' == ''">$(NpOnPackageVersion)</NpOnPlatformVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Core / Framework / Serialization / gRPC / Auth / Config -->
+    <PackageVersion Include="FluentValidation" Version="12.1.0" />
+    <PackageVersion Include="Grpc.AspNetCore" Version="2.71.0" />
+    <PackageVersion Include="Grpc.Core.Api" Version="2.71.0" />
+    <PackageVersion Include="Grpc.Net.Client" Version="2.71.0" />
+    <PackageVersion Include="Grpc.Net.ClientFactory" Version="2.71.0" />
+    <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.0" />
+    <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Logging" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Options.DataAnnotations" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.14.0" />
+    <PackageVersion Include="Microsoft.IdentityModel.Tokens" Version="8.14.0" />
+    <PackageVersion Include="NetEscapades.Configuration.Yaml" Version="3.1.0" />
+    <PackageVersion Include="Newtonsoft.Json" Version="13.0.4" />
+    <PackageVersion Include="protobuf-net" Version="3.2.56" />
+    <PackageVersion Include="protobuf-net.Core" Version="3.2.56" />
+    <PackageVersion Include="protobuf-net.Grpc.AspNetCore" Version="1.1.1" />
+    <PackageVersion Include="protobuf-net.Grpc.AspNetCore.Reflection" Version="1.2.2" />
+    <PackageVersion Include="protobuf-net.Grpc.ClientFactory" Version="1.1.1" />
+    <PackageVersion Include="protobuf-net.Grpc.Reflection" Version="1.2.2" />
+    <PackageVersion Include="System.IdentityModel.Tokens.Jwt" Version="8.14.0" />
+    <PackageVersion Include="System.ServiceModel.Primitives" Version="10.1.0" />
+
+    <!-- Test & Benchmark Packages (referenced only by tests/**, never production services) -->
+    <PackageVersion Include="CassandraCSharpDriver" Version="3.22.0" />
+    <PackageVersion Include="ClickHouse.Client" Version="7.14.0" />
+    <PackageVersion Include="Confluent.Kafka" Version="2.12.0" />
+    <PackageVersion Include="coverlet.collector" Version="6.0.4" />
+    <PackageVersion Include="Dapper" Version="2.1.72" />
+    <PackageVersion Include="DuckDB.NET.Data.Full" Version="1.5.6.1" />
+    <PackageVersion Include="Elastic.Clients.Elasticsearch" Version="9.2.2" />
+    <PackageVersion Include="Microsoft.Data.SqlClient" Version="6.1.8" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="9.0.2" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageVersion Include="Minio" Version="6.0.5" />
+    <PackageVersion Include="MongoDB.Driver" Version="3.14.1" />
+    <PackageVersion Include="MySqlConnector" Version="2.6.2" />
+    <PackageVersion Include="Neo4j.Driver" Version="5.28.0" />
+    <PackageVersion Include="Npgsql" Version="9.0.2" />
+    <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="9.0.2" />
+    <PackageVersion Include="NpgsqlYugabyteDB" Version="9.0.2.1" />
+    <PackageVersion Include="RabbitMQ.Client" Version="7.1.2" />
+    <PackageVersion Include="StackExchange.Redis" Version="2.9.11" />
+    <PackageVersion Include="xunit" Version="2.9.3" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.4" />
+
+    <!-- Upstream NpOn.Core -->
+    <PackageVersion Include="NpOn.Core" Version="$(NpOnCoreVersion)" />
+    <PackageVersion Include="NpOn.Data.Abstractions" Version="$(NpOnCoreVersion)" />
+    <PackageVersion Include="NpOn.Data" Version="$(NpOnCoreVersion)" />
+    <PackageVersion Include="NpOn.Messaging.Abstractions" Version="$(NpOnCoreVersion)" />
+    <PackageVersion Include="NpOn.Saga" Version="$(NpOnCoreVersion)" />
+
+    <!-- Upstream NpOn.Core.Infras -->
+    <PackageVersion Include="NpOn.Data.Cassandra" Version="$(NpOnCoreInfrasVersion)" />
+    <PackageVersion Include="NpOn.Data.ClickHouse" Version="$(NpOnCoreInfrasVersion)" />
+    <PackageVersion Include="NpOn.Data.DuckDb" Version="$(NpOnCoreInfrasVersion)" />
+    <PackageVersion Include="NpOn.Data.ElasticSearch" Version="$(NpOnCoreInfrasVersion)" />
+    <PackageVersion Include="NpOn.Data.MinIo" Version="$(NpOnCoreInfrasVersion)" />
+    <PackageVersion Include="NpOn.Data.MongoDb" Version="$(NpOnCoreInfrasVersion)" />
+    <PackageVersion Include="NpOn.Data.Mssql" Version="$(NpOnCoreInfrasVersion)" />
+    <PackageVersion Include="NpOn.Data.MySql" Version="$(NpOnCoreInfrasVersion)" />
+    <PackageVersion Include="NpOn.Data.Neo4j" Version="$(NpOnCoreInfrasVersion)" />
+    <PackageVersion Include="NpOn.Data.Postgres" Version="$(NpOnCoreInfrasVersion)" />
+    <PackageVersion Include="NpOn.Data.Redis" Version="$(NpOnCoreInfrasVersion)" />
+    <PackageVersion Include="NpOn.Data.Sqlite" Version="$(NpOnCoreInfrasVersion)" />
+    <PackageVersion Include="NpOn.Data.YugaByte" Version="$(NpOnCoreInfrasVersion)" />
+    <PackageVersion Include="NpOn.Messaging.Kafka" Version="$(NpOnCoreInfrasVersion)" />
+    <PackageVersion Include="NpOn.Messaging.Mqtt" Version="$(NpOnCoreInfrasVersion)" />
+    <PackageVersion Include="NpOn.Messaging.Nats" Version="$(NpOnCoreInfrasVersion)" />
+    <PackageVersion Include="NpOn.Messaging.RabbitMq" Version="$(NpOnCoreInfrasVersion)" />
+    <PackageVersion Include="NpOn.Messaging.ZeroMq" Version="$(NpOnCoreInfrasVersion)" />
+    <PackageVersion Include="NpOn.Saga.ClickHouse" Version="$(NpOnCoreInfrasVersion)" />
+    <PackageVersion Include="NpOn.Saga.Postgres" Version="$(NpOnCoreInfrasVersion)" />
+    <PackageVersion Include="NpOn.Saga.RabbitMq" Version="$(NpOnCoreInfrasVersion)" />
+
+    <!-- Upstream NpOn.Platform -->
+    <PackageVersion Include="NpOn.Grpc" Version="$(NpOnPlatformVersion)" />
+    <PackageVersion Include="NpOn.Hosting.AspNetCore" Version="$(NpOnPlatformVersion)" />
+    <PackageVersion Include="NpOn.Observability.Tracker" Version="$(NpOnPlatformVersion)" />
+    <PackageVersion Include="NpOn.Security.Jwt" Version="$(NpOnPlatformVersion)" />
+  </ItemGroup>
+</Project>

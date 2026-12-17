@@ -1,0 +1,143 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sso-controller
+  namespace: npon-apps
+  labels:
+    app: sso-controller
+    app.kubernetes.io/part-of: npon-v3
+    npon.tier: apps
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: sso-controller
+  template:
+    metadata:
+      labels:
+        app: sso-controller
+        app.kubernetes.io/part-of: npon-v3
+        npon.tier: apps
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "14023"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: sso-controller
+          image: npon-v3-sso:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 14023
+              name: http-rest-grpc
+            - containerPort: 15023
+              name: public-grpc
+          env:
+            - name: App__Name
+              value: "SSO"
+            - name: Host__Domain
+              value: "http://0.0.0.0"
+            - name: Host__Port
+              value: "14023"
+            - name: Host__PublicGrpcPort
+              value: "15023"
+            - name: App__IsStartAsync
+              value: "true"
+            - name: ServiceUrls__Account
+              value: "http://account-service.npon-apps.svc.cluster.local:40004"
+            - name: ServiceUrls__AccountService
+              value: "http://account-service.npon-apps.svc.cluster.local:40004"
+            - name: EdgeSecurity__Issuer
+              value: "https://sso.npon.local"
+            - name: EdgeSecurity__Audience
+              value: "npon-api"
+            - name: EdgeSecurity__JwksUri
+              value: "http://account-service.npon-apps.svc.cluster.local:40104/.well-known/jwks.json"
+            - name: EdgeSecurity__FailClosedOnStoreOutage
+              value: "true"
+            - name: EdgeSecurity__MaxStaleWindowSeconds
+              value: "300"
+            - name: Observability__Tracker__ServiceName
+              value: "SSO"
+            - name: Observability__Tracker__CorrelationPrefix
+              value: "sso"
+            - name: Cors__Policy
+              value: "NpOnCorsPolicy"
+            - name: Cors__Origins
+              value: "http://localhost:3000,http://localhost:5500"
+            - name: InterService__AllowedIdentities
+              value: "AccountService"
+            - name: InterService__Jwt__SecretKey
+              valueFrom:
+                secretKeyRef:
+                  name: npon-interservice-secret
+                  key: INTERSERVICE_JWT_SECRET
+            - name: RABBITMQ_USER
+              valueFrom:
+                secretKeyRef:
+                  name: npon-interservice-secret
+                  key: RABBITMQ_USER
+            - name: RABBITMQ_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: npon-interservice-secret
+                  key: RABBITMQ_PASSWORD
+            - name: Messaging__RabbitMq__Enabled
+              value: "true"
+            - name: Messaging__RabbitMq__ConnectionString
+              value: "amqp://$(RABBITMQ_USER):$(RABBITMQ_PASSWORD)@rabbitmq.npon-messaging.svc.cluster.local:5672/"
+            - name: Messaging__RabbitMq__ExchangeName
+              value: "npon.edge.auth.invalidation"
+          envFrom:
+            - configMapRef:
+                name: npon-common-config
+          volumeMounts:
+            - name: dp-keys
+              mountPath: /home/app/.aspnet
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 14023
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 14023
+            initialDelaySeconds: 15
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "256Mi"
+            limits:
+              cpu: "2000m"
+              memory: "2Gi"
+      volumes:
+        - name: dp-keys
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sso-controller
+  namespace: npon-apps
+  labels:
+    app: sso-controller
+    app.kubernetes.io/part-of: npon-v3
+    npon.tier: apps
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "14023"
+    prometheus.io/path: "/metrics"
+spec:
+  type: LoadBalancer
+  selector:
+    app: sso-controller
+  ports:
+    - name: http-rest-grpc
+      port: 14023
+      targetPort: 14023
+    - name: public-grpc
+      port: 15023
+      targetPort: 15023

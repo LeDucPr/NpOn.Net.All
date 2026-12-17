@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <PackageId>NpOn.AccountServiceDomain</PackageId>
+    <AssemblyName>NpOn.AccountServiceDomain</AssemblyName>
+    <RootNamespace>MicroServices.Account.Contracts.NpOn.AccountServiceDomain</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NpOn.Core" />
+    <PackageReference Include="protobuf-net" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../Definitions/NpOn.AccountEnum/NpOn.AccountEnum.csproj" />
+    <ProjectReference Include="../NpOn.AccountServiceCommand/NpOn.AccountServiceCommand.csproj" />
+    <ProjectReference Include="../NpOn.AccountServiceReadModel/NpOn.AccountServiceReadModel.csproj" />
+  </ItemGroup>
+
+</Project>

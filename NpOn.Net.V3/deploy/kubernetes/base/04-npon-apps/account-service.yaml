@@ -1,0 +1,166 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: account-service
+  namespace: npon-apps
+  labels:
+    app: account-service
+    app.kubernetes.io/part-of: npon-v3
+    npon.tier: apps
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: account-service
+  template:
+    metadata:
+      labels:
+        app: account-service
+        app.kubernetes.io/part-of: npon-v3
+        npon.tier: apps
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "40104"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: account-service
+          image: npon-v3-account:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 40004
+              name: grpc
+            - containerPort: 40104
+              name: http
+          env:
+            - name: App__Name
+              value: "AccountService"
+            - name: Host__Domain
+              value: "http://0.0.0.0"
+            - name: Host__Port
+              value: "40004"
+            - name: Host__HttpPort
+              value: "40104"
+            - name: App__IsStartAsync
+              value: "true"
+            - name: LocalQueryCatalog__ServiceName
+              value: "AccountService"
+            - name: LocalQueryCatalog__CatalogDbPath
+              value: "Catalog/account_queries.db"
+            - name: LocalQueryCatalog__SeedSqlPath
+              value: "Catalog/account_queries.seed.sql"
+            - name: JwtIssuer__Algorithm
+              value: "ES256"
+            - name: JwtIssuer__Issuer
+              value: "https://sso.npon.local"
+            - name: JwtIssuer__Audience
+              value: "npon-api"
+            - name: JwtIssuer__AccessTokenExpiresMinutes
+              value: "15"
+            - name: JwtIssuer__RefreshTokenExpiresMinutes
+              value: "10080"
+            - name: JwtIssuer__AllowEphemeralDevKey
+              value: "false"
+            - name: Observability__Tracker__ServiceName
+              value: "AccountService"
+            - name: Observability__Tracker__CorrelationPrefix
+              value: "acct"
+            - name: InterService__AllowedIdentities
+              value: "SSO,AccountService,TrackerService"
+            - name: InterService__Jwt__SecretKey
+              valueFrom:
+                secretKeyRef:
+                  name: npon-interservice-secret
+                  key: INTERSERVICE_JWT_SECRET
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: npon-interservice-secret
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: npon-interservice-secret
+                  key: POSTGRES_PASSWORD
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: npon-interservice-secret
+                  key: REDIS_PASSWORD
+            - name: RABBITMQ_USER
+              valueFrom:
+                secretKeyRef:
+                  name: npon-interservice-secret
+                  key: RABBITMQ_USER
+            - name: RABBITMQ_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: npon-interservice-secret
+                  key: RABBITMQ_PASSWORD
+            - name: Databases__Postgres__Enabled
+              value: "true"
+            - name: Databases__Postgres__ConnectionString
+              value: "Host=postgres.npon-data.svc.cluster.local;Port=5432;Username=$(POSTGRES_USER);Password=$(POSTGRES_PASSWORD);Database=account;"
+            - name: Databases__Redis__Enabled
+              value: "true"
+            - name: Databases__Redis__ConnectionString
+              value: "dragonfly.npon-messaging.svc.cluster.local:6379,user=default,password=$(REDIS_PASSWORD)"
+            - name: Messaging__RabbitMq__Enabled
+              value: "true"
+            - name: Messaging__RabbitMq__ConnectionString
+              value: "amqp://$(RABBITMQ_USER):$(RABBITMQ_PASSWORD)@rabbitmq.npon-messaging.svc.cluster.local:5672/"
+            - name: Messaging__RabbitMq__ExchangeName
+              value: "npon.edge.auth.invalidation"
+          envFrom:
+            - configMapRef:
+                name: npon-common-config
+          volumeMounts:
+            - name: dp-keys
+              mountPath: /home/app/.aspnet
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 40104
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 40104
+            initialDelaySeconds: 15
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "256Mi"
+            limits:
+              cpu: "2000m"
+              memory: "2Gi"
+      volumes:
+        - name: dp-keys
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: account-service
+  namespace: npon-apps
+  labels:
+    app: account-service
+    app.kubernetes.io/part-of: npon-v3
+    npon.tier: apps
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "40104"
+    prometheus.io/path: "/metrics"
+spec:
+  type: ClusterIP
+  selector:
+    app: account-service
+  ports:
+    - name: grpc
+      port: 40004
+      targetPort: 40004
+    - name: http
+      port: 40104
+      targetPort: 40104

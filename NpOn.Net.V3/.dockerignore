@@ -1,0 +1,27 @@
+**/bin/
+**/obj/
+**/.git/
+**/.idea/
+**/.vs/
+**/*.user
+**/*.suo
+**/*.DotSettings.user
+artifacts/
+.npon/
+keys/
+**/logs/
+TestResults/
+coverage/
+*.db-wal
+*.db-shm
+*.db-journal
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db
+
+# Preserve SQLite query catalogs and SQL schema/seed scripts
+!**/Catalog/*.db
+!**/Catalog/*.sql
+!**/SqlScripts/*.sql

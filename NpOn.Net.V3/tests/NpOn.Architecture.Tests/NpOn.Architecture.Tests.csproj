@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Microsoft.Extensions.Configuration" />
+    <PackageReference Include="Microsoft.Extensions.Logging" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="protobuf-net" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="NpOn.Core" />
+    <PackageReference Include="NpOn.Data.Abstractions" />
+    <PackageReference Include="NpOn.Data" />
+    <PackageReference Include="NpOn.Messaging.Abstractions" />
+    <PackageReference Include="NpOn.Saga" />
+    <PackageReference Include="NpOn.Grpc" />
+    <PackageReference Include="NpOn.Hosting.AspNetCore" />
+    <PackageReference Include="NpOn.Security.Jwt" />
+    <PackageReference Include="NpOn.Observability.Tracker" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Gateways/NpOn.SSO/NpOn.SSO.csproj" />
+    <ProjectReference Include="../../src/Services/Account/Service/NpOn.AccountService/NpOn.AccountService.csproj" />
+    <ProjectReference Include="../../src/Services/Tracker/Service/NpOn.TrackerService/NpOn.TrackerService.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>

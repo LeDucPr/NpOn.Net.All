@@ -1,0 +1,54 @@
+<Project>
+  <PropertyGroup>
+    <IsTestProject Condition="'$(IsTestProject)' == '' and $(MSBuildProjectName.EndsWith('.Tests'))">true</IsTestProject>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(OutputType)' == 'Library' and '$(IsTestProject)' != 'true'">
+    <IsPackable>true</IsPackable>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(OutputType)' != 'Library' or '$(IsTestProject)' == 'true'">
+    <IsPackable>false</IsPackable>
+    <IncludeSymbols>false</IncludeSymbols>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <PublishDocumentationFile>false</PublishDocumentationFile>
+    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(IsPackable)' == 'true' and Exists('$(RepoRootDir)README.md')">
+    <None Include="$(RepoRootDir)README.md" Pack="true" PackagePath="" Visible="false" />
+  </ItemGroup>
+
+  <PropertyGroup Condition="'$(IsPackable)' == 'true' and Exists('$(RepoRootDir)README.md')">
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <!-- Optional local NuGet feed wiring when NPON_LOCAL_FEED or ../.npon/packages exists -->
+  <PropertyGroup>
+    <_NpOnEnvLocalFeed Condition="'$(NPON_LOCAL_FEED)' != ''">$([MSBuild]::NormalizeDirectory('$(NPON_LOCAL_FEED)'))</_NpOnEnvLocalFeed>
+    <_NpOnDefaultLocalFeed>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)../.npon/packages/'))</_NpOnDefaultLocalFeed>
+    <_NpOnResolvedLocalFeed Condition="'$(_NpOnEnvLocalFeed)' != '' and Exists('$(_NpOnEnvLocalFeed)')">$(_NpOnEnvLocalFeed)</_NpOnResolvedLocalFeed>
+    <_NpOnResolvedLocalFeed Condition="'$(_NpOnResolvedLocalFeed)' == '' and Exists('$(_NpOnDefaultLocalFeed)')">$(_NpOnDefaultLocalFeed)</_NpOnResolvedLocalFeed>
+    <RestoreAdditionalProjectSources Condition="'$(_NpOnResolvedLocalFeed)' != ''">$(RestoreAdditionalProjectSources);$(_NpOnResolvedLocalFeed)</RestoreAdditionalProjectSources>
+  </PropertyGroup>
+
+  <!-- Transitive-consistent UseLocalProjectReferences=true switch -->
+  <PropertyGroup>
+    <_NpOnSiblingCoreDir>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)../NpOn.Core/'))</_NpOnSiblingCoreDir>
+    <_NpOnUseLocalCoreRefs Condition="'$(UseLocalProjectReferences)' == 'true' and Exists('$(_NpOnSiblingCoreDir)src/NpOn.Core/NpOn.Core.csproj')">true</_NpOnUseLocalCoreRefs>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(_NpOnUseLocalCoreRefs)' == 'true'">
+    <ProjectReference Include="$(_NpOnSiblingCoreDir)src/NpOn.Core/NpOn.Core.csproj"
+                      Condition="@(PackageReference->AnyHaveMetadataValue('Identity', 'NpOn.Core'))" />
+    <ProjectReference Include="$(_NpOnSiblingCoreDir)src/NpOn.Data.Abstractions/NpOn.Data.Abstractions.csproj"
+                      Condition="@(PackageReference->AnyHaveMetadataValue('Identity', 'NpOn.Data.Abstractions'))" />
+    <ProjectReference Include="$(_NpOnSiblingCoreDir)src/NpOn.Data/NpOn.Data.csproj"
+                      Condition="@(PackageReference->AnyHaveMetadataValue('Identity', 'NpOn.Data'))" />
+    <ProjectReference Include="$(_NpOnSiblingCoreDir)src/NpOn.Messaging.Abstractions/NpOn.Messaging.Abstractions.csproj"
+                      Condition="@(PackageReference->AnyHaveMetadataValue('Identity', 'NpOn.Messaging.Abstractions'))" />
+    <ProjectReference Include="$(_NpOnSiblingCoreDir)src/NpOn.Saga/NpOn.Saga.csproj"
+                      Condition="@(PackageReference->AnyHaveMetadataValue('Identity', 'NpOn.Saga'))" />
+    <PackageReference Remove="NpOn.Core;NpOn.Data.Abstractions;NpOn.Data;NpOn.Messaging.Abstractions;NpOn.Saga" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>MicroServices.Account.StorageAdapter.NpOn.AccountStorageAdapter</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NpOn.Core" />
+    <PackageReference Include="NpOn.Data.Abstractions" />
+    <PackageReference Include="NpOn.Data" />
+    <PackageReference Include="NpOn.Data.Postgres" />
+    <PackageReference Include="NpOn.Data.Redis" />
+    <PackageReference Include="NpOn.Saga" />
+    <PackageReference Include="NpOn.Saga.Postgres" />
+    <PackageReference Include="NpOn.Grpc" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../Definitions/NpOn.AccountEnum/NpOn.AccountEnum.csproj" />
+    <ProjectReference Include="../../Definitions/NpOn.ShareAccountConstant/NpOn.ShareAccountConstant.csproj" />
+    <ProjectReference Include="../../Contract/NpOn.AccountServiceDomain/NpOn.AccountServiceDomain.csproj" />
+    <ProjectReference Include="../../Contract/NpOn.AccountServiceReadModel/NpOn.AccountServiceReadModel.csproj" />
+    <ProjectReference Include="../../../../Shared/NpOn.LocalQueryCatalog/NpOn.LocalQueryCatalog.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="SqlScripts/*.sql" />
+    <Content Include="Catalog\**\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <Content Include="SqlScripts\**\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+  </ItemGroup>
+
+</Project>

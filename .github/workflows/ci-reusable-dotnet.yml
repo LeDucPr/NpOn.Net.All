@@ -1,0 +1,210 @@
+name: NpOn Reusable .NET Build, Test & Package
+
+on:
+  workflow_call:
+    inputs:
+      repo_name:
+        description: 'Repository short name (e.g., NpOn.Core, NpOn.Core.Infras, NpOn.Platform, NpOn.Net.V3)'
+        required: true
+        type: string
+      solution_path:
+        description: 'Relative path to the .slnx file inside the repository'
+        required: true
+        type: string
+      dotnet_version:
+        description: '.NET SDK version'
+        required: false
+        type: string
+        default: '10.0.x'
+      configuration:
+        description: 'Build configuration'
+        required: false
+        type: string
+        default: 'Release'
+      pack_packages:
+        description: 'Pack NuGet packages (.nupkg + .snupkg) and upload artifacts'
+        required: false
+        type: boolean
+        default: false
+      push_packages:
+        description: 'Push packed .nupkg files to remote NuGet registry (e.g., GitHub Packages)'
+        required: false
+        type: boolean
+        default: false
+      package_version:
+        description: 'Explicit SemVer package version; defaults to tag or 3.0.0-ci.<run>.<sha>'
+        required: false
+        type: string
+        default: ''
+      nuget_source_url:
+        description: 'Upstream and publish NuGet v3 index URL'
+        required: false
+        type: string
+        default: ''
+      upstream_npon_version:
+        description: 'Optional upstream NpOn.* version override when consuming CI prereleases'
+        required: false
+        type: string
+        default: ''
+    secrets:
+      NUGET_TOKEN:
+        description: 'Token with read/write:packages scope; defaults to GITHUB_TOKEN when omitted'
+        required: false
+
+jobs:
+  build-test-pack:
+    name: ${{ inputs.repo_name }} (${{ inputs.configuration }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ inputs.dotnet_version }}
+          include-prerelease: true
+
+      - name: Resolve Version & Feed Coordinates
+        id: meta
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.package_version }}
+          INPUT_UPSTREAM_VERSION: ${{ inputs.upstream_npon_version }}
+          INPUT_SOURCE_URL: ${{ inputs.nuget_source_url }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+          GITHUB_REF_TYPE: ${{ github.ref_type }}
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
+          GITHUB_SHA: ${{ github.sha }}
+          GITHUB_REPOSITORY_OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          if [ -n "${INPUT_VERSION}" ]; then
+            VERSION="${INPUT_VERSION}"
+          elif [ "${GITHUB_REF_TYPE}" = "tag" ] && [[ "${GITHUB_REF_NAME}" == v* ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            SHORT_SHA="${GITHUB_SHA:0:8}"
+            VERSION="3.0.0-ci.${GITHUB_RUN_NUMBER}.${SHORT_SHA}"
+          fi
+
+          if [ -n "${INPUT_SOURCE_URL}" ]; then
+            SOURCE_URL="${INPUT_SOURCE_URL}"
+          else
+            OWNER_LOWER="$(printf '%s' "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')"
+            SOURCE_URL="https://nuget.pkg.github.com/${OWNER_LOWER}/index.json"
+          fi
+
+          echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
+          echo "source_url=${SOURCE_URL}" >> "${GITHUB_OUTPUT}"
+          echo "upstream_version=${INPUT_UPSTREAM_VERSION}" >> "${GITHUB_OUTPUT}"
+
+      - name: Configure Authenticated GitHub Packages Source
+        shell: bash
+        env:
+          NPON_NUGET_USER: ${{ github.actor }}
+          NPON_NUGET_TOKEN: ${{ secrets.NUGET_TOKEN || github.token }}
+          NUGET_SOURCE_URL: ${{ steps.meta.outputs.source_url }}
+        run: |
+          set -euo pipefail
+          if [ -n "${NPON_NUGET_TOKEN}" ]; then
+            if [ -f "NuGet.Config" ]; then
+              dotnet nuget remove source npon-github --configfile NuGet.Config >/dev/null 2>&1 || true
+              dotnet nuget add source "${NUGET_SOURCE_URL}" \
+                --name npon-github \
+                --username "${NPON_NUGET_USER}" \
+                --password "${NPON_NUGET_TOKEN}" \
+                --store-password-in-clear-text \
+                --configfile NuGet.Config >/dev/null
+              dotnet nuget enable source npon-github --configfile NuGet.Config >/dev/null 2>&1 || true
+            else
+              dotnet nuget remove source npon-github >/dev/null 2>&1 || true
+              dotnet nuget add source "${NUGET_SOURCE_URL}" \
+                --name npon-github \
+                --username "${NPON_NUGET_USER}" \
+                --password "${NPON_NUGET_TOKEN}" \
+                --store-password-in-clear-text >/dev/null
+            fi
+          fi
+
+      - name: Restore Solution
+        shell: bash
+        run: |
+          set -euo pipefail
+          EXTRA_PROPS=()
+          if [ -n "${{ steps.meta.outputs.upstream_version }}" ]; then
+            EXTRA_PROPS+=("-p:NpOnPackageVersion=${{ steps.meta.outputs.upstream_version }}")
+            EXTRA_PROPS+=("-p:NpOnCoreVersion=${{ steps.meta.outputs.upstream_version }}")
+            EXTRA_PROPS+=("-p:NpOnCoreInfrasVersion=${{ steps.meta.outputs.upstream_version }}")
+            EXTRA_PROPS+=("-p:NpOnPlatformVersion=${{ steps.meta.outputs.upstream_version }}")
+          fi
+          dotnet restore "${{ inputs.solution_path }}" \
+            -p:UseLocalProjectReferences=false \
+            "${EXTRA_PROPS[@]}"
+
+      - name: Build Solution
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet build "${{ inputs.solution_path }}" \
+            -c "${{ inputs.configuration }}" \
+            --no-restore \
+            -p:UseLocalProjectReferences=false
+
+      - name: Run Unit & Compliance Tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet test "${{ inputs.solution_path }}" \
+            -c "${{ inputs.configuration }}" \
+            --no-build \
+            --filter "Category!=Integration" \
+            --verbosity normal
+
+      - name: Pack NuGet Packages
+        if: inputs.pack_packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .npon/packages
+          VERSION="${{ steps.meta.outputs.version }}"
+          dotnet pack "${{ inputs.solution_path }}" \
+            -c "${{ inputs.configuration }}" \
+            --no-build \
+            -o .npon/packages \
+            -p:UseLocalProjectReferences=false \
+            -p:Version="${VERSION}" \
+            -p:PackageVersion="${VERSION}" \
+            -p:NpOnPackageVersion="${VERSION}"
+
+      - name: Upload Package Artifacts
+        if: inputs.pack_packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.repo_name }}-packages-${{ steps.meta.outputs.version }}
+          path: .npon/packages/*.*nupkg
+          if-no-files-found: error
+
+      - name: Push Packages to Registry
+        if: inputs.pack_packages && inputs.push_packages
+        shell: bash
+        env:
+          NUGET_API_KEY: ${{ secrets.NUGET_TOKEN || github.token }}
+          NUGET_SOURCE_URL: ${{ steps.meta.outputs.source_url }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          NUPKGS=(.npon/packages/*.nupkg)
+          if [ "${#NUPKGS[@]}" -eq 0 ]; then
+            echo "ERROR: No .nupkg files found in .npon/packages" >&2
+            exit 1
+          fi
+          for pkg in "${NUPKGS[@]}"; do
+            dotnet nuget push "${pkg}" \
+              --source "${NUGET_SOURCE_URL}" \
+              --api-key "${NUGET_API_KEY}" \
+              --skip-duplicate
+          done

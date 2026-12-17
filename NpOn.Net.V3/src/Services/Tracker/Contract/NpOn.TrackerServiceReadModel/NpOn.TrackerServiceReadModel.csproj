@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>NpOn.TrackerServiceReadModel</PackageId>
+    <AssemblyName>NpOn.TrackerServiceReadModel</AssemblyName>
+    <RootNamespace>MicroServices.Tracker.Contract.NpOn.TrackerServiceReadModel</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="protobuf-net" />
+    <PackageReference Include="NpOn.Core" />
+    <PackageReference Include="NpOn.Grpc" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../Definitions/NpOn.TrackerEnum/NpOn.TrackerEnum.csproj" />
+  </ItemGroup>
+
+</Project>

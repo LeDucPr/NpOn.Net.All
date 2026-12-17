@@ -1,0 +1,27 @@
+services:
+  dragonfly:
+    image: docker.dragonflydb.io/dragonflydb/dragonfly:latest
+    container_name: npon-v3-dragonfly
+    ports:
+      - "6379:6379"
+    ulimits:
+      memlock: -1
+      nofile:
+        soft: 65535
+        hard: 65535
+    environment:
+      DFLY_requirepass: ${REDIS_PASSWORD:?Set REDIS_PASSWORD}
+    command:
+      - "--logtostderr"
+      - "--requirepass=${REDIS_PASSWORD:?Set REDIS_PASSWORD}"
+      - "--cache_mode=true"
+      - "--maxmemory=1536mb"
+      - "--proactor_threads=4"
+      - "--dir=/data"
+      - "--snapshot_cron=*/5 * * * *"
+    volumes:
+      - dragonfly_data:/data
+    restart: unless-stopped
+
+volumes:
+  dragonfly_data:

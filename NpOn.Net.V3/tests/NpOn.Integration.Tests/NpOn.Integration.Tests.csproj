@@ -1,0 +1,65 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+    <PackageReference Include="Microsoft.Extensions.Configuration" />
+    <PackageReference Include="Microsoft.Extensions.Logging" />
+    <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" />
+    <PackageReference Include="Microsoft.IdentityModel.Tokens" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="MongoDB.Driver" />
+    <PackageReference Include="Newtonsoft.Json" />
+    <PackageReference Include="Npgsql" />
+    <PackageReference Include="RabbitMQ.Client" />
+    <PackageReference Include="StackExchange.Redis" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+
+    <PackageReference Include="NpOn.Core" />
+    <PackageReference Include="NpOn.Data.Abstractions" />
+    <PackageReference Include="NpOn.Data" />
+    <PackageReference Include="NpOn.Messaging.Abstractions" />
+    <PackageReference Include="NpOn.Saga" />
+
+    <PackageReference Include="NpOn.Data.Cassandra" />
+    <PackageReference Include="NpOn.Data.ClickHouse" />
+    <PackageReference Include="NpOn.Data.DuckDb" />
+    <PackageReference Include="NpOn.Data.ElasticSearch" />
+    <PackageReference Include="NpOn.Data.MongoDb" />
+    <PackageReference Include="NpOn.Data.Mssql" />
+    <PackageReference Include="NpOn.Data.MySql" />
+    <PackageReference Include="NpOn.Data.Neo4j" />
+    <PackageReference Include="NpOn.Data.Postgres" />
+    <PackageReference Include="NpOn.Data.Redis" />
+    <PackageReference Include="NpOn.Data.Sqlite" />
+    <PackageReference Include="NpOn.Data.YugaByte" />
+
+    <PackageReference Include="NpOn.Messaging.Kafka" />
+    <PackageReference Include="NpOn.Messaging.RabbitMq" />
+    <PackageReference Include="NpOn.Saga.ClickHouse" />
+    <PackageReference Include="NpOn.Saga.Postgres" />
+    <PackageReference Include="NpOn.Saga.RabbitMq" />
+
+    <PackageReference Include="NpOn.Grpc" />
+    <PackageReference Include="NpOn.Hosting.AspNetCore" />
+    <PackageReference Include="NpOn.Observability.Tracker" />
+    <PackageReference Include="NpOn.Security.Jwt" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Gateways/NpOn.SSO/NpOn.SSO.csproj" />
+    <ProjectReference Include="../../src/Services/Account/Service/NpOn.AccountService/NpOn.AccountService.csproj" />
+    <ProjectReference Include="../../src/Services/Tracker/Service/NpOn.TrackerService/NpOn.TrackerService.csproj" />
+    <ProjectReference Include="../../src/Shared/NpOn.LocalQueryCatalog/NpOn.LocalQueryCatalog.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>

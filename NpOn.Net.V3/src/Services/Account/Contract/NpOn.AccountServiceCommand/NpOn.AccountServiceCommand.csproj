@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>NpOn.AccountServiceCommand</PackageId>
+    <AssemblyName>NpOn.AccountServiceCommand</AssemblyName>
+    <RootNamespace>MicroServices.Account.Contracts.NpOn.AccountServiceCommand</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="protobuf-net" />
+    <PackageReference Include="NpOn.Core" />
+    <PackageReference Include="NpOn.Grpc" />
+    <PackageReference Include="NpOn.Messaging.Abstractions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../Definitions/NpOn.AccountEnum/NpOn.AccountEnum.csproj" />
+  </ItemGroup>
+
+</Project>

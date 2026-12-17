@@ -1,0 +1,149 @@
+using Common.Extensions.NpOn.CommonEnums;
+using Common.Extensions.NpOn.CommonMode;
+using Common.Infrastructures.DbFactories.NpOn.PostgresDbFactory;
+using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands;
+using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Queries;
+using MicroServices.Account.Contracts.NpOn.AccountServiceDomain.Domains;
+using MicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModels;
+using MicroServices.Account.Service.NpOn.IAccountService;
+using MicroServices.Account.StorageAdapter.NpOn.AccountStorageAdapter;
+using Microsoft.Extensions.Logging;
+using NpOn.Grpc.Contracts;
+using NpOn.Hosting.AspNetCore.Services;
+
+namespace MicroServices.Account.Service.NpOn.AccountService.Services;
+
+public sealed class AccountGroupService(
+    IPostgresFactoryWrapper baseRepository,
+    IAccountGroupStorageAdapter accountGroupStorageAdapter,
+    ILogger<AccountGroupService> logger
+) : CommonService(logger), IAccountGroupService
+{
+    private const int GroupCopyBatchSize = 300;
+    private const int FirstPageIndex = 0;
+
+    public async Task<CommonResponse> GroupAddOrChange(AccountGroupAddOrChangeCommand command)
+    {
+        return await CommonProcess(async response =>
+        {
+            if (command.GroupId == null || command.GroupId == Guid.Empty)
+            {
+                command.GroupId = IndexerMode.CreateGuidV7();
+            }
+            else
+            {
+                AccountGroupRModel? existedGroup =
+                    (await accountGroupStorageAdapter.AccountGroupGetByGroupIds(
+                        [command.GroupId.AsDefaultString()], 1, 0))?.FirstOrDefault();
+                if (existedGroup == null)
+                {
+                    response.SetFail("AccountGroup Invalid");
+                    return;
+                }
+
+                if (existedGroup.Leader != command.Leader)
+                {
+                    response.SetFail("Cannot Change Leader/Director");
+                    return;
+                }
+
+                if (command.GroupTypes.CombineFlags() != existedGroup.GroupType)
+                {
+                    response.SetFail("Cannot Change GroupType");
+                    return;
+                }
+            }
+
+            List<AccountGroup> accountGroups = command.FromCommand();
+            if (!((await baseRepository.Merge(accountGroups, true))?.Status ?? false))
+            {
+                string err = command.GroupId != null ? "AccountGroup Change fail" : "AccountGroup Add fail";
+                response.SetFail(err);
+                return;
+            }
+
+            response.SetSuccess();
+        });
+    }
+
+    public async Task<CommonResponse> GroupCopy(AccountGroupCopyCommand command)
+    {
+        return await CommonProcess(async response =>
+        {
+            List<AccountGroupRModel> allExistedAccountGroups = [];
+            for (int pageIndex = FirstPageIndex; ; pageIndex++)
+            {
+                List<AccountGroupRModel>? existedAccountGroups =
+                    await accountGroupStorageAdapter.AccountGroupGetByGroupIds(
+                        [command.GroupIdNeedCopy.AsDefaultString()], GroupCopyBatchSize, pageIndex);
+                if (pageIndex == FirstPageIndex && existedAccountGroups is not { Count: > 0 })
+                {
+                    response.SetFail("AccountGroup Invalid");
+                    return;
+                }
+
+                if (existedAccountGroups is not { Count: > 0 })
+                    break;
+
+                allExistedAccountGroups.AddRange(existedAccountGroups);
+
+                if (existedAccountGroups.Count < GroupCopyBatchSize)
+                    break;
+            }
+
+            if (command.RequesterLeader.HasValue && !command.IsAdmin)
+            {
+                if (command.RequesterLeader.Value == Guid.Empty ||
+                    !allExistedAccountGroups.All(g => g.Leader == command.RequesterLeader.Value))
+                {
+                    response.SetFail(EErrorCode.PermissionDeny);
+                    return;
+                }
+            }
+
+            List<AccountGroup>? accountGroups = command.FromCommand(
+                allExistedAccountGroups.Select(x => x.Member.AsDefaultGuid()).ToArray());
+
+            if (accountGroups is not { Count: > 0 })
+            {
+                response.SetFail("AccountGroup Copy Invalid");
+                return;
+            }
+
+            if (!((await baseRepository.Merge(accountGroups, true))?.Status ?? false))
+            {
+                response.SetFail("AccountGroup Copy fail");
+                return;
+            }
+
+            response.SetSuccess();
+        });
+    }
+
+    public async Task<CommonResponse> Search(AccountGroupSearchQuery query)
+    {
+        return await CommonProcess(async response =>
+        {
+            response.SetSuccess();
+            await Task.CompletedTask;
+        });
+    }
+
+    public async Task<CommonResponse> GroupOrMemberDelete(AccountGroupDeleteCommand command)
+    {
+        return await CommonProcess(async response =>
+        {
+            List<AccountGroup> accountGroups = command.FromCommand();
+            if (!((await baseRepository.Delete(accountGroups))?.Status ?? false))
+            {
+                string err = command.Members is { Length: > 0 }
+                    ? $"AccountGroup Delete {command.Members.Length} Member fail"
+                    : "AccountGroup Delete fail";
+                response.SetFail(err);
+                return;
+            }
+
+            response.SetSuccess();
+        });
+    }
+}

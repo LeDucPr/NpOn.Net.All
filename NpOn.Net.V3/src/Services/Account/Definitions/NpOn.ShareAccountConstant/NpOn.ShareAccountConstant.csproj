@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>NpOn.ShareAccountConstant</PackageId>
+    <AssemblyName>NpOn.ShareAccountConstant</AssemblyName>
+    <RootNamespace>MicroServices.Account.Definitions.NpOn.ShareAccountConstant</RootNamespace>
+  </PropertyGroup>
+
+</Project>

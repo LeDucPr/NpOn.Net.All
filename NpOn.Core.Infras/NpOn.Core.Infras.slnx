@@ -1,0 +1,32 @@
+<Solution>
+  <Folder Name="/src/DataProviders/">
+    <Project Path="src/DataProviders/NpOn.Data.Cassandra/NpOn.Data.Cassandra.csproj" />
+    <Project Path="src/DataProviders/NpOn.Data.ClickHouse/NpOn.Data.ClickHouse.csproj" />
+    <Project Path="src/DataProviders/NpOn.Data.DuckDb/NpOn.Data.DuckDb.csproj" />
+    <Project Path="src/DataProviders/NpOn.Data.ElasticSearch/NpOn.Data.ElasticSearch.csproj" />
+    <Project Path="src/DataProviders/NpOn.Data.MinIo/NpOn.Data.MinIo.csproj" />
+    <Project Path="src/DataProviders/NpOn.Data.MongoDb/NpOn.Data.MongoDb.csproj" />
+    <Project Path="src/DataProviders/NpOn.Data.Mssql/NpOn.Data.Mssql.csproj" />
+    <Project Path="src/DataProviders/NpOn.Data.MySql/NpOn.Data.MySql.csproj" />
+    <Project Path="src/DataProviders/NpOn.Data.Neo4j/NpOn.Data.Neo4j.csproj" />
+    <Project Path="src/DataProviders/NpOn.Data.Postgres/NpOn.Data.Postgres.csproj" />
+    <Project Path="src/DataProviders/NpOn.Data.Redis/NpOn.Data.Redis.csproj" />
+    <Project Path="src/DataProviders/NpOn.Data.Sqlite/NpOn.Data.Sqlite.csproj" />
+    <Project Path="src/DataProviders/NpOn.Data.YugaByte/NpOn.Data.YugaByte.csproj" />
+  </Folder>
+  <Folder Name="/src/Messaging/">
+    <Project Path="src/Messaging/NpOn.Messaging.Kafka/NpOn.Messaging.Kafka.csproj" />
+    <Project Path="src/Messaging/NpOn.Messaging.Mqtt/NpOn.Messaging.Mqtt.csproj" />
+    <Project Path="src/Messaging/NpOn.Messaging.Nats/NpOn.Messaging.Nats.csproj" />
+    <Project Path="src/Messaging/NpOn.Messaging.RabbitMq/NpOn.Messaging.RabbitMq.csproj" />
+    <Project Path="src/Messaging/NpOn.Messaging.ZeroMq/NpOn.Messaging.ZeroMq.csproj" />
+  </Folder>
+  <Folder Name="/src/Saga/">
+    <Project Path="src/Saga/NpOn.Saga.ClickHouse/NpOn.Saga.ClickHouse.csproj" />
+    <Project Path="src/Saga/NpOn.Saga.Postgres/NpOn.Saga.Postgres.csproj" />
+    <Project Path="src/Saga/NpOn.Saga.RabbitMq/NpOn.Saga.RabbitMq.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/NpOn.Core.Infras.Tests/NpOn.Core.Infras.Tests.csproj" />
+  </Folder>
+</Solution>

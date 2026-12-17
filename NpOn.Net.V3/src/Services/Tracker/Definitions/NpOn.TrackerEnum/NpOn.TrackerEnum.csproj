@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>NpOn.TrackerEnum</PackageId>
+    <AssemblyName>NpOn.TrackerEnum</AssemblyName>
+    <RootNamespace>MicroServices.Tracker.Definitions.NpOn.TrackerEnum</RootNamespace>
+  </PropertyGroup>
+
+</Project>

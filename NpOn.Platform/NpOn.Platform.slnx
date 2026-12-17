@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/NpOn.Grpc/NpOn.Grpc.csproj" />
+    <Project Path="src/NpOn.Hosting.AspNetCore/NpOn.Hosting.AspNetCore.csproj" />
+    <Project Path="src/NpOn.Observability.Tracker/NpOn.Observability.Tracker.csproj" />
+    <Project Path="src/NpOn.Security.Jwt/NpOn.Security.Jwt.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/NpOn.Platform.Tests/NpOn.Platform.Tests.csproj" />
+  </Folder>
+</Solution>

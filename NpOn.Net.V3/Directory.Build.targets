@@ -1,0 +1,116 @@
+<Project>
+  <PropertyGroup>
+    <IsTestProject Condition="'$(IsTestProject)' == '' and $(MSBuildProjectName.EndsWith('.Tests'))">true</IsTestProject>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(OutputType)' == 'Library' and '$(IsTestProject)' != 'true'">
+    <IsPackable>true</IsPackable>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(OutputType)' != 'Library' or '$(IsTestProject)' == 'true'">
+    <IsPackable>false</IsPackable>
+    <IncludeSymbols>false</IncludeSymbols>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <PublishDocumentationFile>false</PublishDocumentationFile>
+    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(IsPackable)' == 'true' and Exists('$(RepoRootDir)README.md')">
+    <None Include="$(RepoRootDir)README.md" Pack="true" PackagePath="" Visible="false" />
+  </ItemGroup>
+
+  <PropertyGroup Condition="'$(IsPackable)' == 'true' and Exists('$(RepoRootDir)README.md')">
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <!-- Optional local NuGet feed wiring when NPON_LOCAL_FEED or ../.npon/packages exists -->
+  <PropertyGroup>
+    <_NpOnEnvLocalFeed Condition="'$(NPON_LOCAL_FEED)' != ''">$([MSBuild]::NormalizeDirectory('$(NPON_LOCAL_FEED)'))</_NpOnEnvLocalFeed>
+    <_NpOnDefaultLocalFeed>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)../.npon/packages/'))</_NpOnDefaultLocalFeed>
+    <_NpOnResolvedLocalFeed Condition="'$(_NpOnEnvLocalFeed)' != '' and Exists('$(_NpOnEnvLocalFeed)')">$(_NpOnEnvLocalFeed)</_NpOnResolvedLocalFeed>
+    <_NpOnResolvedLocalFeed Condition="'$(_NpOnResolvedLocalFeed)' == '' and Exists('$(_NpOnDefaultLocalFeed)')">$(_NpOnDefaultLocalFeed)</_NpOnResolvedLocalFeed>
+    <RestoreAdditionalProjectSources Condition="'$(_NpOnResolvedLocalFeed)' != ''">$(RestoreAdditionalProjectSources);$(_NpOnResolvedLocalFeed)</RestoreAdditionalProjectSources>
+  </PropertyGroup>
+
+  <!-- Transitive-consistent UseLocalProjectReferences=true switch across Core, Core.Infras, and Platform -->
+  <PropertyGroup>
+    <_NpOnSiblingCoreDir>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)../NpOn.Core/'))</_NpOnSiblingCoreDir>
+    <_NpOnSiblingInfrasDir>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)../NpOn.Core.Infras/'))</_NpOnSiblingInfrasDir>
+    <_NpOnSiblingPlatformDir>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)../NpOn.Platform/'))</_NpOnSiblingPlatformDir>
+    <_NpOnUseLocalUpstreamRefs Condition="'$(UseLocalProjectReferences)' == 'true' and Exists('$(_NpOnSiblingCoreDir)src/NpOn.Core/NpOn.Core.csproj') and Exists('$(_NpOnSiblingInfrasDir)NpOn.Core.Infras.slnx') and Exists('$(_NpOnSiblingPlatformDir)NpOn.Platform.slnx')">true</_NpOnUseLocalUpstreamRefs>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(_NpOnUseLocalUpstreamRefs)' == 'true'">
+    <!-- NpOn.Core -->
+    <ProjectReference Include="$(_NpOnSiblingCoreDir)src/NpOn.Core/NpOn.Core.csproj"
+                      Condition="@(PackageReference->AnyHaveMetadataValue('Identity', 'NpOn.Core'))" />
+    <ProjectReference Include="$(_NpOnSiblingCoreDir)src/NpOn.Data.Abstractions/NpOn.Data.Abstractions.csproj"
+                      Condition="@(PackageReference->AnyHaveMetadataValue('Identity', 'NpOn.Data.Abstractions'))" />
+    <ProjectReference Include="$(_NpOnSiblingCoreDir)src/NpOn.Data/NpOn.Data.csproj"
+                      Condition="@(PackageReference->AnyHaveMetadataValue('Identity', 'NpOn.Data'))" />
+    <ProjectReference Include="$(_NpOnSiblingCoreDir)src/NpOn.Messaging.Abstractions/NpOn.Messaging.Abstractions.csproj"
+                      Condition="@(PackageReference->AnyHaveMetadataValue('Identity', 'NpOn.Messaging.Abstractions'))" />
+    <ProjectReference Include="$(_NpOnSiblingCoreDir)src/NpOn.Saga/NpOn.Saga.csproj"
+                      Condition="@(PackageReference->AnyHaveMetadataValue('Identity', 'NpOn.Saga'))" />
+
+    <!-- NpOn.Core.Infras DataProviders -->
+    <ProjectReference Include="$(_NpOnSiblingInfrasDir)src/DataProviders/NpOn.Data.Postgres/NpOn.Data.Postgres.csproj"
+                      Condition="@(PackageReference->AnyHaveMetadataValue('Identity', 'NpOn.Data.Postgres'))" />
+    <ProjectReference Include="$(_NpOnSiblingInfrasDir)src/DataProviders/NpOn.Data.Redis/NpOn.Data.Redis.csproj"
+                      Condition="@(PackageReference->AnyHaveMetadataValue('Identity', 'NpOn.Data.Redis'))" />
+    <ProjectReference Include="$(_NpOnSiblingInfrasDir)src/DataProviders/NpOn.Data.ClickHouse/NpOn.Data.ClickHouse.csproj"
+                      Condition="@(PackageReference->AnyHaveMetadataValue('Identity', 'NpOn.Data.ClickHouse'))" />
+    <ProjectReference Include="$(_NpOnSiblingInfrasDir)src/DataProviders/NpOn.Data.Cassandra/NpOn.Data.Cassandra.csproj"
+                      Condition="@(PackageReference->AnyHaveMetadataValue('Identity', 'NpOn.Data.Cassandra'))" />
+    <ProjectReference Include="$(_NpOnSiblingInfrasDir)src/DataProviders/NpOn.Data.DuckDb/NpOn.Data.DuckDb.csproj"
+                      Condition="@(PackageReference->AnyHaveMetadataValue('Identity', 'NpOn.Data.DuckDb'))" />
+    <ProjectReference Include="$(_NpOnSiblingInfrasDir)src/DataProviders/NpOn.Data.ElasticSearch/NpOn.Data.ElasticSearch.csproj"
+                      Condition="@(PackageReference->AnyHaveMetadataValue('Identity', 'NpOn.Data.ElasticSearch'))" />
+    <ProjectReference Include="$(_NpOnSiblingInfrasDir)src/DataProviders/NpOn.Data.MinIo/NpOn.Data.MinIo.csproj"
+                      Condition="@(PackageReference->AnyHaveMetadataValue('Identity', 'NpOn.Data.MinIo'))" />
+    <ProjectReference Include="$(_NpOnSiblingInfrasDir)src/DataProviders/NpOn.Data.MongoDb/NpOn.Data.MongoDb.csproj"
+                      Condition="@(PackageReference->AnyHaveMetadataValue('Identity', 'NpOn.Data.MongoDb'))" />
+    <ProjectReference Include="$(_NpOnSiblingInfrasDir)src/DataProviders/NpOn.Data.Mssql/NpOn.Data.Mssql.csproj"
+                      Condition="@(PackageReference->AnyHaveMetadataValue('Identity', 'NpOn.Data.Mssql'))" />
+    <ProjectReference Include="$(_NpOnSiblingInfrasDir)src/DataProviders/NpOn.Data.MySql/NpOn.Data.MySql.csproj"
+                      Condition="@(PackageReference->AnyHaveMetadataValue('Identity', 'NpOn.Data.MySql'))" />
+    <ProjectReference Include="$(_NpOnSiblingInfrasDir)src/DataProviders/NpOn.Data.Neo4j/NpOn.Data.Neo4j.csproj"
+                      Condition="@(PackageReference->AnyHaveMetadataValue('Identity', 'NpOn.Data.Neo4j'))" />
+    <ProjectReference Include="$(_NpOnSiblingInfrasDir)src/DataProviders/NpOn.Data.Sqlite/NpOn.Data.Sqlite.csproj"
+                      Condition="@(PackageReference->AnyHaveMetadataValue('Identity', 'NpOn.Data.Sqlite'))" />
+    <ProjectReference Include="$(_NpOnSiblingInfrasDir)src/DataProviders/NpOn.Data.YugaByte/NpOn.Data.YugaByte.csproj"
+                      Condition="@(PackageReference->AnyHaveMetadataValue('Identity', 'NpOn.Data.YugaByte'))" />
+
+    <!-- NpOn.Core.Infras Messaging -->
+    <ProjectReference Include="$(_NpOnSiblingInfrasDir)src/Messaging/NpOn.Messaging.Kafka/NpOn.Messaging.Kafka.csproj"
+                      Condition="@(PackageReference->AnyHaveMetadataValue('Identity', 'NpOn.Messaging.Kafka'))" />
+    <ProjectReference Include="$(_NpOnSiblingInfrasDir)src/Messaging/NpOn.Messaging.RabbitMq/NpOn.Messaging.RabbitMq.csproj"
+                      Condition="@(PackageReference->AnyHaveMetadataValue('Identity', 'NpOn.Messaging.RabbitMq'))" />
+    <ProjectReference Include="$(_NpOnSiblingInfrasDir)src/Messaging/NpOn.Messaging.ZeroMq/NpOn.Messaging.ZeroMq.csproj"
+                      Condition="@(PackageReference->AnyHaveMetadataValue('Identity', 'NpOn.Messaging.ZeroMq'))" />
+    <ProjectReference Include="$(_NpOnSiblingInfrasDir)src/Messaging/NpOn.Messaging.Mqtt/NpOn.Messaging.Mqtt.csproj"
+                      Condition="@(PackageReference->AnyHaveMetadataValue('Identity', 'NpOn.Messaging.Mqtt'))" />
+    <ProjectReference Include="$(_NpOnSiblingInfrasDir)src/Messaging/NpOn.Messaging.Nats/NpOn.Messaging.Nats.csproj"
+                      Condition="@(PackageReference->AnyHaveMetadataValue('Identity', 'NpOn.Messaging.Nats'))" />
+
+    <!-- NpOn.Core.Infras Saga -->
+    <ProjectReference Include="$(_NpOnSiblingInfrasDir)src/Saga/NpOn.Saga.Postgres/NpOn.Saga.Postgres.csproj"
+                      Condition="@(PackageReference->AnyHaveMetadataValue('Identity', 'NpOn.Saga.Postgres'))" />
+    <ProjectReference Include="$(_NpOnSiblingInfrasDir)src/Saga/NpOn.Saga.ClickHouse/NpOn.Saga.ClickHouse.csproj"
+                      Condition="@(PackageReference->AnyHaveMetadataValue('Identity', 'NpOn.Saga.ClickHouse'))" />
+    <ProjectReference Include="$(_NpOnSiblingInfrasDir)src/Saga/NpOn.Saga.RabbitMq/NpOn.Saga.RabbitMq.csproj"
+                      Condition="@(PackageReference->AnyHaveMetadataValue('Identity', 'NpOn.Saga.RabbitMq'))" />
+
+    <!-- NpOn.Platform -->
+    <ProjectReference Include="$(_NpOnSiblingPlatformDir)src/NpOn.Grpc/NpOn.Grpc.csproj"
+                      Condition="@(PackageReference->AnyHaveMetadataValue('Identity', 'NpOn.Grpc'))" />
+    <ProjectReference Include="$(_NpOnSiblingPlatformDir)src/NpOn.Hosting.AspNetCore/NpOn.Hosting.AspNetCore.csproj"
+                      Condition="@(PackageReference->AnyHaveMetadataValue('Identity', 'NpOn.Hosting.AspNetCore'))" />
+    <ProjectReference Include="$(_NpOnSiblingPlatformDir)src/NpOn.Security.Jwt/NpOn.Security.Jwt.csproj"
+                      Condition="@(PackageReference->AnyHaveMetadataValue('Identity', 'NpOn.Security.Jwt'))" />
+    <ProjectReference Include="$(_NpOnSiblingPlatformDir)src/NpOn.Observability.Tracker/NpOn.Observability.Tracker.csproj"
+                      Condition="@(PackageReference->AnyHaveMetadataValue('Identity', 'NpOn.Observability.Tracker'))" />
+
+    <PackageReference Remove="NpOn.Core;NpOn.Data.Abstractions;NpOn.Data;NpOn.Messaging.Abstractions;NpOn.Saga;NpOn.Data.Postgres;NpOn.Data.Redis;NpOn.Data.ClickHouse;NpOn.Data.Cassandra;NpOn.Data.DuckDb;NpOn.Data.ElasticSearch;NpOn.Data.MinIo;NpOn.Data.MongoDb;NpOn.Data.Mssql;NpOn.Data.MySql;NpOn.Data.Neo4j;NpOn.Data.Sqlite;NpOn.Data.YugaByte;NpOn.Messaging.Kafka;NpOn.Messaging.RabbitMq;NpOn.Messaging.ZeroMq;NpOn.Messaging.Mqtt;NpOn.Messaging.Nats;NpOn.Saga.Postgres;NpOn.Saga.ClickHouse;NpOn.Saga.RabbitMq;NpOn.Grpc;NpOn.Hosting.AspNetCore;NpOn.Security.Jwt;NpOn.Observability.Tracker" />
+  </ItemGroup>
+</Project>

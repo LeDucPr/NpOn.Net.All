@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [ "${NPON_SKIP_PREPUSH:-0}" = "1" ]; then
+  echo "[pre-push] Skipped via NPON_SKIP_PREPUSH=1"
+  exit 0
+fi
+
+REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+cd "${REPO_ROOT}"
+
+MODE="${NPON_PREPUSH_MODE:-all}"
+CONFIGURATION="${NPON_PREPUSH_CONFIGURATION:-Release}"
+
+if [ -x "./scripts/verify-workspace.sh" ] || [ -f "./scripts/verify-workspace.sh" ]; then
+  echo "[pre-push] Running workspace verification (mode=${MODE}, configuration=${CONFIGURATION})..."
+  bash ./scripts/verify-workspace.sh --mode "${MODE}" --configuration "${CONFIGURATION}"
+else
+  echo "ERROR: ./scripts/verify-workspace.sh not found in ${REPO_ROOT}" >&2
+  exit 1
+fi

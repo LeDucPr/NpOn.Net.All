@@ -1,0 +1,47 @@
+# Build outputs & package caches
+**/bin/
+**/obj/
+artifacts/
+.npon/
+.npon/packages/
+*.nupkg
+*.snupkg
+
+# IDE & user-specific settings
+.vs/
+.idea/
+*.user
+*.suo
+*.DotSettings.user
+
+# Test & coverage artifacts
+TestResults/
+coverage/
+
+# Runtime logs & generated secrets/certs
+**/logs/
+keys/
+**/certs/*.key
+**/certs/*.pfx
+**/certs/*.crt
+**/certs/*.csr
+**/certs/*.srl
+.env
+.env.*
+!.env.example
+
+# Ban generated/legacy proto directories
+**/proto/
+
+# SQLite transient WAL/SHM/journal files (never ignore tracked .db catalogs or .sql seeds)
+*.db-wal
+*.db-shm
+*.db-journal
+
+# Explicitly preserve SQLite query catalogs & SQL seed/schema scripts
+!**/*.db
+!**/*.sql
+
+# OS metadata
+.DS_Store
+Thumbs.db

@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>NpOn.AccountEnum</PackageId>
+    <AssemblyName>NpOn.AccountEnum</AssemblyName>
+    <RootNamespace>MicroServices.Account.Definitions.NpOn.AccountEnum</RootNamespace>
+  </PropertyGroup>
+
+</Project>

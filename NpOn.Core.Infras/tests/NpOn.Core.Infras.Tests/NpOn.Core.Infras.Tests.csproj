@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Microsoft.Extensions.Configuration" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="Microsoft.Extensions.Logging" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
+    <PackageReference Include="Microsoft.Extensions.Options.DataAnnotations" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Newtonsoft.Json" />
+    <PackageReference Include="Polly" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/DataProviders/NpOn.Data.Postgres/NpOn.Data.Postgres.csproj" />
+    <ProjectReference Include="../../src/DataProviders/NpOn.Data.Redis/NpOn.Data.Redis.csproj" />
+    <ProjectReference Include="../../src/DataProviders/NpOn.Data.ClickHouse/NpOn.Data.ClickHouse.csproj" />
+    <ProjectReference Include="../../src/DataProviders/NpOn.Data.Cassandra/NpOn.Data.Cassandra.csproj" />
+    <ProjectReference Include="../../src/DataProviders/NpOn.Data.DuckDb/NpOn.Data.DuckDb.csproj" />
+    <ProjectReference Include="../../src/DataProviders/NpOn.Data.ElasticSearch/NpOn.Data.ElasticSearch.csproj" />
+    <ProjectReference Include="../../src/DataProviders/NpOn.Data.MinIo/NpOn.Data.MinIo.csproj" />
+    <ProjectReference Include="../../src/DataProviders/NpOn.Data.MongoDb/NpOn.Data.MongoDb.csproj" />
+    <ProjectReference Include="../../src/DataProviders/NpOn.Data.Mssql/NpOn.Data.Mssql.csproj" />
+    <ProjectReference Include="../../src/DataProviders/NpOn.Data.MySql/NpOn.Data.MySql.csproj" />
+    <ProjectReference Include="../../src/DataProviders/NpOn.Data.Neo4j/NpOn.Data.Neo4j.csproj" />
+    <ProjectReference Include="../../src/DataProviders/NpOn.Data.Sqlite/NpOn.Data.Sqlite.csproj" />
+    <ProjectReference Include="../../src/DataProviders/NpOn.Data.YugaByte/NpOn.Data.YugaByte.csproj" />
+    <ProjectReference Include="../../src/Messaging/NpOn.Messaging.Kafka/NpOn.Messaging.Kafka.csproj" />
+    <ProjectReference Include="../../src/Messaging/NpOn.Messaging.RabbitMq/NpOn.Messaging.RabbitMq.csproj" />
+    <ProjectReference Include="../../src/Messaging/NpOn.Messaging.ZeroMq/NpOn.Messaging.ZeroMq.csproj" />
+    <ProjectReference Include="../../src/Messaging/NpOn.Messaging.Mqtt/NpOn.Messaging.Mqtt.csproj" />
+    <ProjectReference Include="../../src/Messaging/NpOn.Messaging.Nats/NpOn.Messaging.Nats.csproj" />
+    <ProjectReference Include="../../src/Saga/NpOn.Saga.Postgres/NpOn.Saga.Postgres.csproj" />
+    <ProjectReference Include="../../src/Saga/NpOn.Saga.ClickHouse/NpOn.Saga.ClickHouse.csproj" />
+    <ProjectReference Include="../../src/Saga/NpOn.Saga.RabbitMq/NpOn.Saga.RabbitMq.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,89 @@
+Logging:
+  LogLevel:
+    Default: Information
+    Microsoft.AspNetCore: Warning
+
+Kestrel:
+  EndpointDefaults:
+    Protocols: Http2
+    MaxRequestBodySize: 31457280
+    KeepAliveTimeoutSeconds: 60
+
+App:
+  Name: SSO
+  IsDevEnvironment: true
+  IsStartAsync: true
+  WorkerThreadMin: 2500
+
+Host:
+  Domain: "http://0.0.0.0"
+  Port: 14023
+  PublicGrpcPort: 15023
+
+Cors:
+  Policy: NpOnCorsPolicy
+  Origins: "http://localhost:3000,http://localhost:5500"
+
+Grpc:
+  StandardMode: true
+  EnableUnencrypted: true
+  EnableCodeFirstReflection: true
+  MaxMessageSizeBytes: 31457280
+  TimeoutSeconds: 60
+  DnsRefreshSeconds: 60
+  KeepAlive:
+    PingDelaySeconds: 60
+    PingTimeoutSeconds: 30
+
+InterService:
+  AuthMode: "Jwt"
+  RequireAuth: true
+  AllowedIdentities: "AccountService"
+  ServiceMesh:
+    TrustDomain: "cluster.local"
+    TrustedProxyIps: "127.0.0.1,::1"
+  Jwt:
+    SecretKey: "NpOn-V3-Dev-InterService-Placeholder-Key-Only"
+    TokenLifetimeMinutes: 60
+    KeyRotationMinutes: 360
+
+EdgeSecurity:
+  Issuer: "https://sso.npon.local"
+  Audience: "npon-api"
+  JwksUri: "http://localhost:40104/.well-known/jwks.json"
+  RequireHttpsMetadata: false
+  FailClosedOnStoreOutage: true
+  MaxStaleWindowSeconds: 300
+  JwksRefreshIntervalSeconds: 300
+  JwksRefreshCooldownSeconds: 15
+  JwksRequestTimeoutSeconds: 10
+  KeyOverlapRetentionSeconds: 1800
+  MaxRevokedEntries: 100000
+  ClockSkewSeconds: 5
+  AnonymousPathPrefixes:
+    - "/.well-known/jwks.json"
+    - "/healthz"
+    - "/metrics"
+    - "/api/v3/GatewayHealth/ping"
+
+Auth:
+  DataProtection:
+    AutomaticKeyGeneration: true
+
+Messaging:
+  RabbitMq:
+    Enabled: true
+    ConnectionString: "amqp://rabbitmq:password@localhost:5672/"
+    ExchangeName: "npon.edge.auth.invalidation"
+
+Observability:
+  Tracker:
+    Enabled: true
+    ServiceName: "SSO"
+    CorrelationPrefix: "sso"
+    CapturePayload: false
+
+ServiceUrls:
+  Account: "http://localhost:40004"
+  AccountService: "http://localhost:40004"
+  Tracker: "http://localhost:40003"

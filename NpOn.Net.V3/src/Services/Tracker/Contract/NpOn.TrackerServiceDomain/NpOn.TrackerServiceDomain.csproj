@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>NpOn.TrackerServiceDomain</PackageId>
+    <AssemblyName>NpOn.TrackerServiceDomain</AssemblyName>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>MicroServices.Tracker.Contract.NpOn.TrackerServiceDomain</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NpOn.Core" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../Definitions/NpOn.TrackerEnum/NpOn.TrackerEnum.csproj" />
+    <ProjectReference Include="../NpOn.TrackerServiceCommand/NpOn.TrackerServiceCommand.csproj" />
+    <ProjectReference Include="../NpOn.TrackerServiceReadModel/NpOn.TrackerServiceReadModel.csproj" />
+  </ItemGroup>
+
+</Project>

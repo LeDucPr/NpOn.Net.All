@@ -1,0 +1,20 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>NpOn.Saga.RabbitMq</PackageId>
+    <AssemblyName>NpOn.Saga.RabbitMq</AssemblyName>
+    <RootNamespace>Common.Extensions.NpOn.Saga</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="RabbitMQ.Client" />
+    <PackageReference Include="NpOn.Core" />
+    <PackageReference Include="NpOn.Messaging.Abstractions" />
+    <PackageReference Include="NpOn.Saga" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
+    <PackageReference Include="Microsoft.Extensions.Options.DataAnnotations" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Messaging/NpOn.Messaging.RabbitMq/NpOn.Messaging.RabbitMq.csproj" />
+  </ItemGroup>
+</Project>

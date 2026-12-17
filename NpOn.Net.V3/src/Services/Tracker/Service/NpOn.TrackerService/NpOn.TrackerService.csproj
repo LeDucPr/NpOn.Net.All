@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <RootNamespace>MicroServices.Tracker.Service.NpOn.TrackerService</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Grpc.AspNetCore" />
+    <PackageReference Include="NpOn.Core" />
+    <PackageReference Include="NpOn.Data.Abstractions" />
+    <PackageReference Include="NpOn.Data" />
+    <PackageReference Include="NpOn.Data.ClickHouse" />
+    <PackageReference Include="NpOn.Data.Redis" />
+    <PackageReference Include="NpOn.Messaging.Abstractions" />
+    <PackageReference Include="NpOn.Messaging.Kafka" />
+    <PackageReference Include="NpOn.Grpc" />
+    <PackageReference Include="NpOn.Hosting.AspNetCore" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../../Shared/NpOn.LocalQueryCatalog/NpOn.LocalQueryCatalog.csproj" />
+    <ProjectReference Include="../../Contract/NpOn.TrackerServiceCommand/NpOn.TrackerServiceCommand.csproj" />
+    <ProjectReference Include="../../Contract/NpOn.TrackerServiceDomain/NpOn.TrackerServiceDomain.csproj" />
+    <ProjectReference Include="../../Contract/NpOn.TrackerServiceReadModel/NpOn.TrackerServiceReadModel.csproj" />
+    <ProjectReference Include="../../Definitions/NpOn.TrackerConstant/NpOn.TrackerConstant.csproj" />
+    <ProjectReference Include="../../Definitions/NpOn.TrackerEnum/NpOn.TrackerEnum.csproj" />
+    <ProjectReference Include="../../StorageAdapter/NpOn.TrackerStorageAdapter/NpOn.TrackerStorageAdapter.csproj" />
+    <ProjectReference Include="../NpOn.ITrackerService/NpOn.ITrackerService.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="appsettings.yaml">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+  </ItemGroup>
+
+</Project>

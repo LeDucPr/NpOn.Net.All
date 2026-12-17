@@ -1,0 +1,43 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../base
+
+generatorOptions:
+  disableNameSuffixHash: true
+  labels:
+    app.kubernetes.io/part-of: npon-v3
+
+secretGenerator:
+  - name: postgres-secret
+    namespace: npon-data
+    envs:
+      - secrets/postgres/.env.example
+  - name: clickhouse-secret
+    namespace: npon-data
+    envs:
+      - secrets/clickhouse/.env.example
+  - name: dragonfly-secret
+    namespace: npon-messaging
+    envs:
+      - secrets/dragonfly/.env.example
+  - name: rabbitmq-secret
+    namespace: npon-messaging
+    envs:
+      - secrets/rabbitmq/.env.example
+  - name: redpanda-secret
+    namespace: npon-messaging
+    envs:
+      - secrets/redpanda/.env.example
+  - name: grafana-secret
+    namespace: npon-observability
+    envs:
+      - secrets/grafana/.env.example
+  - name: npon-interservice-secret
+    namespace: npon-apps
+    envs:
+      - secrets/npon-apps/.env.example
+
+patches:
+  - path: local-dev-patches.yaml

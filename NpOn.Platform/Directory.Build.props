@@ -1,0 +1,33 @@
+<Project>
+  <PropertyGroup>
+    <RepoRootDir>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)'))</RepoRootDir>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+
+    <VersionPrefix Condition="'$(VersionPrefix)' == ''">3.0.0</VersionPrefix>
+    <Version Condition="'$(NpOnPackageVersion)' != ''">$(NpOnPackageVersion)</Version>
+    <PackageVersion Condition="'$(NpOnPackageVersion)' != ''">$(NpOnPackageVersion)</PackageVersion>
+
+    <Deterministic>true</Deterministic>
+    <DebugType Condition="'$(DebugType)' == ''">portable</DebugType>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true' or '$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <Authors>LeDucPr</Authors>
+    <Company>NpOn.Net</Company>
+    <Product>NpOn.Platform</Product>
+    <Copyright>Copyright (c) 2026 LeDucPr</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/LeDucPr/NpOn.Platform</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageTags>dotnet;aspnetcore;grpc;jwks;jwt;observability;npon;v3</PackageTags>
+    <Description Condition="'$(Description)' == ''">NpOn.Net V3 ASP.NET Core hosting, Code-First gRPC, stateless JWKS edge security, and tracker observability SDKs ($(MSBuildProjectName)).</Description>
+  </PropertyGroup>
+</Project>
