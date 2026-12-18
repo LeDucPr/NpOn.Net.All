@@ -18,6 +18,8 @@ namespace Common.Infrastructures.NpOn.MongoDbExtCm.Connections;
 /// </summary>
 public class MongoDbDriver : NpOnDbDriver
 {
+    private readonly SemaphoreSlim    _connectLock = new(1, 1);
+    private int                       _driverDisposed;
     private MongoClient?              _client;
     private IMongoDatabase?           _database;
     private bool?                     _probedMultiDocTxSupport;
@@ -41,74 +43,93 @@ public class MongoDbDriver : NpOnDbDriver
 
     public override async Task ConnectAsync(CancellationToken cancellationToken)
     {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _driverDisposed) != 0, this);
         if (IsValidSession) return;
         cancellationToken.ThrowIfCancellationRequested();
 
-        var staleClient = Interlocked.Exchange(ref _client, null);
-        _database = null;
-        _probedMultiDocTxSupport = null;
-        LastConnectionException = null;
-        if (staleClient != null)
-        {
-            try
-            {
-                staleClient.Dispose();
-            }
-            catch
-            {
-                // Ignore errors disposing stale client.
-            }
-        }
-
-        MongoClient? createdClient = null;
+        await _connectLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var settings = MongoClientSettings.FromConnectionString(Option.ConnectionString);
-            settings.ServerApi = new ServerApi(ServerApiVersion.V1);
-            createdClient = new MongoClient(settings);
-            var database = createdClient.GetDatabase(Option.DatabaseName);
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _driverDisposed) != 0, this);
+            if (IsValidSession) return;
 
-            await database.RunCommandAsync(
-                (Command<BsonDocument>)"{ping: 1}", cancellationToken: cancellationToken).ConfigureAwait(false);
-
-            var buildInfo = await database.RunCommandAsync<BsonDocument>(
-                new BsonDocument("buildInfo", 1), cancellationToken: cancellationToken).ConfigureAwait(false);
-            Version   = buildInfo["version"].AsString;
-            Name      = $"MongoDB {Version}";
-            _client   = createdClient;
-            _database = database;
-
-            try
-            {
-                var hello = await database.RunCommandAsync<BsonDocument>(
-                    new BsonDocument("hello", 1), cancellationToken: cancellationToken).ConfigureAwait(false);
-                _probedMultiDocTxSupport = hello.Contains("setName") ||
-                    (hello.TryGetValue("msg", out var msgVal) && msgVal.IsString && msgVal.AsString == "isdbgrid");
-            }
-            catch
-            {
-                _probedMultiDocTxSupport = createdClient.Cluster.Description.Type is ClusterType.ReplicaSet or ClusterType.Sharded;
-            }
-        }
-        catch (Exception ex)
-        {
-            LastConnectionException = ex;
-            _client   = null;
+            var staleClient = Interlocked.Exchange(ref _client, null);
             _database = null;
             _probedMultiDocTxSupport = null;
-            if (createdClient != null)
+            LastConnectionException = null;
+            if (staleClient != null)
             {
                 try
                 {
-                    createdClient.Dispose();
+                    staleClient.Dispose();
                 }
                 catch
                 {
-                    // Ignore dispose errors on failed connect.
+                    // Ignore errors disposing stale client.
                 }
             }
-            throw;
+
+            MongoClient? createdClient = null;
+            try
+            {
+                var settings = MongoClientSettings.FromConnectionString(Option.ConnectionString);
+                settings.ServerApi = new ServerApi(ServerApiVersion.V1);
+                createdClient = new MongoClient(settings);
+                var database = createdClient.GetDatabase(Option.DatabaseName);
+
+                await database.RunCommandAsync(
+                    (Command<BsonDocument>)"{ping: 1}", cancellationToken: cancellationToken).ConfigureAwait(false);
+
+                var buildInfo = await database.RunCommandAsync<BsonDocument>(
+                    new BsonDocument("buildInfo", 1), cancellationToken: cancellationToken).ConfigureAwait(false);
+                Version   = buildInfo["version"].AsString;
+                Name      = $"MongoDB {Version}";
+                _client   = createdClient;
+                _database = database;
+
+                try
+                {
+                    var hello = await database.RunCommandAsync<BsonDocument>(
+                        new BsonDocument("hello", 1), cancellationToken: cancellationToken).ConfigureAwait(false);
+                    _probedMultiDocTxSupport = hello.Contains("setName") ||
+                        (hello.TryGetValue("msg", out var msgVal) && msgVal.IsString && msgVal.AsString == "isdbgrid");
+                }
+                catch
+                {
+                    _probedMultiDocTxSupport = createdClient.Cluster.Description.Type is ClusterType.ReplicaSet or ClusterType.Sharded;
+                }
+            }
+            catch (Exception ex)
+            {
+                LastConnectionException = ex;
+                _client   = null;
+                _database = null;
+                _probedMultiDocTxSupport = null;
+                if (createdClient != null)
+                {
+                    try
+                    {
+                        createdClient.Dispose();
+                    }
+                    catch
+                    {
+                        // Ignore dispose errors on failed connect.
+                    }
+                }
+                throw;
+            }
         }
+        finally
+        {
+            try { _connectLock.Release(); } catch (ObjectDisposedException) { }
+        }
+    }
+
+    protected override async ValueTask DisposeAsyncCore()
+    {
+        Volatile.Write(ref _driverDisposed, 1);
+        await base.DisposeAsyncCore().ConfigureAwait(false);
+        try { _connectLock.Dispose(); } catch { }
     }
 
     public virtual async Task<bool> ProbeSupportsMultiDocTransactionsAsync(CancellationToken cancellationToken = default)
@@ -162,9 +183,13 @@ public class MongoDbDriver : NpOnDbDriver
     // ─────────────────────────────────────────────────────────────────────────
 
     public override Task<INpOnWrapperResult> Execute(IBaseNpOnDbCommand? command)
-        => ExecuteCore(command, forcePrimary: false);
+        => ExecuteCore(command, forcePrimary: false, session: null, cancellationToken: default);
 
-    private async Task<INpOnWrapperResult> ExecuteCore(IBaseNpOnDbCommand? command, bool forcePrimary)
+    private async Task<INpOnWrapperResult> ExecuteCore(
+        IBaseNpOnDbCommand? command,
+        bool forcePrimary,
+        IClientSessionHandle? session = null,
+        CancellationToken cancellationToken = default)
     {
         if (!IsValidSession || _database == null)
             return LastConnectionException != null
@@ -180,40 +205,40 @@ public class MongoDbDriver : NpOnDbDriver
         if (command is not MongoDbCommand mongoCmd)
             return new MongoResultSetWrapper().SetFail(EDbError.Command);
 
-        bool useSecondary = !forcePrimary && mongoCmd.AccessMode == EDbAccessMode.Read;
+        bool useSecondary = !forcePrimary && session == null && mongoCmd.AccessMode == EDbAccessMode.Read;
 
         try
         {
             return mongoCmd.CommandType switch
             {
                 // Database level
-                EMongoCommand.ListCollections  => await ExecListCollections(),
-                EMongoCommand.CreateCollection => await ExecCreateCollection(mongoCmd),
-                EMongoCommand.DropCollection   => await ExecDropCollection(mongoCmd),
-                EMongoCommand.RunDbCommand     => await ExecRunDbCommand(mongoCmd, useSecondary),
+                EMongoCommand.ListCollections  => await ExecListCollections(cancellationToken),
+                EMongoCommand.CreateCollection => await ExecCreateCollection(mongoCmd, cancellationToken),
+                EMongoCommand.DropCollection   => await ExecDropCollection(mongoCmd, cancellationToken),
+                EMongoCommand.RunDbCommand     => await ExecRunDbCommand(mongoCmd, useSecondary, session, cancellationToken),
 
                 // Query (read) level
-                EMongoCommand.FindOne          => await ExecFindOne(mongoCmd, useSecondary),
-                EMongoCommand.FindMany         => await ExecFindMany(mongoCmd, useSecondary),
-                EMongoCommand.CountDocuments   => await ExecCountDocuments(mongoCmd, useSecondary),
-                EMongoCommand.Distinct         => await ExecDistinct(mongoCmd, useSecondary),
-                EMongoCommand.Exists           => await ExecExists(mongoCmd, useSecondary),
+                EMongoCommand.FindOne          => await ExecFindOne(mongoCmd, useSecondary, session, cancellationToken),
+                EMongoCommand.FindMany         => await ExecFindMany(mongoCmd, useSecondary, session, cancellationToken),
+                EMongoCommand.CountDocuments   => await ExecCountDocuments(mongoCmd, useSecondary, session, cancellationToken),
+                EMongoCommand.Distinct         => await ExecDistinct(mongoCmd, useSecondary, session, cancellationToken),
+                EMongoCommand.Exists           => await ExecExists(mongoCmd, useSecondary, session, cancellationToken),
 
                 // Write level
-                EMongoCommand.InsertOne        => await ExecInsertOne(mongoCmd),
-                EMongoCommand.InsertMany       => await ExecInsertMany(mongoCmd),
-                EMongoCommand.UpdateOne        => await ExecUpdateOne(mongoCmd),
-                EMongoCommand.UpdateMany       => await ExecUpdateMany(mongoCmd),
-                EMongoCommand.ReplaceOne       => await ExecReplaceOne(mongoCmd),
-                EMongoCommand.UpsertOne        => await ExecUpsertOne(mongoCmd),
-                EMongoCommand.DeleteOne        => await ExecDeleteOne(mongoCmd),
-                EMongoCommand.DeleteMany       => await ExecDeleteMany(mongoCmd),
+                EMongoCommand.InsertOne        => await ExecInsertOne(mongoCmd, session, cancellationToken),
+                EMongoCommand.InsertMany       => await ExecInsertMany(mongoCmd, session, cancellationToken),
+                EMongoCommand.UpdateOne        => await ExecUpdateOne(mongoCmd, session, cancellationToken),
+                EMongoCommand.UpdateMany       => await ExecUpdateMany(mongoCmd, session, cancellationToken),
+                EMongoCommand.ReplaceOne       => await ExecReplaceOne(mongoCmd, session, cancellationToken),
+                EMongoCommand.UpsertOne        => await ExecUpsertOne(mongoCmd, session, cancellationToken),
+                EMongoCommand.DeleteOne        => await ExecDeleteOne(mongoCmd, session, cancellationToken),
+                EMongoCommand.DeleteMany       => await ExecDeleteMany(mongoCmd, session, cancellationToken),
 
                 // Bulk
-                EMongoCommand.BulkWrite        => await ExecBulkWrite(mongoCmd),
+                EMongoCommand.BulkWrite        => await ExecBulkWrite(mongoCmd, session, cancellationToken),
 
                 // Aggregation
-                EMongoCommand.Aggregate        => await ExecAggregate(mongoCmd, useSecondary),
+                EMongoCommand.Aggregate        => await ExecAggregate(mongoCmd, useSecondary, session, cancellationToken),
 
                 // Index management
                 EMongoCommand.CreateIndex      => await ExecCreateIndex(mongoCmd),
@@ -221,7 +246,7 @@ public class MongoDbDriver : NpOnDbDriver
                 EMongoCommand.ListIndexes      => await ExecListIndexes(mongoCmd),
 
                 // Custom / raw
-                EMongoCommand.Customize        => await ExecCustomize(mongoCmd, useSecondary),
+                EMongoCommand.Customize        => await ExecCustomize(mongoCmd, useSecondary, session, cancellationToken),
 
                 _ => new MongoResultSetWrapper().SetFail(EDbError.Command)
             };
@@ -317,33 +342,39 @@ public class MongoDbDriver : NpOnDbDriver
     //  Database-level executors
     // ─────────────────────────────────────────────────────────────────────────
 
-    private async Task<INpOnWrapperResult> ExecListCollections()
+    private async Task<INpOnWrapperResult> ExecListCollections(CancellationToken ct = default)
     {
-        var cursor    = await _database!.ListCollectionNamesAsync();
-        var names     = await cursor.ToListAsync();
+        using var cursor = await _database!.ListCollectionNamesAsync(cancellationToken: ct);
+        var names     = await cursor.ToListAsync(ct);
         var documents = names.Select(n => new BsonDocument("name", n)).ToList();
         return new MongoResultSetWrapper(documents);
     }
 
-    private async Task<INpOnWrapperResult> ExecCreateCollection(MongoDbCommand cmd)
+    private async Task<INpOnWrapperResult> ExecCreateCollection(MongoDbCommand cmd, CancellationToken ct = default)
     {
-        await _database!.CreateCollectionAsync(cmd.CollectionName!);
+        await _database!.CreateCollectionAsync(cmd.CollectionName!, cancellationToken: ct);
         return new MongoResultSetWrapper([new BsonDocument("created", cmd.CollectionName)]);
     }
 
-    private async Task<INpOnWrapperResult> ExecDropCollection(MongoDbCommand cmd)
+    private async Task<INpOnWrapperResult> ExecDropCollection(MongoDbCommand cmd, CancellationToken ct = default)
     {
-        await _database!.DropCollectionAsync(cmd.CollectionName!);
+        await _database!.DropCollectionAsync(cmd.CollectionName!, cancellationToken: ct);
         return new MongoResultSetWrapper([new BsonDocument("dropped", cmd.CollectionName)]);
     }
 
-    private async Task<INpOnWrapperResult> ExecRunDbCommand(MongoDbCommand cmd, bool preferSecondary = false)
+    private async Task<INpOnWrapperResult> ExecRunDbCommand(
+        MongoDbCommand cmd,
+        bool preferSecondary = false,
+        IClientSessionHandle? session = null,
+        CancellationToken ct = default)
     {
         if (cmd.RawDbCommand == null)
             return new MongoResultSetWrapper().SetFail(EDbError.Command);
-        var result = preferSecondary
-            ? await _database!.RunCommandAsync<BsonDocument>(cmd.RawDbCommand, ReadPreference.SecondaryPreferred)
-            : await _database!.RunCommandAsync<BsonDocument>(cmd.RawDbCommand);
+        var result = session != null
+            ? await _database!.RunCommandAsync<BsonDocument>(session, cmd.RawDbCommand, cancellationToken: ct)
+            : preferSecondary
+                ? await _database!.RunCommandAsync<BsonDocument>(cmd.RawDbCommand, ReadPreference.SecondaryPreferred, ct)
+                : await _database!.RunCommandAsync<BsonDocument>(cmd.RawDbCommand, cancellationToken: ct);
         return new MongoResultSetWrapper([result]);
     }
 
@@ -351,57 +382,88 @@ public class MongoDbDriver : NpOnDbDriver
     //  Query executors
     // ─────────────────────────────────────────────────────────────────────────
 
-    private async Task<INpOnWrapperResult> ExecFindOne(MongoDbCommand cmd, bool preferSecondary = false)
+    private async Task<INpOnWrapperResult> ExecFindOne(
+        MongoDbCommand cmd,
+        bool preferSecondary = false,
+        IClientSessionHandle? session = null,
+        CancellationToken ct = default)
     {
         var collection = GetCollection(cmd, preferSecondary);
         var filter     = cmd.Filter ?? new BsonDocument();
         var opts       = BuildFindOptions(cmd);
         opts.Limit     = 1;
 
-        var cursor = await collection.FindAsync(filter, opts);
-        var doc    = await cursor.FirstOrDefaultAsync();
+        using var cursor = session != null
+            ? await collection.FindAsync(session, filter, opts, ct)
+            : await collection.FindAsync(filter, opts, ct);
+        var doc = await cursor.FirstOrDefaultAsync(ct);
         return doc == null
             ? new MongoResultSetWrapper([])
             : new MongoResultSetWrapper([doc]);
     }
 
-    private async Task<INpOnWrapperResult> ExecFindMany(MongoDbCommand cmd, bool preferSecondary = false)
+    private async Task<INpOnWrapperResult> ExecFindMany(
+        MongoDbCommand cmd,
+        bool preferSecondary = false,
+        IClientSessionHandle? session = null,
+        CancellationToken ct = default)
     {
         var collection = GetCollection(cmd, preferSecondary);
         var filter     = cmd.Filter ?? new BsonDocument();
         var opts       = BuildFindOptions(cmd);
 
-        var cursor    = await collection.FindAsync(filter, opts);
-        var documents = await cursor.ToListAsync();
+        using var cursor = session != null
+            ? await collection.FindAsync(session, filter, opts, ct)
+            : await collection.FindAsync(filter, opts, ct);
+        var documents = await cursor.ToListAsync(ct);
         return new MongoResultSetWrapper(documents);
     }
 
-    private async Task<INpOnWrapperResult> ExecCountDocuments(MongoDbCommand cmd, bool preferSecondary = false)
+    private async Task<INpOnWrapperResult> ExecCountDocuments(
+        MongoDbCommand cmd,
+        bool preferSecondary = false,
+        IClientSessionHandle? session = null,
+        CancellationToken ct = default)
     {
         var collection = GetCollection(cmd, preferSecondary);
         var filter     = cmd.Filter ?? new BsonDocument();
-        var count      = await collection.CountDocumentsAsync(filter);
+        var count      = session != null
+            ? await collection.CountDocumentsAsync(session, filter, cancellationToken: ct)
+            : await collection.CountDocumentsAsync(filter, cancellationToken: ct);
         return WrapScalar(count);
     }
 
-    private async Task<INpOnWrapperResult> ExecDistinct(MongoDbCommand cmd, bool preferSecondary = false)
+    private async Task<INpOnWrapperResult> ExecDistinct(
+        MongoDbCommand cmd,
+        bool preferSecondary = false,
+        IClientSessionHandle? session = null,
+        CancellationToken ct = default)
     {
         if (cmd.DistinctField == null)
             return new MongoResultSetWrapper().SetFail(EDbError.Command);
 
         var collection = GetCollection(cmd, preferSecondary);
         var filter     = cmd.Filter ?? new BsonDocument();
-        var cursor     = await collection.DistinctAsync<BsonValue>(cmd.DistinctField, filter);
-        var values     = await cursor.ToListAsync();
+        using var cursor = session != null
+            ? await collection.DistinctAsync<BsonValue>(session, cmd.DistinctField, filter, cancellationToken: ct)
+            : await collection.DistinctAsync<BsonValue>(cmd.DistinctField, filter, cancellationToken: ct);
+        var values     = await cursor.ToListAsync(ct);
         var docs       = values.Select(v => new BsonDocument("value", v)).ToList();
         return new MongoResultSetWrapper(docs);
     }
 
-    private async Task<INpOnWrapperResult> ExecExists(MongoDbCommand cmd, bool preferSecondary = false)
+    private async Task<INpOnWrapperResult> ExecExists(
+        MongoDbCommand cmd,
+        bool preferSecondary = false,
+        IClientSessionHandle? session = null,
+        CancellationToken ct = default)
     {
         var collection = GetCollection(cmd, preferSecondary);
         var filter     = cmd.Filter ?? new BsonDocument();
-        var count      = await collection.CountDocumentsAsync(filter, new CountOptions { Limit = 1 });
+        var countOpts  = new CountOptions { Limit = 1 };
+        var count      = session != null
+            ? await collection.CountDocumentsAsync(session, filter, countOpts, ct)
+            : await collection.CountDocumentsAsync(filter, countOpts, ct);
         return WrapScalar(count > 0);
     }
 
@@ -409,80 +471,122 @@ public class MongoDbDriver : NpOnDbDriver
     //  Write executors
     // ─────────────────────────────────────────────────────────────────────────
 
-    private async Task<INpOnWrapperResult> ExecInsertOne(MongoDbCommand cmd)
+    private async Task<INpOnWrapperResult> ExecInsertOne(
+        MongoDbCommand cmd,
+        IClientSessionHandle? session = null,
+        CancellationToken ct = default)
     {
         if (cmd.Document == null)
             return new MongoResultSetWrapper().SetFail(EDbError.Command);
         var collection = GetCollection(cmd);
-        await collection.InsertOneAsync(cmd.Document);
+        if (session != null)
+            await collection.InsertOneAsync(session, cmd.Document, cancellationToken: ct);
+        else
+            await collection.InsertOneAsync(cmd.Document, cancellationToken: ct);
         return new MongoResultSetWrapper([cmd.Document]);
     }
 
-    private async Task<INpOnWrapperResult> ExecInsertMany(MongoDbCommand cmd)
+    private async Task<INpOnWrapperResult> ExecInsertMany(
+        MongoDbCommand cmd,
+        IClientSessionHandle? session = null,
+        CancellationToken ct = default)
     {
         if (cmd.Documents == null || cmd.Documents.Count == 0)
             return new MongoResultSetWrapper().SetFail(EDbError.Command);
         var collection = GetCollection(cmd);
-        await collection.InsertManyAsync(cmd.Documents);
+        if (session != null)
+            await collection.InsertManyAsync(session, cmd.Documents, cancellationToken: ct);
+        else
+            await collection.InsertManyAsync(cmd.Documents, cancellationToken: ct);
         return WrapAffected(cmd.Documents.Count, "inserted");
     }
 
-    private async Task<INpOnWrapperResult> ExecUpdateOne(MongoDbCommand cmd)
+    private async Task<INpOnWrapperResult> ExecUpdateOne(
+        MongoDbCommand cmd,
+        IClientSessionHandle? session = null,
+        CancellationToken ct = default)
     {
         if (cmd.Filter == null || cmd.UpdateDefinition == null)
             return new MongoResultSetWrapper().SetFail(EDbError.Command);
         var collection = GetCollection(cmd);
         var opts       = new UpdateOptions { IsUpsert = cmd.IsUpsert };
-        var result     = await collection.UpdateOneAsync(cmd.Filter, cmd.UpdateDefinition, opts);
+        var result     = session != null
+            ? await collection.UpdateOneAsync(session, cmd.Filter, cmd.UpdateDefinition, opts, ct)
+            : await collection.UpdateOneAsync(cmd.Filter, cmd.UpdateDefinition, opts, ct);
         return WrapAffected(result.ModifiedCount);
     }
 
-    private async Task<INpOnWrapperResult> ExecUpdateMany(MongoDbCommand cmd)
+    private async Task<INpOnWrapperResult> ExecUpdateMany(
+        MongoDbCommand cmd,
+        IClientSessionHandle? session = null,
+        CancellationToken ct = default)
     {
         if (cmd.Filter == null || cmd.UpdateDefinition == null)
             return new MongoResultSetWrapper().SetFail(EDbError.Command);
         var collection = GetCollection(cmd);
         var opts       = new UpdateOptions { IsUpsert = cmd.IsUpsert };
-        var result     = await collection.UpdateManyAsync(cmd.Filter, cmd.UpdateDefinition, opts);
+        var result     = session != null
+            ? await collection.UpdateManyAsync(session, cmd.Filter, cmd.UpdateDefinition, opts, ct)
+            : await collection.UpdateManyAsync(cmd.Filter, cmd.UpdateDefinition, opts, ct);
         return WrapAffected(result.ModifiedCount);
     }
 
-    private async Task<INpOnWrapperResult> ExecReplaceOne(MongoDbCommand cmd)
+    private async Task<INpOnWrapperResult> ExecReplaceOne(
+        MongoDbCommand cmd,
+        IClientSessionHandle? session = null,
+        CancellationToken ct = default)
     {
         if (cmd.Filter == null || cmd.Document == null)
             return new MongoResultSetWrapper().SetFail(EDbError.Command);
         var collection = GetCollection(cmd);
         var opts       = new ReplaceOptions { IsUpsert = cmd.IsUpsert };
-        var result     = await collection.ReplaceOneAsync(cmd.Filter, cmd.Document, opts);
+        var result     = session != null
+            ? await collection.ReplaceOneAsync(session, cmd.Filter, cmd.Document, opts, ct)
+            : await collection.ReplaceOneAsync(cmd.Filter, cmd.Document, opts, ct);
         return WrapAffected(result.ModifiedCount);
     }
 
-    private async Task<INpOnWrapperResult> ExecUpsertOne(MongoDbCommand cmd)
+    private async Task<INpOnWrapperResult> ExecUpsertOne(
+        MongoDbCommand cmd,
+        IClientSessionHandle? session = null,
+        CancellationToken ct = default)
     {
         if (cmd.Filter == null || cmd.UpdateDefinition == null)
             return new MongoResultSetWrapper().SetFail(EDbError.Command);
         var collection = GetCollection(cmd);
         var opts       = new UpdateOptions { IsUpsert = true };
-        var result     = await collection.UpdateOneAsync(cmd.Filter, cmd.UpdateDefinition, opts);
+        var result     = session != null
+            ? await collection.UpdateOneAsync(session, cmd.Filter, cmd.UpdateDefinition, opts, ct)
+            : await collection.UpdateOneAsync(cmd.Filter, cmd.UpdateDefinition, opts, ct);
         var affected   = result.UpsertedId != null ? 1L : result.ModifiedCount;
         return WrapAffected(affected);
     }
 
-    private async Task<INpOnWrapperResult> ExecDeleteOne(MongoDbCommand cmd)
+    private async Task<INpOnWrapperResult> ExecDeleteOne(
+        MongoDbCommand cmd,
+        IClientSessionHandle? session = null,
+        CancellationToken ct = default)
     {
         if (cmd.Filter == null)
             return new MongoResultSetWrapper().SetFail(EDbError.Command);
         var collection = GetCollection(cmd);
-        var result     = await collection.DeleteOneAsync(cmd.Filter);
+        var result     = session != null
+            ? await collection.DeleteOneAsync(session, cmd.Filter, cancellationToken: ct)
+            : await collection.DeleteOneAsync(cmd.Filter, cancellationToken: ct);
         return WrapAffected(result.DeletedCount, "deleted");
     }
 
-    private async Task<INpOnWrapperResult> ExecDeleteMany(MongoDbCommand cmd)
+    private async Task<INpOnWrapperResult> ExecDeleteMany(
+        MongoDbCommand cmd,
+        IClientSessionHandle? session = null,
+        CancellationToken ct = default)
     {
         if (cmd.Filter == null)
             return new MongoResultSetWrapper().SetFail(EDbError.Command);
         var collection = GetCollection(cmd);
-        var result     = await collection.DeleteManyAsync(cmd.Filter);
+        var result     = session != null
+            ? await collection.DeleteManyAsync(session, cmd.Filter, cancellationToken: ct)
+            : await collection.DeleteManyAsync(cmd.Filter, cancellationToken: ct);
         return WrapAffected(result.DeletedCount, "deleted");
     }
 
@@ -490,7 +594,10 @@ public class MongoDbDriver : NpOnDbDriver
     //  Bulk write executor
     // ─────────────────────────────────────────────────────────────────────────
 
-    private async Task<INpOnWrapperResult> ExecBulkWrite(MongoDbCommand cmd)
+    private async Task<INpOnWrapperResult> ExecBulkWrite(
+        MongoDbCommand cmd,
+        IClientSessionHandle? session = null,
+        CancellationToken ct = default)
     {
         if (cmd.BulkModels == null || cmd.BulkModels.Count == 0)
             return new MongoResultSetWrapper().SetFail(EDbError.Command);
@@ -498,7 +605,9 @@ public class MongoDbDriver : NpOnDbDriver
         var collection = GetCollection(cmd);
         var models     = cmd.BulkModels.Select(m => m.Model).ToList();
         var opts       = new BulkWriteOptions { IsOrdered = cmd.IsOrderedBulk };
-        var result     = await collection.BulkWriteAsync(models, opts);
+        var result     = session != null
+            ? await collection.BulkWriteAsync(session, models, opts, ct)
+            : await collection.BulkWriteAsync(models, opts, ct);
 
         var summary = new BsonDocument
         {
@@ -626,13 +735,13 @@ public class MongoDbDriver : NpOnDbDriver
                 "MongoDB standalone topology does not support multi-document ACID transactions (requires ReplicaSet or Sharded cluster).");
         }
 
-        return await ExecuteInTransactionAsync(async (_, _, ct) =>
+        return await ExecuteInTransactionAsync(async (_, session, ct) =>
         {
             var results = new Dictionary<IBaseNpOnDbCommand, INpOnWrapperResult>();
             foreach (var cmd in commands)
             {
                 ct.ThrowIfCancellationRequested();
-                var res = await ExecuteCore(cmd, forcePrimary: true).ConfigureAwait(false);
+                var res = await ExecuteCore(cmd, forcePrimary: true, session: session, cancellationToken: ct).ConfigureAwait(false);
                 results[cmd] = res;
                 if (!res.Status)
                 {
@@ -653,7 +762,11 @@ public class MongoDbDriver : NpOnDbDriver
     //  Aggregation executor
     // ─────────────────────────────────────────────────────────────────────────
 
-    private async Task<INpOnWrapperResult> ExecAggregate(MongoDbCommand cmd, bool preferSecondary = false)
+    private async Task<INpOnWrapperResult> ExecAggregate(
+        MongoDbCommand cmd,
+        bool preferSecondary = false,
+        IClientSessionHandle? session = null,
+        CancellationToken ct = default)
     {
         if (cmd.Pipeline == null || cmd.Pipeline.Count == 0)
             return new MongoResultSetWrapper().SetFail(EDbError.Command);
@@ -662,8 +775,10 @@ public class MongoDbDriver : NpOnDbDriver
         var pipeline   = PipelineDefinition<BsonDocument, BsonDocument>
                             .Create(cmd.Pipeline.ToList());
 
-        var cursor    = await collection.AggregateAsync(pipeline);
-        var documents = await cursor.ToListAsync();
+        using var cursor = session != null
+            ? await collection.AggregateAsync(session, pipeline, cancellationToken: ct)
+            : await collection.AggregateAsync(pipeline, cancellationToken: ct);
+        var documents = await cursor.ToListAsync(ct);
         return new MongoResultSetWrapper(documents);
     }
 
@@ -706,7 +821,7 @@ public class MongoDbDriver : NpOnDbDriver
     private async Task<INpOnWrapperResult> ExecListIndexes(MongoDbCommand cmd)
     {
         var collection = GetCollection(cmd);
-        var cursor     = await collection.Indexes.ListAsync();
+        using var cursor = await collection.Indexes.ListAsync();
         var indexes    = await cursor.ToListAsync();
         return new MongoResultSetWrapper(indexes);
     }
@@ -715,12 +830,18 @@ public class MongoDbDriver : NpOnDbDriver
     //  Custom / raw executor
     // ─────────────────────────────────────────────────────────────────────────
 
-    private async Task<INpOnWrapperResult> ExecCustomize(MongoDbCommand cmd, bool preferSecondary = false)
+    private async Task<INpOnWrapperResult> ExecCustomize(
+        MongoDbCommand cmd,
+        bool preferSecondary = false,
+        IClientSessionHandle? session = null,
+        CancellationToken ct = default)
     {
         var filterText = string.IsNullOrWhiteSpace(cmd.CommandText) ? "{}" : cmd.CommandText;
         var collection = GetCollection(cmd, preferSecondary);
         var filter     = BsonDocument.Parse(filterText);
-        var documents  = await collection.Find(filter).ToListAsync();
+        var documents  = session != null
+            ? await collection.Find(session, filter).ToListAsync(ct)
+            : await collection.Find(filter).ToListAsync(ct);
         return new MongoResultSetWrapper(documents);
     }
 }

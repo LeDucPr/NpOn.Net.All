@@ -1,10 +1,14 @@
 using System.Globalization;
+using System.Reflection;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc.Controllers;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
+using NpOn.Security.Jwt.Attributes;
 using NpOn.Security.Jwt.Options;
 using NpOn.Security.Jwt.Services;
 
@@ -17,42 +21,67 @@ namespace NpOn.Security.Jwt.Middlewares;
 /// - Enforces standard V3 claims (<c>sub</c>, <c>sid</c>, <c>jti</c>, <c>perm_ver</c>), checks <see cref="ITokenRevocationCache"/> for revoked sessions/JTIs and disabled accounts (401),
 ///   and rejects stale <c>perm_ver</c> tokens with 401 Unauthorized + <c>WWW-Authenticate</c> so clients refresh tokens.
 /// </summary>
-public sealed class TokenValidationMiddleware(
-    RequestDelegate next,
-    ITokenRevocationCache revocationCache,
-    IOptions<EdgeSecurityOptions> securityOptions,
-    IEdgePermissionEvaluator? permissionEvaluator = null)
+public sealed class TokenValidationMiddleware
 {
     public const string StalePermissionVersionWwwAuthenticate =
         "Bearer error=\"invalid_token\", error_description=\"permission_version_stale\"";
 
-    private const string ExecutedContextKey = "__NpOn_TokenValidationExecuted";
+    private static readonly object ExecutedContextKey = new();
+    internal static readonly object PermissionVersionValidatedKey = new();
+
+    private readonly RequestDelegate _next;
+    private readonly ITokenRevocationCache _revocationCache;
+    private readonly IOptions<EdgeSecurityOptions> _securityOptions;
+    private readonly IEdgePermissionEvaluator? _permissionEvaluator;
+
+    /// <summary>
+    /// SemVer 3.0.0 compatible 3-argument constructor forwarding to the full constructor.
+    /// </summary>
+    public TokenValidationMiddleware(
+        RequestDelegate next,
+        ITokenRevocationCache revocationCache,
+        IOptions<EdgeSecurityOptions> securityOptions)
+        : this(next, revocationCache, securityOptions, permissionEvaluator: null)
+    {
+    }
+
+    [ActivatorUtilitiesConstructor]
+    public TokenValidationMiddleware(
+        RequestDelegate next,
+        ITokenRevocationCache revocationCache,
+        IOptions<EdgeSecurityOptions> securityOptions,
+        IEdgePermissionEvaluator? permissionEvaluator = null)
+    {
+        _next = next ?? throw new ArgumentNullException(nameof(next));
+        _revocationCache = revocationCache ?? throw new ArgumentNullException(nameof(revocationCache));
+        _securityOptions = securityOptions ?? throw new ArgumentNullException(nameof(securityOptions));
+        _permissionEvaluator = permissionEvaluator;
+    }
 
     public async Task InvokeAsync(HttpContext context, ContextService contextService)
     {
         if (context.Items.ContainsKey(ExecutedContextKey))
         {
-            await next(context).ConfigureAwait(false);
+            await _next(context).ConfigureAwait(false);
             return;
         }
 
         context.Items[ExecutedContextKey] = true;
 
         Endpoint? endpoint = context.GetEndpoint();
-        if (endpoint?.Metadata.GetMetadata<IAllowAnonymous>() is not null)
+        if (IsEndpointEffectivelyAnonymous(endpoint))
         {
-            await next(context).ConfigureAwait(false);
+            await _next(context).ConfigureAwait(false);
             return;
         }
 
-        EdgeSecurityOptions opts = securityOptions.Value;
+        EdgeSecurityOptions opts = _securityOptions.Value;
         PathString path = context.Request.Path;
 
-        if (path.StartsWithSegments("/healthz", StringComparison.OrdinalIgnoreCase) ||
-            MatchesAnyPrefix(path, opts.AnonymousPathPrefixes) ||
+        if (MatchesAnyPrefix(path, opts.AnonymousPathPrefixes) ||
             MatchesAnyPrefix(path, opts.PublicDownloadPrefixes))
         {
-            await next(context).ConfigureAwait(false);
+            await _next(context).ConfigureAwait(false);
             return;
         }
 
@@ -66,7 +95,7 @@ public sealed class TokenValidationMiddleware(
             return;
         }
 
-        if (revocationCache.IsCapacityExceeded ||
+        if (_revocationCache.IsCapacityExceeded ||
             (opts.FailClosedOnStoreOutage &&
              (IsStoreOutage(opts) || !await contextService.HasSigningKeysAsync(context.RequestAborted).ConfigureAwait(false))))
         {
@@ -110,9 +139,9 @@ public sealed class TokenValidationMiddleware(
             return;
         }
 
-        if (await revocationCache.IsRevokedAsync(sid, context.RequestAborted).ConfigureAwait(false) ||
-            await revocationCache.IsRevokedAsync(jti, context.RequestAborted).ConfigureAwait(false) ||
-            await revocationCache.IsAccountDisabledAsync(sub, context.RequestAborted).ConfigureAwait(false))
+        if (await _revocationCache.IsRevokedAsync(sid, context.RequestAborted).ConfigureAwait(false) ||
+            await _revocationCache.IsRevokedAsync(jti, context.RequestAborted).ConfigureAwait(false) ||
+            await _revocationCache.IsAccountDisabledAsync(sub, context.RequestAborted).ConfigureAwait(false))
         {
             context.Response.StatusCode = StatusCodes.Status401Unauthorized;
             await context.Response.WriteAsync("Session or token has been revoked.", context.RequestAborted)
@@ -120,26 +149,66 @@ public sealed class TokenValidationMiddleware(
             return;
         }
 
-        if (permissionEvaluator is not null &&
-            await permissionEvaluator.IsPermissionVersionStaleAsync(sub, permVer, context.RequestAborted).ConfigureAwait(false))
+        if (_permissionEvaluator is not null)
         {
-            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            context.Response.Headers[HeaderNames.WWWAuthenticate] = StalePermissionVersionWwwAuthenticate;
-            await context.Response.WriteAsync("Token permission version is stale.", context.RequestAborted)
-                .ConfigureAwait(false);
-            return;
+            if (await _permissionEvaluator.IsPermissionVersionStaleAsync(sub, permVer, context.RequestAborted).ConfigureAwait(false))
+            {
+                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                context.Response.Headers[HeaderNames.WWWAuthenticate] = StalePermissionVersionWwwAuthenticate;
+                await context.Response.WriteAsync("Token permission version is stale.", context.RequestAborted)
+                    .ConfigureAwait(false);
+                return;
+            }
+
+            context.Items[PermissionVersionValidatedKey] = true;
         }
 
         context.User = claimsPrincipal;
-        await next(context).ConfigureAwait(false);
+        await _next(context).ConfigureAwait(false);
+    }
+
+    internal static bool IsEndpointEffectivelyAnonymous(Endpoint? endpoint)
+    {
+        if (endpoint is null)
+            return false;
+
+        ControllerActionDescriptor? cad = endpoint.Metadata.GetMetadata<ControllerActionDescriptor>();
+        if (cad?.MethodInfo is not null)
+        {
+            if (cad.MethodInfo.GetCustomAttributes(inherit: true).OfType<IAllowAnonymous>().Any())
+                return true;
+
+            if (cad.MethodInfo.GetCustomAttribute<PermissionControllerAttribute>(inherit: true) is not null ||
+                cad.MethodInfo.GetCustomAttribute<PermissionRequiredAttribute>(inherit: true) is not null ||
+                cad.MethodInfo.GetCustomAttributes(inherit: true).OfType<IAuthorizeData>().Any())
+            {
+                return false;
+            }
+        }
+
+        // For synthetic/minimal endpoints, inspect ordered metadata: later method-level security overrides earlier class-level AllowAnonymous.
+        bool anonymous = false;
+        foreach (object item in endpoint.Metadata)
+        {
+            if (item is IAllowAnonymous)
+            {
+                anonymous = true;
+            }
+            else if (item is PermissionControllerAttribute or PermissionRequiredAttribute or IAuthorizeData)
+            {
+                anonymous = false;
+            }
+        }
+
+        return anonymous;
     }
 
     private bool IsStoreOutage(EdgeSecurityOptions opts)
     {
-        if (!revocationCache.IsHydrated)
+        if (!_revocationCache.IsHydrated)
             return true;
 
-        DateTimeOffset? lastSynced = revocationCache.LastSyncedUtc;
+        DateTimeOffset? lastSynced = _revocationCache.LastSyncedUtc;
         if (!lastSynced.HasValue)
             return true;
 

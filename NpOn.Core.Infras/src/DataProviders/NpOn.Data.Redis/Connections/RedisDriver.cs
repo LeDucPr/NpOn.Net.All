@@ -1,5 +1,5 @@
 using System.Collections.Concurrent;
-using System.Runtime.CompilerServices;
+using System.Globalization;
 using Common.Extensions.NpOn.CommonDb.Connections;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.CommonMode;
@@ -10,8 +10,6 @@ using Common.Infrastructures.NpOn.RedisExtCm.Commands;
 using Common.Infrastructures.NpOn.RedisExtCm.Results;
 using StackExchange.Redis;
 
-[assembly: InternalsVisibleTo("NpOn.Core.Infras.Tests")]
-
 namespace Common.Infrastructures.NpOn.RedisExtCm.Connections;
 
 public class RedisDriver : NpOnDbDriver
@@ -20,6 +18,100 @@ public class RedisDriver : NpOnDbDriver
     private static readonly TimeSpan ConnectCooldownDuration = TimeSpan.FromSeconds(2);
     private const int DefaultFastConnectTimeoutMs = 500;
     private const int DefaultFastOperationTimeoutMs = 1000;
+
+    // Atomic Lua scripts eliminate the crash/timeout window between write + PEXPIRE that would leave
+    // immortal keys behind, and support explicit expiryMode (0 = Always/sliding, 1 = WhenNoExpiry/fixed NX)
+    // across Redis 6+, Redis 7+, Valkey, and Dragonfly without requiring Redis 7+ EXPIRE NX syntax.
+    internal const string AtomicStringIncrementWithExpiryScript = """
+        local nextVal = redis.call('INCRBY', KEYS[1], tonumber(ARGV[1]))
+        local ttlMs = tonumber(ARGV[2])
+        local expiryMode = tonumber(ARGV[3])
+        if ttlMs and ttlMs > 0 then
+            if expiryMode == 1 then
+                if redis.call('PTTL', KEYS[1]) == -1 then
+                    redis.call('PEXPIRE', KEYS[1], ttlMs)
+                end
+            else
+                redis.call('PEXPIRE', KEYS[1], ttlMs)
+            end
+        end
+        return nextVal
+        """;
+
+    internal const string AtomicHashSetWithExpiryScript = """
+        local ttlMs = tonumber(ARGV[1])
+        local expiryMode = tonumber(ARGV[2])
+        local totalArgs = #ARGV
+        if totalArgs >= 4 then
+            for i = 3, totalArgs, 1000 do
+                local stop = math.min(i + 999, totalArgs)
+                redis.call('HSET', KEYS[1], unpack(ARGV, i, stop))
+            end
+        end
+        if ttlMs and ttlMs > 0 then
+            if expiryMode == 1 then
+                if redis.call('PTTL', KEYS[1]) == -1 then
+                    redis.call('PEXPIRE', KEYS[1], ttlMs)
+                end
+            else
+                redis.call('PEXPIRE', KEYS[1], ttlMs)
+            end
+        end
+        return 1
+        """;
+
+    internal const string AtomicSetAddWithExpiryScript = """
+        local ttlMs = tonumber(ARGV[1])
+        local expiryMode = tonumber(ARGV[2])
+        local totalArgs = #ARGV
+        local added = 0
+        if totalArgs >= 3 then
+            for i = 3, totalArgs, 1000 do
+                local stop = math.min(i + 999, totalArgs)
+                added = added + redis.call('SADD', KEYS[1], unpack(ARGV, i, stop))
+            end
+        end
+        if ttlMs and ttlMs > 0 then
+            if expiryMode == 1 then
+                if redis.call('PTTL', KEYS[1]) == -1 then
+                    redis.call('PEXPIRE', KEYS[1], ttlMs)
+                end
+            else
+                redis.call('PEXPIRE', KEYS[1], ttlMs)
+            end
+        end
+        return added
+        """;
+
+    internal const string AtomicSortedSetAddWithExpiryScript = """
+        local ttlMs = tonumber(ARGV[1])
+        local expiryMode = tonumber(ARGV[2])
+        local whenFlag = ARGV[3]
+        local totalArgs = #ARGV
+        local added = 0
+        if totalArgs >= 5 then
+            for i = 4, totalArgs, 1000 do
+                local stop = math.min(i + 999, totalArgs)
+                if whenFlag == 'NX' then
+                    added = added + redis.call('ZADD', KEYS[1], 'NX', unpack(ARGV, i, stop))
+                elseif whenFlag == 'XX' then
+                    added = added + redis.call('ZADD', KEYS[1], 'XX', unpack(ARGV, i, stop))
+                else
+                    added = added + redis.call('ZADD', KEYS[1], unpack(ARGV, i, stop))
+                end
+            end
+        end
+        if ttlMs and ttlMs > 0 then
+            if expiryMode == 1 then
+                if redis.call('PTTL', KEYS[1]) == -1 then
+                    redis.call('PEXPIRE', KEYS[1], ttlMs)
+                end
+            else
+                redis.call('PEXPIRE', KEYS[1], ttlMs)
+            end
+        end
+        return added
+        """;
 
     private ConnectionMultiplexer? _connection;
     private readonly SemaphoreSlim _connectLock = new(1, 1);
@@ -371,16 +463,116 @@ public class RedisDriver : NpOnDbDriver
         return new RedisValueWrapper(new RedisValueContainer(allSucceeded));
     }
 
+    private static bool TryGetPositiveExpiryMs(TimeSpan? expiry, out long ttlMs)
+    {
+        if (expiry is { Ticks: > 0 } value)
+        {
+            ttlMs = Math.Max(1L, (long)Math.Ceiling(value.TotalMilliseconds));
+            return true;
+        }
+
+        ttlMs = 0L;
+        return false;
+    }
+
+    private static string FormatRedisScore(double score)
+    {
+        if (double.IsPositiveInfinity(score))
+            return "+inf";
+        if (double.IsNegativeInfinity(score))
+            return "-inf";
+        return score.ToString("R", CultureInfo.InvariantCulture);
+    }
+
+    private static string FormatWhenFlag(When when) => when switch
+    {
+        When.NotExists => "NX",
+        When.Exists => "XX",
+        _ => string.Empty
+    };
+
+    private static RedisValue[] BuildStringIncrementLuaArgs(RedisDbCommand command, long ttlMs) =>
+    [
+        command.IncrementBy,
+        ttlMs,
+        (int)command.ExpiryMode
+    ];
+
+    private static RedisValue[] BuildHashSetLuaArgs(RedisDbCommand command, long ttlMs)
+    {
+        HashEntry[] entries = command.HashEntries ?? [];
+        var args = new RedisValue[2 + (entries.Length * 2)];
+        args[0] = ttlMs;
+        args[1] = (int)command.ExpiryMode;
+        for (int i = 0; i < entries.Length; i++)
+        {
+            int offset = 2 + (i * 2);
+            args[offset] = entries[i].Name;
+            args[offset + 1] = entries[i].Value;
+        }
+        return args;
+    }
+
+    private static RedisValue[] BuildSetAddLuaArgs(RedisDbCommand command, long ttlMs)
+    {
+        if (command.Values != null)
+        {
+            var args = new RedisValue[2 + command.Values.Length];
+            args[0] = ttlMs;
+            args[1] = (int)command.ExpiryMode;
+            for (int i = 0; i < command.Values.Length; i++)
+            {
+                args[2 + i] = command.Values[i];
+            }
+            return args;
+        }
+
+        return [ttlMs, (int)command.ExpiryMode, command.Value];
+    }
+
+    private static RedisValue[] BuildSortedSetAddLuaArgs(RedisDbCommand command, long ttlMs)
+    {
+        string whenFlag = FormatWhenFlag(command.WhenCondition);
+        if (command.SortedSetEntries != null)
+        {
+            var args = new RedisValue[3 + (command.SortedSetEntries.Length * 2)];
+            args[0] = ttlMs;
+            args[1] = (int)command.ExpiryMode;
+            args[2] = whenFlag;
+            for (int i = 0; i < command.SortedSetEntries.Length; i++)
+            {
+                int offset = 3 + (i * 2);
+                args[offset] = FormatRedisScore(command.SortedSetEntries[i].Score);
+                args[offset + 1] = command.SortedSetEntries[i].Element;
+            }
+            return args;
+        }
+
+        return
+        [
+            ttlMs,
+            (int)command.ExpiryMode,
+            whenFlag,
+            FormatRedisScore(command.Score),
+            command.Value
+        ];
+    }
+
     private static async Task<RedisValueWrapper> HandleHashSet(IDatabase db, RedisDbCommand redisCommand, CommandFlags flags)
     {
-        if (redisCommand.HashEntries is { Length: > 0 })
+        if (TryGetPositiveExpiryMs(redisCommand.Expiry, out long ttlMs))
+        {
+            await db.ScriptEvaluateAsync(
+                AtomicHashSetWithExpiryScript,
+                [(RedisKey)redisCommand.Key],
+                BuildHashSetLuaArgs(redisCommand, ttlMs),
+                flags).ConfigureAwait(false);
+        }
+        else if (redisCommand.HashEntries is { Length: > 0 })
         {
             await db.HashSetAsync(redisCommand.Key, redisCommand.HashEntries, flags).ConfigureAwait(false);
         }
-        if (redisCommand.Expiry.HasValue)
-        {
-            await db.KeyExpireAsync(redisCommand.Key, redisCommand.Expiry, ExpireWhen.Always, flags).ConfigureAwait(false);
-        }
+
         return new RedisValueWrapper(new RedisValueContainer(true));
     }
 
@@ -422,23 +614,30 @@ public class RedisDriver : NpOnDbDriver
 
     private static async Task<RedisValueWrapper> HandleSetAddAsync(IDatabase db, RedisDbCommand redisCommand, CommandFlags flags)
     {
-        long addedCount;
-        if (redisCommand.Values != null)
+        if (redisCommand.Values is { Length: 0 })
         {
-            addedCount = redisCommand.Values.Length == 0
-                ? 0L
-                : await db.SetAddAsync(redisCommand.Key, redisCommand.Values, flags).ConfigureAwait(false);
+            return new RedisValueWrapper(new RedisValueContainer(0L));
+        }
+
+        long addedCount;
+        if (TryGetPositiveExpiryMs(redisCommand.Expiry, out long ttlMs))
+        {
+            RedisResult evalResult = await db.ScriptEvaluateAsync(
+                AtomicSetAddWithExpiryScript,
+                [(RedisKey)redisCommand.Key],
+                BuildSetAddLuaArgs(redisCommand, ttlMs),
+                flags).ConfigureAwait(false);
+            addedCount = (long)evalResult;
+        }
+        else if (redisCommand.Values != null)
+        {
+            addedCount = await db.SetAddAsync(redisCommand.Key, redisCommand.Values, flags).ConfigureAwait(false);
         }
         else
         {
             addedCount = await db.SetAddAsync(redisCommand.Key, redisCommand.Value, flags).ConfigureAwait(false)
                 ? 1L
                 : 0L;
-        }
-
-        if (redisCommand.Expiry.HasValue && (redisCommand.Values == null || redisCommand.Values.Length > 0))
-        {
-            await db.KeyExpireAsync(redisCommand.Key, redisCommand.Expiry, ExpireWhen.Always, flags).ConfigureAwait(false);
         }
 
         return new RedisValueWrapper(new RedisValueContainer(addedCount));
@@ -465,23 +664,30 @@ public class RedisDriver : NpOnDbDriver
 
     private static async Task<RedisValueWrapper> HandleSortedSetAddAsync(IDatabase db, RedisDbCommand redisCommand, CommandFlags flags)
     {
-        long addedCount;
-        if (redisCommand.SortedSetEntries != null)
+        if (redisCommand.SortedSetEntries is { Length: 0 })
         {
-            addedCount = redisCommand.SortedSetEntries.Length == 0
-                ? 0L
-                : await db.SortedSetAddAsync(redisCommand.Key, redisCommand.SortedSetEntries, redisCommand.WhenCondition, flags).ConfigureAwait(false);
+            return new RedisValueWrapper(new RedisValueContainer(0L));
+        }
+
+        long addedCount;
+        if (TryGetPositiveExpiryMs(redisCommand.Expiry, out long ttlMs))
+        {
+            RedisResult evalResult = await db.ScriptEvaluateAsync(
+                AtomicSortedSetAddWithExpiryScript,
+                [(RedisKey)redisCommand.Key],
+                BuildSortedSetAddLuaArgs(redisCommand, ttlMs),
+                flags).ConfigureAwait(false);
+            addedCount = (long)evalResult;
+        }
+        else if (redisCommand.SortedSetEntries != null)
+        {
+            addedCount = await db.SortedSetAddAsync(redisCommand.Key, redisCommand.SortedSetEntries, redisCommand.WhenCondition, flags).ConfigureAwait(false);
         }
         else
         {
             addedCount = await db.SortedSetAddAsync(redisCommand.Key, redisCommand.Value, redisCommand.Score, redisCommand.WhenCondition, flags).ConfigureAwait(false)
                 ? 1L
                 : 0L;
-        }
-
-        if (redisCommand.Expiry.HasValue && (redisCommand.SortedSetEntries == null || redisCommand.SortedSetEntries.Length > 0))
-        {
-            await db.KeyExpireAsync(redisCommand.Key, redisCommand.Expiry, ExpireWhen.Always, flags).ConfigureAwait(false);
         }
 
         return new RedisValueWrapper(new RedisValueContainer(addedCount));
@@ -508,10 +714,19 @@ public class RedisDriver : NpOnDbDriver
 
     private static async Task<RedisValueWrapper> HandleStringIncrementAsync(IDatabase db, RedisDbCommand redisCommand, CommandFlags flags)
     {
-        long next = await db.StringIncrementAsync(redisCommand.Key, redisCommand.IncrementBy, flags).ConfigureAwait(false);
-        if (redisCommand.Expiry.HasValue)
+        long next;
+        if (TryGetPositiveExpiryMs(redisCommand.Expiry, out long ttlMs))
         {
-            await db.KeyExpireAsync(redisCommand.Key, redisCommand.Expiry, ExpireWhen.Always, flags).ConfigureAwait(false);
+            RedisResult evalResult = await db.ScriptEvaluateAsync(
+                AtomicStringIncrementWithExpiryScript,
+                [(RedisKey)redisCommand.Key],
+                BuildStringIncrementLuaArgs(redisCommand, ttlMs),
+                flags).ConfigureAwait(false);
+            next = (long)evalResult;
+        }
+        else
+        {
+            next = await db.StringIncrementAsync(redisCommand.Key, redisCommand.IncrementBy, flags).ConfigureAwait(false);
         }
 
         return new RedisValueWrapper(new RedisValueContainer(next));
@@ -617,23 +832,27 @@ public class RedisDriver : NpOnDbDriver
                     break;
 
                 case ERedisCommand.SetAdd:
-                    if (op.Values != null)
+                    if (op.Values is { Length: 0 })
+                        break;
+
+                    if (TryGetPositiveExpiryMs(op.Expiry, out long setTtlMs))
                     {
-                        if (op.Values.Length > 0)
-                        {
-                            opTask = batch.SetAddAsync(op.Key, op.Values, opFlags);
-                            allTasks.Add(opTask);
-                        }
+                        opTask = batch.ScriptEvaluateAsync(
+                            AtomicSetAddWithExpiryScript,
+                            [(RedisKey)op.Key],
+                            BuildSetAddLuaArgs(op, setTtlMs),
+                            opFlags);
+                        allTasks.Add(opTask);
+                    }
+                    else if (op.Values != null)
+                    {
+                        opTask = batch.SetAddAsync(op.Key, op.Values, opFlags);
+                        allTasks.Add(opTask);
                     }
                     else
                     {
                         opTask = batch.SetAddAsync(op.Key, op.Value, opFlags);
                         allTasks.Add(opTask);
-                    }
-                    if (op.Expiry.HasValue)
-                    {
-                        Task expTask = batch.KeyExpireAsync(op.Key, op.Expiry, ExpireWhen.Always, opFlags);
-                        allTasks.Add(expTask);
                     }
                     break;
 
@@ -659,15 +878,19 @@ public class RedisDriver : NpOnDbDriver
                     break;
 
                 case ERedisCommand.HashSet:
-                    if (op.HashEntries is { Length: > 0 })
+                    if (TryGetPositiveExpiryMs(op.Expiry, out long hashTtlMs))
+                    {
+                        opTask = batch.ScriptEvaluateAsync(
+                            AtomicHashSetWithExpiryScript,
+                            [(RedisKey)op.Key],
+                            BuildHashSetLuaArgs(op, hashTtlMs),
+                            opFlags);
+                        allTasks.Add(opTask);
+                    }
+                    else if (op.HashEntries is { Length: > 0 })
                     {
                         opTask = batch.HashSetAsync(op.Key, op.HashEntries, opFlags);
                         allTasks.Add(opTask);
-                    }
-                    if (op.Expiry.HasValue)
-                    {
-                        Task expTask = batch.KeyExpireAsync(op.Key, op.Expiry, ExpireWhen.Always, opFlags);
-                        allTasks.Add(expTask);
                     }
                     break;
 
@@ -709,33 +932,44 @@ public class RedisDriver : NpOnDbDriver
                     break;
 
                 case ERedisCommand.StringIncrement:
-                    opTask = batch.StringIncrementAsync(op.Key, op.IncrementBy, opFlags);
-                    allTasks.Add(opTask);
-                    if (op.Expiry.HasValue)
+                    if (TryGetPositiveExpiryMs(op.Expiry, out long incrTtlMs))
                     {
-                        Task expTask = batch.KeyExpireAsync(op.Key, op.Expiry, ExpireWhen.Always, opFlags);
-                        allTasks.Add(expTask);
+                        opTask = batch.ScriptEvaluateAsync(
+                            AtomicStringIncrementWithExpiryScript,
+                            [(RedisKey)op.Key],
+                            BuildStringIncrementLuaArgs(op, incrTtlMs),
+                            opFlags);
+                        allTasks.Add(opTask);
+                    }
+                    else
+                    {
+                        opTask = batch.StringIncrementAsync(op.Key, op.IncrementBy, opFlags);
+                        allTasks.Add(opTask);
                     }
                     break;
 
                 case ERedisCommand.SortedSetAdd:
-                    if (op.SortedSetEntries != null)
+                    if (op.SortedSetEntries is { Length: 0 })
+                        break;
+
+                    if (TryGetPositiveExpiryMs(op.Expiry, out long zsetTtlMs))
                     {
-                        if (op.SortedSetEntries.Length > 0)
-                        {
-                            opTask = batch.SortedSetAddAsync(op.Key, op.SortedSetEntries, op.WhenCondition, opFlags);
-                            allTasks.Add(opTask);
-                        }
+                        opTask = batch.ScriptEvaluateAsync(
+                            AtomicSortedSetAddWithExpiryScript,
+                            [(RedisKey)op.Key],
+                            BuildSortedSetAddLuaArgs(op, zsetTtlMs),
+                            opFlags);
+                        allTasks.Add(opTask);
+                    }
+                    else if (op.SortedSetEntries != null)
+                    {
+                        opTask = batch.SortedSetAddAsync(op.Key, op.SortedSetEntries, op.WhenCondition, opFlags);
+                        allTasks.Add(opTask);
                     }
                     else
                     {
                         opTask = batch.SortedSetAddAsync(op.Key, op.Value, op.Score, op.WhenCondition, opFlags);
                         allTasks.Add(opTask);
-                    }
-                    if (op.Expiry.HasValue)
-                    {
-                        Task expTask = batch.KeyExpireAsync(op.Key, op.Expiry, ExpireWhen.Always, opFlags);
-                        allTasks.Add(expTask);
                     }
                     break;
 

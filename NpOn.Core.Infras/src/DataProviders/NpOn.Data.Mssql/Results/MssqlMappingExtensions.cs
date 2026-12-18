@@ -11,7 +11,7 @@ public static class MssqlMappingExtensions
 {
     private static readonly ConcurrentDictionary<string, Func<object[], IReadOnlyDictionary<string, INpOnCell>>> RowMapperCache = new();
     private static readonly ConcurrentDictionary<string, Func<List<object[]>, IReadOnlyDictionary<int, INpOnCell>>> ColumnMapperCache = new();
-    private static readonly ConcurrentDictionary<string, Func<DbDataReader, object[]>> ArrayRowMapperCache = new();
+    private static readonly ConcurrentDictionary<(int FieldCount, MethodInfo? Normalizer), Func<DbDataReader, object[]>> ArrayRowMapperCache = new();
 
     public static Func<object[], IReadOnlyDictionary<string, INpOnCell>> GetOrCreateRowMapper(
         IReadOnlyDictionary<string, NpOnColumnSchemaInfo> schemaMap,
@@ -41,9 +41,7 @@ public static class MssqlMappingExtensions
 
     public static Func<DbDataReader, object[]> GetOrCreateArrayRowMapper(DbDataReader reader, MethodInfo? normalizerMethod = null)
     {
-        var normKey = normalizerMethod != null ? $"{normalizerMethod.DeclaringType?.FullName}.{normalizerMethod.Name}" : "none";
-        var cacheKey = $"{reader.FieldCount};{normKey};{string.Join(";", Enumerable.Range(0, reader.FieldCount).Select(i => $"{reader.GetName(i)}:{reader.GetFieldType(i).FullName}"))}";
-        return ArrayRowMapperCache.GetOrAdd(cacheKey, _ => CreateArrayRowMapper(reader, normalizerMethod));
+        return ArrayRowMapperCache.GetOrAdd((reader.FieldCount, normalizerMethod), _ => CreateArrayRowMapper(reader, normalizerMethod));
     }
 
     public static Func<object[], IReadOnlyDictionary<string, INpOnCell>> CreateRowMapper(

@@ -13,7 +13,7 @@ public readonly record struct KafkaEventMetadata(string TopicName, string Partit
 /// <summary>
 /// Bounded channel-backed Kafka producer with LZ4 batching, idempotent delivery, and automatic partition routing.
 /// </summary>
-public class KafkaProducer : IKafkaProducer, IDisposable
+public class KafkaProducer : IKafkaProducer, IDisposable, IAsyncDisposable
 {
     private const int DefaultChannelCapacity = 10_000;
     private const int DefaultLingerMs = 5;
@@ -27,7 +27,7 @@ public class KafkaProducer : IKafkaProducer, IDisposable
     private readonly ILogger<KafkaProducer>? _logger;
     private readonly Channel<(IKafkaEvent Event, bool IsCompress, string? PartitionKey)> _produceChannel;
     private readonly Task _drainTask;
-    private volatile bool _disposed;
+    private int _disposed;
 
     public KafkaProducer(IKafkaTopic kafkaTopic, ILogger<KafkaProducer>? logger = null)
     {
@@ -110,12 +110,28 @@ public class KafkaProducer : IKafkaProducer, IDisposable
 
     public void AddEvent(IKafkaEvent @event, bool isCompress, string? partitionKey)
     {
-        if (_disposed || @event == null)
+        if (Volatile.Read(ref _disposed) != 0 || @event == null)
             return;
 
         if (!_produceChannel.Writer.TryWrite((@event, isCompress, partitionKey)))
         {
-            _ = _produceChannel.Writer.WriteAsync((@event, isCompress, partitionKey));
+            _ = WriteFallbackAsync(@event, isCompress, partitionKey);
+        }
+    }
+
+    private async Task WriteFallbackAsync(IKafkaEvent @event, bool isCompress, string? partitionKey)
+    {
+        try
+        {
+            await _produceChannel.Writer.WriteAsync((@event, isCompress, partitionKey)).ConfigureAwait(false);
+        }
+        catch (ChannelClosedException)
+        {
+            // Producer was disposed concurrently while backpressure write was pending.
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "KafkaProducer backpressure enqueue failed.");
         }
     }
 
@@ -229,10 +245,9 @@ public class KafkaProducer : IKafkaProducer, IDisposable
 
     public void Dispose()
     {
-        if (_disposed)
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
             return;
 
-        _disposed = true;
         _produceChannel.Writer.TryComplete();
 
         try
@@ -244,6 +259,32 @@ public class KafkaProducer : IKafkaProducer, IDisposable
             // Ignore drain wait exceptions during shutdown
         }
 
+        FlushAndDisposeNativeProducer();
+        GC.SuppressFinalize(this);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            return;
+
+        _produceChannel.Writer.TryComplete();
+
+        try
+        {
+            await _drainTask.WaitAsync(FlushTimeout).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Ignore drain wait exceptions during shutdown
+        }
+
+        FlushAndDisposeNativeProducer();
+        GC.SuppressFinalize(this);
+    }
+
+    private void FlushAndDisposeNativeProducer()
+    {
         try
         {
             _producer.Flush(FlushTimeout);

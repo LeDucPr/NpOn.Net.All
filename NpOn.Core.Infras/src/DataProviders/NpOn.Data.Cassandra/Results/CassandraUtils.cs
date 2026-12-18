@@ -294,6 +294,14 @@ public static class CassandraUtils
         if (value is TimeOnly tOnly && targetDbType == ECassandraDbType.Time)
             return new LocalTime(tOnly.Hour, tOnly.Minute, tOnly.Second, (int)(tOnly.Ticks % TimeSpan.TicksPerSecond * 100));
 
+        if (value is TimeSpan ts && targetDbType == ECassandraDbType.Time)
+        {
+            long timeOfDayTicks = ts.Ticks % TimeSpan.TicksPerDay;
+            if (timeOfDayTicks < 0) timeOfDayTicks += TimeSpan.TicksPerDay;
+            var tod = TimeSpan.FromTicks(timeOfDayTicks);
+            return new LocalTime(tod.Hours, tod.Minutes, tod.Seconds, (int)(tod.Ticks % TimeSpan.TicksPerSecond * 100));
+        }
+
         if (value is not string str)
             return value;
 
@@ -314,6 +322,7 @@ public static class CassandraUtils
                 ECassandraDbType.Timestamp => DateTimeOffset.Parse(str, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind),
                 ECassandraDbType.Date => LocalDate.Parse(str),
                 ECassandraDbType.Time => LocalTime.Parse(str),
+                ECassandraDbType.Duration => Duration.Parse(str),
                 ECassandraDbType.Inet => IPAddress.Parse(str),
                 ECassandraDbType.Varint => BigInteger.Parse(str, System.Globalization.CultureInfo.InvariantCulture),
                 ECassandraDbType.Blob => Convert.FromBase64String(str),

@@ -34,7 +34,7 @@ public abstract class KafkaConsumer<T> : KafkaComponent<T>, IKafkaConsumer<T>, I
     private readonly KafkaPartitionOffsetTracker _offsetTracker = new();
     private readonly ConcurrentDictionary<TopicPartition, long> _pendingCommits = new();
     private int _pendingCommitCount;
-    private volatile bool _disposed;
+    private int _disposed;
 
     protected Func<T, Task>? Handler;
 
@@ -147,9 +147,16 @@ public abstract class KafkaConsumer<T> : KafkaComponent<T>, IKafkaConsumer<T>, I
                 }
 
                 // Register offset on consume thread BEFORE dispatching async worker so order is preserved
-                _offsetTracker.Track(cr.TopicPartition, cr.Offset.Value);
-
-                _ = ProcessMessageAsync(cr, isDecompress, semaphore);
+                try
+                {
+                    _offsetTracker.Track(cr.TopicPartition, cr.Offset.Value);
+                    _ = ProcessMessageAsync(cr, isDecompress, semaphore);
+                }
+                catch
+                {
+                    semaphore.Release();
+                    throw;
+                }
             }
         }
         catch (OperationCanceledException)
@@ -162,9 +169,19 @@ public abstract class KafkaConsumer<T> : KafkaComponent<T>, IKafkaConsumer<T>, I
         }
         finally
         {
-            for (int i = 0; i < _prefetchCount; i++)
+            using (var drainCts = new CancellationTokenSource(ShutdownWaitTimeout))
             {
-                await semaphore.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+                try
+                {
+                    for (int i = 0; i < _prefetchCount; i++)
+                    {
+                        await semaphore.WaitAsync(drainCts.Token).ConfigureAwait(false);
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    _logger?.LogWarning("KafkaConsumer timed out draining in-flight message handlers during shutdown.");
+                }
             }
 
             FlushPendingCommits();
@@ -217,7 +234,14 @@ public abstract class KafkaConsumer<T> : KafkaComponent<T>, IKafkaConsumer<T>, I
         }
         finally
         {
-            semaphore.Release();
+            try
+            {
+                semaphore.Release();
+            }
+            catch (ObjectDisposedException)
+            {
+                // Shutdown drain already timed out and disposed the semaphore.
+            }
         }
     }
 
@@ -351,10 +375,9 @@ public abstract class KafkaConsumer<T> : KafkaComponent<T>, IKafkaConsumer<T>, I
 
     public void Dispose()
     {
-        if (_disposed)
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
             return;
 
-        _disposed = true;
         try
         {
             _cts?.Cancel();
@@ -378,6 +401,7 @@ public abstract class KafkaConsumer<T> : KafkaComponent<T>, IKafkaConsumer<T>, I
 
         _consumer?.Dispose();
         _cts?.Dispose();
+        GC.SuppressFinalize(this);
     }
 
     /// <summary>

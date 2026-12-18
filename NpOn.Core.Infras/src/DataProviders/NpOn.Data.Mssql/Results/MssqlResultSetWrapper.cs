@@ -150,7 +150,13 @@ public class MssqlResultSetWrapper : NpOnWrapperResult, INpOnTableWrapper
     private HashSet<string>? _primaryKeyColumns;
     private List<object[]>? _legacyRawData;
 
-    public Action<MssqlResultSetWrapper>? ReturnToPool { get; set; }
+    private Action<MssqlResultSetWrapper>? _returnToPool;
+
+    public Action<MssqlResultSetWrapper>? ReturnToPool
+    {
+        get => Volatile.Read(ref _returnToPool);
+        set => Volatile.Write(ref _returnToPool, value);
+    }
 
     public IReadOnlyDictionary<string, int>? NameToIndexMap => _nameToIndexMap;
     public object?[]? FlatData => _rentedFlatBuffer;
@@ -211,7 +217,7 @@ public class MssqlResultSetWrapper : NpOnWrapperResult, INpOnTableWrapper
         var schemaKey = $"{_colCount};{string.Join(";", keyParts)}";
         if (!SchemaCache.TryGetValue(schemaKey, out var cached))
         {
-            var columnSchema = reader.GetColumnSchema();
+            var columnSchema = reader.CanGetColumnSchema() ? reader.GetColumnSchema() : null;
             var sm = new Dictionary<string, NpOnColumnSchemaInfo>(_colCount, StringComparer.OrdinalIgnoreCase);
             var ni = new Dictionary<string, int>(_colCount, StringComparer.OrdinalIgnoreCase);
             var pk = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -219,7 +225,7 @@ public class MssqlResultSetWrapper : NpOnWrapperResult, INpOnTableWrapper
             for (int i = 0; i < _colCount; i++)
             {
                 var columnName = reader.GetName(i);
-                var isPrimaryKey = columnSchema[i].IsKey ?? false;
+                var isPrimaryKey = columnSchema != null && i < columnSchema.Count && (columnSchema[i].IsKey ?? false);
                 var schemaInfo = new NpOnColumnSchemaInfo(
                     columnName,
                     reader.GetFieldType(i),
@@ -253,7 +259,7 @@ public class MssqlResultSetWrapper : NpOnWrapperResult, INpOnTableWrapper
                     int newCapacity = _rentedFlatBuffer.Length * 2;
                     var newBuffer = ArrayPool<object?>.Shared.Rent(newCapacity);
                     Array.Copy(_rentedFlatBuffer, 0, newBuffer, 0, flatIdx);
-                    ArrayPool<object?>.Shared.Return(_rentedFlatBuffer);
+                    ArrayPool<object?>.Shared.Return(_rentedFlatBuffer, clearArray: true);
                     _rentedFlatBuffer = newBuffer;
                 }
 
@@ -271,7 +277,7 @@ public class MssqlResultSetWrapper : NpOnWrapperResult, INpOnTableWrapper
         {
             if (_rentedFlatBuffer != null)
             {
-                ArrayPool<object?>.Shared.Return(_rentedFlatBuffer);
+                ArrayPool<object?>.Shared.Return(_rentedFlatBuffer, clearArray: true);
                 _rentedFlatBuffer = null;
             }
             _flatCount = 0;
@@ -284,7 +290,7 @@ public class MssqlResultSetWrapper : NpOnWrapperResult, INpOnTableWrapper
     {
         if (_rentedFlatBuffer != null)
         {
-            ArrayPool<object?>.Shared.Return(_rentedFlatBuffer);
+            ArrayPool<object?>.Shared.Return(_rentedFlatBuffer, clearArray: true);
             _rentedFlatBuffer = null;
         }
         _flatCount = 0;
@@ -341,7 +347,8 @@ public class MssqlResultSetWrapper : NpOnWrapperResult, INpOnTableWrapper
 
     public override void Dispose()
     {
+        var returnToPool = Interlocked.Exchange(ref _returnToPool, null);
         Reset();
-        ReturnToPool?.Invoke(this);
+        returnToPool?.Invoke(this);
     }
 }

@@ -593,10 +593,20 @@ public class PostgresDriver : NpOnDbDriver
             if (ResultSetPool != null)
             {
                 var wrapper = ResultSetPool.Get();
-                wrapper.Reset();
-                wrapper.Init(reader);
-                wrapper.ReturnToPool = w => ResultSetPool.Return(w); // Set return action
-                return wrapper;
+                try
+                {
+                    wrapper.Reset();
+                    wrapper.Init(reader);
+                    wrapper.ReturnToPool = w => ResultSetPool.Return(w); // Set return action
+                    return wrapper;
+                }
+                catch
+                {
+                    wrapper.Reset();
+                    wrapper.ReturnToPool = null;
+                    ResultSetPool.Return(wrapper);
+                    throw;
+                }
             }
 
             return new PostgresResultSetWrapper(reader);
@@ -840,7 +850,7 @@ public class PostgresDriver : NpOnDbDriver
         catch { }
 
         var properties = targetType.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-            .Where(p => p.CanWrite)
+            .Where(p => p.CanWrite && p.SetMethod != null)
             .ToList();
 
         var colToProp = new (int colIndex, PropertyInfo? propInfo, Type colType)[fieldCount];
@@ -991,7 +1001,7 @@ public class PostgresDriver : NpOnDbDriver
                 il.Emit(OpCodes.Newobj, nullableCtor);
             }
 
-            il.Emit(OpCodes.Callvirt, propInfo.GetSetMethod()!);
+            il.Emit(OpCodes.Callvirt, propInfo.SetMethod!);
             il.MarkLabel(skipColLabel);
         }
 

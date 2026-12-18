@@ -54,16 +54,27 @@ issue_svid() {
   local prefix="$1"
   local sa="$2"
   local ns="$3"
-  local extra_dns="$4"
+  local extra_dns_csv="$4"
   local spiffe="spiffe://${TRUST_DOMAIN}/ns/${ns}/sa/${sa}"
   local ext_file="${CERTS_DIR}/${prefix}.ext"
   local csr_file="${CERTS_DIR}/${prefix}.csr"
+  local san="URI:${spiffe},DNS:${sa}"
+
+  if [ -n "${extra_dns_csv}" ]; then
+    local IFS=','
+    for dns_name in ${extra_dns_csv}; do
+      if [ -n "${dns_name}" ]; then
+        san="${san},DNS:${dns_name}"
+      fi
+    done
+  fi
+  san="${san},DNS:localhost,IP:127.0.0.1"
 
   cat > "${ext_file}" <<EOF
 basicConstraints=CA:FALSE
 keyUsage=critical,digitalSignature,keyEncipherment
 extendedKeyUsage=serverAuth,clientAuth
-subjectAltName=URI:${spiffe},DNS:${sa},DNS:${extra_dns},DNS:localhost,IP:127.0.0.1
+subjectAltName=${san}
 EOF
 
   openssl req -new -newkey rsa:2048 -nodes \
@@ -80,17 +91,21 @@ EOF
 }
 
 if [ "${TARGET}" = "all" ] || [ "${TARGET}" = "docker" ]; then
+  issue_svid "envoy-edge" "envoy-edge" "${NAMESPACE}" "npon-v3-envoy-edge"
   issue_svid "sso" "sso" "${NAMESPACE}" "envoy-sso"
   issue_svid "accountservice" "accountservice" "${NAMESPACE}" "envoy-account"
   issue_svid "trackerservice" "trackerservice" "${NAMESPACE}" "envoy-tracker"
 fi
 
 if [ "${TARGET}" = "all" ] || [ "${TARGET}" = "k8s" ]; then
-  issue_svid "k8s-sso-controller" "sso-controller" "${K8S_NAMESPACE}" "sso-controller.${K8S_NAMESPACE}.svc.cluster.local"
-  issue_svid "k8s-account-service" "account-service" "${K8S_NAMESPACE}" "account-service.${K8S_NAMESPACE}.svc.cluster.local"
-  issue_svid "k8s-tracker-service" "tracker-service" "${K8S_NAMESPACE}" "tracker-service.${K8S_NAMESPACE}.svc.cluster.local"
+  issue_svid "k8s-envoy-edge-gateway" "envoy-edge-gateway" "${K8S_NAMESPACE}" "envoy-edge-gateway.${K8S_NAMESPACE}.svc.cluster.local,envoy-edge"
+  issue_svid "k8s-sso-controller" "sso-controller" "${K8S_NAMESPACE}" "sso-controller.${K8S_NAMESPACE}.svc.cluster.local,sso-controller-headless,sso-controller-headless.${K8S_NAMESPACE}.svc.cluster.local"
+  issue_svid "k8s-account-service" "account-service" "${K8S_NAMESPACE}" "account-service.${K8S_NAMESPACE}.svc.cluster.local,account-service-headless,account-service-headless.${K8S_NAMESPACE}.svc.cluster.local"
+  issue_svid "k8s-tracker-service" "tracker-service" "${K8S_NAMESPACE}" "tracker-service.${K8S_NAMESPACE}.svc.cluster.local,tracker-service-headless,tracker-service-headless.${K8S_NAMESPACE}.svc.cluster.local"
 fi
 
 rm -f "${CERTS_DIR}/ca.srl"
-chmod 600 "${CERTS_DIR}"/*.key || true
+# Keep CA private key owner-only; leaf SVID keys must be readable by non-root container UIDs (e.g. Envoy su-exec).
+chmod 644 "${CERTS_DIR}"/*.crt "${CERTS_DIR}"/*.key || true
+chmod 600 "${CERTS_DIR}/ca.key" || true
 echo "[ENVOY CERTS] Complete."

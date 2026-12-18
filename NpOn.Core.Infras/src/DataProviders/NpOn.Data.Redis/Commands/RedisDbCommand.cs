@@ -33,6 +33,7 @@ public partial class RedisDbCommand : NpOnDbCommand
     public KeyValuePair<RedisKey, RedisValue>[]? KeyValues { get; }
     public HashEntry[]? HashEntries { get; }
     public TimeSpan? Expiry { get; private set; }
+    public ERedisExpiryMode ExpiryMode { get; private set; } = ERedisExpiryMode.Always;
     public When WhenCondition { get; private set; } = When.Always;
     public double Score { get; private set; }
     public SortedSetEntry[]? SortedSetEntries { get; private set; }
@@ -110,6 +111,19 @@ public partial class RedisDbCommand : NpOnDbCommand
     public RedisDbCommand WithExpiry(TimeSpan? expiry)
     {
         Expiry = expiry;
+        return this;
+    }
+
+    public RedisDbCommand WithExpiry(TimeSpan? expiry, ERedisExpiryMode expiryMode)
+    {
+        Expiry = expiry;
+        ExpiryMode = expiryMode;
+        return this;
+    }
+
+    public RedisDbCommand WithExpiryMode(ERedisExpiryMode expiryMode)
+    {
+        ExpiryMode = expiryMode;
         return this;
     }
 
@@ -217,11 +231,19 @@ public partial class RedisDbCommand : NpOnDbCommand
         => new RedisDbCommand(key, ERedisCommand.Set, (RedisValue)value, expiry).WithWhen(When.NotExists);
 
     public static RedisDbCommand CreateStringIncrement(string key, long value = 1, TimeSpan? expiry = null)
+        => CreateStringIncrement(key, value, expiry, ERedisExpiryMode.WhenNoExpiry);
+
+    public static RedisDbCommand CreateStringIncrement(
+        string key,
+        long value,
+        TimeSpan? expiry,
+        ERedisExpiryMode expiryMode)
         => new(ERedisCommand.StringIncrement, $"{ERedisCommand.StringIncrement} {key}")
         {
             Key = key,
             IncrementBy = value,
-            Expiry = expiry
+            Expiry = expiry,
+            ExpiryMode = expiryMode
         };
 
     public static RedisDbCommand CreateHashGet(string key, string field)
@@ -378,6 +400,7 @@ public partial class RedisDbCommand : NpOnDbCommand
         TimeSpan? expiry = TryReadInt(rootObj, "ttlSeconds", paramMap) is > 0 and int ttl
             ? TimeSpan.FromSeconds(ttl)
             : null;
+        ERedisExpiryMode? explicitExpiryMode = TryReadExpiryMode(rootObj, paramMap);
 
         bool skipIfEmptyKey = rootObj.TryGetPropertyValue("skipIfEmpty", out JsonNode? skipNode)
                               && skipNode is JsonValue sjv
@@ -422,7 +445,11 @@ public partial class RedisDbCommand : NpOnDbCommand
                 long delta = TryReadLong(rootObj, "by", paramMap)
                              ?? TryReadLong(rootObj, "value", paramMap)
                              ?? 1L;
-                cmd = CreateStringIncrement(key, delta, expiry);
+                cmd = CreateStringIncrement(
+                    key,
+                    delta,
+                    expiry,
+                    explicitExpiryMode ?? ERedisExpiryMode.WhenNoExpiry);
                 break;
             }
 
@@ -450,7 +477,10 @@ public partial class RedisDbCommand : NpOnDbCommand
                 cmd = new RedisDbCommand(
                     key,
                     ERedisCommand.SetAdd,
-                    ResolveRedisMembers(rootObj, paramMap));
+                    ResolveRedisMembers(rootObj, paramMap))
+                    .WithExpiry(expiry);
+                if (explicitExpiryMode.HasValue)
+                    cmd.WithExpiryMode(explicitExpiryMode.Value);
                 break;
 
             case "srem":
@@ -469,6 +499,8 @@ public partial class RedisDbCommand : NpOnDbCommand
                     key,
                     ResolveHashEntries(rootObj, paramMap),
                     expiry);
+                if (explicitExpiryMode.HasValue)
+                    cmd.WithExpiryMode(explicitExpiryMode.Value);
                 break;
 
             case "hget":
@@ -512,6 +544,8 @@ public partial class RedisDbCommand : NpOnDbCommand
                                 ?? string.Empty;
                 double score = TryReadDouble(rootObj, "score", paramMap) ?? 0d;
                 cmd = CreateSortedSetAdd(key, member, score, expiry);
+                if (explicitExpiryMode.HasValue)
+                    cmd.WithExpiryMode(explicitExpiryMode.Value);
                 break;
             }
 
@@ -938,6 +972,21 @@ public partial class RedisDbCommand : NpOnDbCommand
         if (jv.TryGetValue<bool>(out bool b)) return b;
         if (jv.TryGetValue<string>(out string? s) && bool.TryParse(s, out bool pb)) return pb;
         return null;
+    }
+
+    private static ERedisExpiryMode? TryReadExpiryMode(JsonObject root, IReadOnlyDictionary<string, object?> paramMap)
+    {
+        string? raw = ResolveStringValue(root, "expiryMode", paramMap)
+                      ?? ResolveStringValue(root, "expireWhen", paramMap);
+        if (string.IsNullOrWhiteSpace(raw))
+            return null;
+
+        return raw.Trim().ToLowerInvariant() switch
+        {
+            "nx" or "whennoexpiry" or "fixed" or "fixedwindow" => ERedisExpiryMode.WhenNoExpiry,
+            "always" or "sliding" or "slidingwindow" => ERedisExpiryMode.Always,
+            _ => null
+        };
     }
 
     private static RedisValue[] ResolveRedisStringArray(JsonObject root, string propertyName, IReadOnlyDictionary<string, object?> paramMap)

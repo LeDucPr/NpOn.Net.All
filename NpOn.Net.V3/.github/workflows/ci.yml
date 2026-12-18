@@ -9,11 +9,41 @@ on:
     types: [ closed, opened, synchronize ]
   workflow_dispatch:
     inputs:
-      upstream_npon_version:
-        description: 'Optional upstream NpOn.* package version override'
+      package_version:
+        description: 'Optional explicit SemVer version for V3 assemblies / shared contract packages'
         required: false
         type: string
         default: ''
+      upstream_core_version:
+        description: 'Optional upstream NpOn.Core package version override'
+        required: false
+        type: string
+        default: ''
+      upstream_infras_version:
+        description: 'Optional upstream NpOn.Core.Infras package version override'
+        required: false
+        type: string
+        default: ''
+      upstream_platform_version:
+        description: 'Optional upstream NpOn.Platform package version override'
+        required: false
+        type: string
+        default: ''
+      upstream_npon_version:
+        description: 'Optional fallback upstream NpOn.* version override when per-repo inputs are omitted'
+        required: false
+        type: string
+        default: ''
+      pack_contract_packages:
+        description: 'Opt-in packing of V3 shared contract NuGet packages (.nupkg/.snupkg)'
+        required: false
+        type: boolean
+        default: false
+      push_contract_packages:
+        description: 'Push packed V3 shared contract packages to GitHub Packages (requires pack_contract_packages)'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -27,8 +57,13 @@ jobs:
       solution_path: NpOn.Net.V3.slnx
       dotnet_version: '10.0.x'
       configuration: Release
-      pack_packages: false
-      push_packages: false
+      verify_query_catalogs: true
+      pack_packages: ${{ inputs.pack_contract_packages || false }}
+      push_packages: ${{ inputs.push_contract_packages || false }}
+      package_version: ${{ inputs.package_version || '' }}
+      upstream_core_version: ${{ inputs.upstream_core_version || '' }}
+      upstream_infras_version: ${{ inputs.upstream_infras_version || '' }}
+      upstream_platform_version: ${{ inputs.upstream_platform_version || '' }}
       upstream_npon_version: ${{ inputs.upstream_npon_version || '' }}
     secrets: inherit
 
@@ -43,7 +78,10 @@ jobs:
       SHOULD_PUSH: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))) || (github.event_name == 'pull_request' && github.event.pull_request.merged == true) || contains(github.event.head_commit.message, 'buildci') }}
       NPON_NUGET_USER: ${{ github.actor }}
       NPON_NUGET_TOKEN: ${{ secrets.NUGET_TOKEN || github.token }}
-      UPSTREAM_VERSION: ${{ inputs.upstream_npon_version || '' }}
+      APP_VERSION: ${{ inputs.package_version || '' }}
+      UPSTREAM_CORE_VERSION: ${{ inputs.upstream_core_version || inputs.upstream_npon_version || '' }}
+      UPSTREAM_INFRAS_VERSION: ${{ inputs.upstream_infras_version || inputs.upstream_npon_version || '' }}
+      UPSTREAM_PLATFORM_VERSION: ${{ inputs.upstream_platform_version || inputs.upstream_npon_version || '' }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -54,42 +92,114 @@ jobs:
           dotnet-version: '10.0.x'
           include-prerelease: true
 
-      - name: Configure Authenticated GitHub Packages Source
+      - name: Generate Ephemeral Authenticated NuGet Config (Outside Git Tree)
+        id: nugetcfg
         shell: bash
         run: |
           set -euo pipefail
           OWNER_LOWER="$(printf '%s' "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')"
           SOURCE_URL="https://nuget.pkg.github.com/${OWNER_LOWER}/index.json"
           echo "OWNER_LOWER=${OWNER_LOWER}" >> "${GITHUB_ENV}"
+          echo "NUGET_SOURCE_URL=${SOURCE_URL}" >> "${GITHUB_ENV}"
+
+          CI_CONFIG="${RUNNER_TEMP}/npon-ci-nuget.config"
           if [ -n "${NPON_NUGET_TOKEN}" ]; then
-            dotnet nuget remove source npon-github --configfile NuGet.Config >/dev/null 2>&1 || true
-            dotnet nuget add source "${SOURCE_URL}" \
-              --name npon-github \
-              --username "${NPON_NUGET_USER}" \
-              --password "${NPON_NUGET_TOKEN}" \
-              --store-password-in-clear-text \
-              --configfile NuGet.Config >/dev/null
-            dotnet nuget enable source npon-github --configfile NuGet.Config >/dev/null 2>&1 || true
+            cat > "${CI_CONFIG}" <<EOF
+          <?xml version="1.0" encoding="utf-8"?>
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+              <add key="npon-github" value="${SOURCE_URL}" />
+            </packageSources>
+            <packageSourceCredentials>
+              <npon-github>
+                <add key="Username" value="%NPON_NUGET_USER%" />
+                <add key="ClearTextPassword" value="%NPON_NUGET_TOKEN%" />
+              </npon-github>
+            </packageSourceCredentials>
+            <packageSourceMapping>
+              <packageSource key="npon-github">
+                <package pattern="NpOn.*" />
+              </packageSource>
+              <packageSource key="nuget.org">
+                <package pattern="*" />
+              </packageSource>
+            </packageSourceMapping>
+          </configuration>
+          EOF
+          else
+            cat > "${CI_CONFIG}" <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+            </packageSources>
+            <packageSourceMapping>
+              <packageSource key="nuget.org">
+                <package pattern="*" />
+              </packageSource>
+            </packageSourceMapping>
+          </configuration>
+          EOF
           fi
+          echo "config_path=${CI_CONFIG}" >> "${GITHUB_OUTPUT}"
+
+      - name: Verify SQLite Query Catalogs
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/build-query-catalogs.sh --verify-only
 
       - name: Restore Solution
         shell: bash
+        env:
+          CI_NUGET_CONFIG: ${{ steps.nugetcfg.outputs.config_path }}
         run: |
           set -euo pipefail
-          EXTRA_PROPS=()
-          if [ -n "${UPSTREAM_VERSION}" ]; then
-            EXTRA_PROPS+=("-p:NpOnPackageVersion=${UPSTREAM_VERSION}")
-            EXTRA_PROPS+=("-p:NpOnCoreVersion=${UPSTREAM_VERSION}")
-            EXTRA_PROPS+=("-p:NpOnCoreInfrasVersion=${UPSTREAM_VERSION}")
-            EXTRA_PROPS+=("-p:NpOnPlatformVersion=${UPSTREAM_VERSION}")
+          UPSTREAM_PROPS=()
+          if [ -n "${UPSTREAM_CORE_VERSION}" ]; then
+            UPSTREAM_PROPS+=("-p:NpOnCoreVersion=${UPSTREAM_CORE_VERSION}")
           fi
-          dotnet restore NpOn.Net.V3.slnx -p:UseLocalProjectReferences=false "${EXTRA_PROPS[@]}"
+          if [ -n "${UPSTREAM_INFRAS_VERSION}" ]; then
+            UPSTREAM_PROPS+=("-p:NpOnCoreInfrasVersion=${UPSTREAM_INFRAS_VERSION}")
+          fi
+          if [ -n "${UPSTREAM_PLATFORM_VERSION}" ]; then
+            UPSTREAM_PROPS+=("-p:NpOnPlatformVersion=${UPSTREAM_PLATFORM_VERSION}")
+          fi
+          dotnet restore NpOn.Net.V3.slnx \
+            --configfile "${CI_NUGET_CONFIG}" \
+            -p:UseLocalProjectReferences=false \
+            -p:NpOnDisableLocalFeed=true \
+            "${UPSTREAM_PROPS[@]}"
 
-      - name: Build SQLite Query Catalogs
+      - name: Verify Standalone Dockerfiles (BuildKit)
         shell: bash
+        env:
+          DOCKER_BUILDKIT: "1"
         run: |
           set -euo pipefail
-          bash scripts/build-query-catalogs.sh
+          DOCKER_ARGS=(
+            "--secret" "id=npon_nuget_token,env=NPON_NUGET_TOKEN"
+            "--build-arg" "NPON_NUGET_USER=${NPON_NUGET_USER}"
+            "--build-arg" "NUGET_SOURCE_URL=${NUGET_SOURCE_URL}"
+          )
+          if [ -n "${APP_VERSION}" ]; then
+            DOCKER_ARGS+=("--build-arg" "NPON_PACKAGE_VERSION=${APP_VERSION}")
+          fi
+          if [ -n "${UPSTREAM_CORE_VERSION}" ]; then
+            DOCKER_ARGS+=("--build-arg" "NPON_CORE_VERSION=${UPSTREAM_CORE_VERSION}")
+          fi
+          if [ -n "${UPSTREAM_INFRAS_VERSION}" ]; then
+            DOCKER_ARGS+=("--build-arg" "NPON_INFRAS_VERSION=${UPSTREAM_INFRAS_VERSION}")
+          fi
+          if [ -n "${UPSTREAM_PLATFORM_VERSION}" ]; then
+            DOCKER_ARGS+=("--build-arg" "NPON_PLATFORM_VERSION=${UPSTREAM_PLATFORM_VERSION}")
+          fi
+          docker build "${DOCKER_ARGS[@]}" -f src/Gateways/NpOn.SSO/Dockerfile -t npon-v3-sso:ci-verify .
+          docker build "${DOCKER_ARGS[@]}" -f src/Services/Account/Service/NpOn.AccountService/Dockerfile -t npon-v3-account:ci-verify .
+          docker build "${DOCKER_ARGS[@]}" -f src/Services/Tracker/Service/NpOn.TrackerService/Dockerfile -t npon-v3-tracker:ci-verify .
 
       - name: Log in to GitHub Container Registry (GHCR)
         if: env.SHOULD_PUSH == 'true'
@@ -103,12 +213,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          EXTRA_PROPS=()
-          if [ -n "${UPSTREAM_VERSION}" ]; then
-            EXTRA_PROPS+=("-p:NpOnPackageVersion=${UPSTREAM_VERSION}")
-            EXTRA_PROPS+=("-p:NpOnCoreVersion=${UPSTREAM_VERSION}")
-            EXTRA_PROPS+=("-p:NpOnCoreInfrasVersion=${UPSTREAM_VERSION}")
-            EXTRA_PROPS+=("-p:NpOnPlatformVersion=${UPSTREAM_VERSION}")
+          UPSTREAM_PROPS=()
+          if [ -n "${APP_VERSION}" ]; then
+            UPSTREAM_PROPS+=("-p:Version=${APP_VERSION}" "-p:PackageVersion=${APP_VERSION}")
+          fi
+          if [ -n "${UPSTREAM_CORE_VERSION}" ]; then
+            UPSTREAM_PROPS+=("-p:NpOnCoreVersion=${UPSTREAM_CORE_VERSION}")
+          fi
+          if [ -n "${UPSTREAM_INFRAS_VERSION}" ]; then
+            UPSTREAM_PROPS+=("-p:NpOnCoreInfrasVersion=${UPSTREAM_INFRAS_VERSION}")
+          fi
+          if [ -n "${UPSTREAM_PLATFORM_VERSION}" ]; then
+            UPSTREAM_PROPS+=("-p:NpOnPlatformVersion=${UPSTREAM_PLATFORM_VERSION}")
           fi
           SHORT_SHA="${GITHUB_SHA:0:8}"
           declare -A SERVICES=(
@@ -123,7 +239,8 @@ jobs:
               dotnet publish "${csproj}" \
                 -t:PublishContainer -c Release --no-restore \
                 -p:UseLocalProjectReferences=false \
-                "${EXTRA_PROPS[@]}" \
+                -p:NpOnDisableLocalFeed=true \
+                "${UPSTREAM_PROPS[@]}" \
                 -p:ContainerBaseImage=mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled \
                 -p:ContainerRegistry=ghcr.io \
                 -p:ContainerRepository="${OWNER_LOWER}/${image_name}" \
@@ -133,7 +250,8 @@ jobs:
               dotnet publish "${csproj}" \
                 -t:PublishContainer -c Release --no-restore \
                 -p:UseLocalProjectReferences=false \
-                "${EXTRA_PROPS[@]}" \
+                -p:NpOnDisableLocalFeed=true \
+                "${UPSTREAM_PROPS[@]}" \
                 -p:ContainerBaseImage=mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled \
                 -p:ContainerArchiveOutputPath="artifacts/containers/${image_name}.tar.gz" \
                 -p:ContainerImageTag="ci-${SHORT_SHA}"

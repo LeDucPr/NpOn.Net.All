@@ -4,13 +4,14 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using NpOn.Security.Jwt;
 using NpOn.Security.Jwt.Options;
 
-namespace NpOn.Security.Jwt.Services;
+namespace NpOn.Security.EdgeSync.Services;
 
 /// <summary>
-/// Default HTTP <see cref="IEdgeAuthSnapshotClient"/> calling <see cref="EdgeSecurityOptions.SnapshotUri"/>
-/// over an inter-service authenticated <see cref="HttpClient"/>. Returns <c>null</c> cleanly when unconfigured.
+/// Optional HTTP <see cref="IEdgeAuthSnapshotClient"/> calling <see cref="EdgeSecurityOptions.SnapshotUri"/>
+/// over a named <see cref="HttpClient"/>. Returns <c>null</c> cleanly when unconfigured.
 /// </summary>
 public sealed class HttpEdgeAuthSnapshotClient(
     IHttpClientFactory httpClientFactory,
@@ -26,6 +27,8 @@ public sealed class HttpEdgeAuthSnapshotClient(
 
     private readonly ILogger<HttpEdgeAuthSnapshotClient> _logger =
         logger ?? NullLogger<HttpEdgeAuthSnapshotClient>.Instance;
+
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(securityOptions.CurrentValue.SnapshotUri);
 
     public async Task<EdgeAuthSnapshotModel?> FetchSnapshotAsync(
         long? knownCatalogVersion = null,
@@ -79,9 +82,11 @@ public sealed class HttpEdgeAuthSnapshotClient(
 }
 
 /// <summary>
-/// Reusable DAG-clean background service hydrating <see cref="ITokenRevocationCache"/> and
+/// Reusable DAG-clean <see cref="BackgroundService"/> hydrating <see cref="ITokenRevocationCache"/> and
 /// <see cref="IEdgePermissionEvaluator"/> via <see cref="IEdgeAuthSnapshotClient"/> and optional
-/// <see cref="IEdgeAuthInvalidationTransport"/>. No-ops cleanly when neither is configured.
+/// <see cref="IEdgeAuthInvalidationTransport"/>. Uses <see cref="BackgroundService"/> shutdown token lifecycle
+/// (never linked to <c>IHostedService.StartAsync</c>'s startup cancellation token) and capability checks
+/// (<see cref="IEdgeAuthSnapshotClient.IsConfigured"/>) so decorators work seamlessly.
 /// </summary>
 public sealed class EdgeAuthSyncHostedService(
     ITokenRevocationCache revocationCache,
@@ -90,58 +95,41 @@ public sealed class EdgeAuthSyncHostedService(
     IOptions<EdgeSecurityOptions> securityOptions,
     ILogger<EdgeAuthSyncHostedService>? logger = null,
     IEdgeAuthSnapshotClient? snapshotClient = null,
-    IEdgeAuthInvalidationTransport? invalidationTransport = null) : IHostedService, IDisposable, IAsyncDisposable
+    IEdgeAuthInvalidationTransport? invalidationTransport = null,
+    IHostApplicationLifetime? hostApplicationLifetime = null) : BackgroundService
 {
     private readonly SemaphoreSlim _syncLock = new(1, 1);
     private readonly ILogger<EdgeAuthSyncHostedService> _logger =
         logger ?? NullLogger<EdgeAuthSyncHostedService>.Instance;
 
-    private CancellationTokenSource? _cts;
-    private Task? _syncLoopTask;
-    private Task? _transportTask;
     private int _disposed;
 
-    public Task StartAsync(CancellationToken cancellationToken)
+    public override Task StartAsync(CancellationToken cancellationToken)
     {
-        _cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        CancellationToken runToken = _cts.Token;
+        cancellationToken.ThrowIfCancellationRequested();
+        // NEVER link long-running sync/transport loops to IHostedService.StartAsync's startup abort token.
+        CancellationToken lifecycleToken = hostApplicationLifetime?.ApplicationStopping ?? CancellationToken.None;
+        return base.StartAsync(lifecycleToken);
+    }
 
-        bool hasConfiguredSnapshotUri = !string.IsNullOrWhiteSpace(securityOptions.Value.SnapshotUri);
-        bool hasCustomSnapshotClient = snapshotClient is not null && snapshotClient is not HttpEdgeAuthSnapshotClient;
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        var runningLoops = new List<Task>(2);
 
-        if (hasConfiguredSnapshotUri || hasCustomSnapshotClient)
+        if (snapshotClient is { IsConfigured: true })
         {
-            _syncLoopTask = Task.Run(() => RunSnapshotSyncLoopAsync(runToken), runToken);
+            runningLoops.Add(Task.Run(() => RunSnapshotSyncLoopAsync(stoppingToken), stoppingToken));
         }
 
         if (invalidationTransport is not null)
         {
-            _transportTask = Task.Run(
-                () => RunTransportLoopAsync(runToken),
-                runToken);
+            runningLoops.Add(Task.Run(() => RunTransportLoopAsync(stoppingToken), stoppingToken));
         }
 
-        return Task.CompletedTask;
-    }
+        if (runningLoops.Count == 0)
+            return;
 
-    public async Task StopAsync(CancellationToken cancellationToken)
-    {
-        if (_cts is not null)
-        {
-            try { await _cts.CancelAsync().ConfigureAwait(false); } catch { }
-        }
-
-        if (_syncLoopTask is not null)
-        {
-            await Task.WhenAny(_syncLoopTask, Task.Delay(TimeSpan.FromSeconds(3), cancellationToken))
-                .ConfigureAwait(false);
-        }
-
-        if (_transportTask is not null)
-        {
-            await Task.WhenAny(_transportTask, Task.Delay(TimeSpan.FromSeconds(3), cancellationToken))
-                .ConfigureAwait(false);
-        }
+        await Task.WhenAll(runningLoops).ConfigureAwait(false);
     }
 
     public async Task<bool> SyncSnapshotOnceAsync(CancellationToken cancellationToken = default)
@@ -190,12 +178,12 @@ public sealed class EdgeAuthSyncHostedService(
         }
     }
 
-    private async Task RunSnapshotSyncLoopAsync(CancellationToken cancellationToken)
+    private async Task RunSnapshotSyncLoopAsync(CancellationToken stoppingToken)
     {
         int retryDelaySeconds = 2;
-        while (!cancellationToken.IsCancellationRequested)
+        while (!stoppingToken.IsCancellationRequested)
         {
-            bool synced = await SyncSnapshotOnceAsync(cancellationToken).ConfigureAwait(false);
+            bool synced = await SyncSnapshotOnceAsync(stoppingToken).ConfigureAwait(false);
             int maxStaleSeconds = Math.Max(1, securityOptions.Value.MaxStaleWindowSeconds);
             int refreshIntervalSeconds = Math.Clamp(Math.Max(1, maxStaleSeconds / 2), 1, 120);
 
@@ -204,7 +192,7 @@ public sealed class EdgeAuthSyncHostedService(
 
             try
             {
-                await Task.Delay(TimeSpan.FromSeconds(waitSeconds), cancellationToken).ConfigureAwait(false);
+                await Task.Delay(TimeSpan.FromSeconds(waitSeconds), stoppingToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -213,7 +201,7 @@ public sealed class EdgeAuthSyncHostedService(
         }
     }
 
-    private async Task RunTransportLoopAsync(CancellationToken cancellationToken)
+    private async Task RunTransportLoopAsync(CancellationToken stoppingToken)
     {
         if (invalidationTransport is null)
             return;
@@ -223,9 +211,9 @@ public sealed class EdgeAuthSyncHostedService(
             await invalidationTransport.RunAsync(
                 invalidationSubscriber.HandleInvalidationAsync,
                 SyncSnapshotOnceAsync,
-                cancellationToken).ConfigureAwait(false);
+                stoppingToken).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
         }
         catch (Exception ex)
@@ -234,31 +222,13 @@ public sealed class EdgeAuthSyncHostedService(
         }
     }
 
-    public void Dispose()
+    public override void Dispose()
     {
-        if (Interlocked.Exchange(ref _disposed, 1) != 0)
-            return;
-
-        if (_cts is not null)
+        if (Interlocked.Exchange(ref _disposed, 1) == 0)
         {
-            try { _cts.Cancel(); } catch { }
-            _cts.Dispose();
+            _syncLock.Dispose();
         }
 
-        _syncLock.Dispose();
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        if (Interlocked.Exchange(ref _disposed, 1) != 0)
-            return;
-
-        if (_cts is not null)
-        {
-            try { await _cts.CancelAsync().ConfigureAwait(false); } catch { }
-            _cts.Dispose();
-        }
-
-        _syncLock.Dispose();
+        base.Dispose();
     }
 }

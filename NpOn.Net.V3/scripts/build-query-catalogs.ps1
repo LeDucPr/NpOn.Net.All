@@ -38,21 +38,28 @@ function Resolve-PythonSqlite {
     return $null
 }
 
+# Expected catalog baselines (EDb enum values from NpOn.Core: Postgres=3, ClickHouse=9).
+# Update these constants whenever queries are added/removed in the corresponding *.seed.sql file.
+$dbTypePostgres = 3
+$dbTypeClickHouse = 9
+$expectedAccountQueryCount = 21
+$expectedTrackerQueryCount = 3
+
 $v3Root = Split-Path -Parent $PSScriptRoot
 $catalogs = @(
     @{
         Name = "AccountService"
         Seed = [System.IO.Path]::Combine($v3Root, "src/Services/Account/StorageAdapter/NpOn.AccountStorageAdapter/Catalog/account_queries.seed.sql")
         Db = [System.IO.Path]::Combine($v3Root, "src/Services/Account/StorageAdapter/NpOn.AccountStorageAdapter/Catalog/account_queries.db")
-        ExpectedCount = 21
-        ExpectedDbType = 3
+        ExpectedCount = $expectedAccountQueryCount
+        ExpectedDbType = $dbTypePostgres
     },
     @{
         Name = "TrackerService"
         Seed = [System.IO.Path]::Combine($v3Root, "src/Services/Tracker/StorageAdapter/NpOn.TrackerStorageAdapter/Catalog/tracker_queries.seed.sql")
         Db = [System.IO.Path]::Combine($v3Root, "src/Services/Tracker/StorageAdapter/NpOn.TrackerStorageAdapter/Catalog/tracker_queries.db")
-        ExpectedCount = 3
-        ExpectedDbType = 9
+        ExpectedCount = $expectedTrackerQueryCount
+        ExpectedDbType = $dbTypeClickHouse
     }
 )
 
@@ -174,18 +181,17 @@ def main():
         seed_sql = f.read()
 
     built_utc = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    # Atomicity is guaranteed by building into tmp_db and moving only after verify_db() succeeds.
     conn = sqlite3.connect(tmp_db, isolation_level=None)
     try:
         conn.execute("PRAGMA foreign_keys = ON;")
         conn.execute("PRAGMA journal_mode = DELETE;")
         conn.executescript(SCHEMA_SQL)
-        conn.execute("BEGIN;")
         conn.executescript(seed_sql)
         conn.execute(
             "INSERT OR REPLACE INTO catalog_metadata (schema_version, seed_sha256, built_utc) VALUES ('1', ?, ?);",
             (expected_sha, built_utc)
         )
-        conn.commit()
     finally:
         conn.close()
 

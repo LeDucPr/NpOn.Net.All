@@ -15,7 +15,7 @@ public sealed class Int64Block : INpOnBlock
     public long[] Buffer;
     public bool[]? NullMask;
     private readonly int _rowCount;
-    private bool _disposed;
+    private int _disposed;
 
     public int RowCount => _rowCount;
     public Type ClrType => typeof(long);
@@ -26,8 +26,16 @@ public sealed class Int64Block : INpOnBlock
         Buffer = ArrayPool<long>.Shared.Rent(rowCount);
         if (hasNulls)
         {
-            NullMask = ArrayPool<bool>.Shared.Rent(rowCount);
-            Array.Clear(NullMask, 0, NullMask.Length);
+            try
+            {
+                NullMask = ArrayPool<bool>.Shared.Rent(rowCount);
+                Array.Clear(NullMask, 0, NullMask.Length);
+            }
+            catch
+            {
+                ArrayPool<long>.Shared.Return(Buffer);
+                throw;
+            }
         }
     }
 
@@ -36,8 +44,7 @@ public sealed class Int64Block : INpOnBlock
 
     public void Dispose()
     {
-        if (_disposed) return;
-        _disposed = true;
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         ArrayPool<long>.Shared.Return(Buffer);
         if (NullMask != null)
             ArrayPool<bool>.Shared.Return(NullMask, clearArray: true);
@@ -49,7 +56,7 @@ public sealed class Int32Block : INpOnBlock
     public int[] Buffer;
     public bool[]? NullMask;
     private readonly int _rowCount;
-    private bool _disposed;
+    private int _disposed;
 
     public int RowCount => _rowCount;
     public Type ClrType => typeof(int);
@@ -60,8 +67,16 @@ public sealed class Int32Block : INpOnBlock
         Buffer = ArrayPool<int>.Shared.Rent(rowCount);
         if (hasNulls)
         {
-            NullMask = ArrayPool<bool>.Shared.Rent(rowCount);
-            Array.Clear(NullMask, 0, NullMask.Length);
+            try
+            {
+                NullMask = ArrayPool<bool>.Shared.Rent(rowCount);
+                Array.Clear(NullMask, 0, NullMask.Length);
+            }
+            catch
+            {
+                ArrayPool<int>.Shared.Return(Buffer);
+                throw;
+            }
         }
     }
 
@@ -70,8 +85,7 @@ public sealed class Int32Block : INpOnBlock
 
     public void Dispose()
     {
-        if (_disposed) return;
-        _disposed = true;
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         ArrayPool<int>.Shared.Return(Buffer);
         if (NullMask != null)
             ArrayPool<bool>.Shared.Return(NullMask, clearArray: true);
@@ -83,7 +97,7 @@ public sealed class DoubleBlock : INpOnBlock
     public double[] Buffer;
     public bool[]? NullMask;
     private readonly int _rowCount;
-    private bool _disposed;
+    private int _disposed;
 
     public int RowCount => _rowCount;
     public Type ClrType => typeof(double);
@@ -94,8 +108,16 @@ public sealed class DoubleBlock : INpOnBlock
         Buffer = ArrayPool<double>.Shared.Rent(rowCount);
         if (hasNulls)
         {
-            NullMask = ArrayPool<bool>.Shared.Rent(rowCount);
-            Array.Clear(NullMask, 0, NullMask.Length);
+            try
+            {
+                NullMask = ArrayPool<bool>.Shared.Rent(rowCount);
+                Array.Clear(NullMask, 0, NullMask.Length);
+            }
+            catch
+            {
+                ArrayPool<double>.Shared.Return(Buffer);
+                throw;
+            }
         }
     }
 
@@ -104,8 +126,7 @@ public sealed class DoubleBlock : INpOnBlock
 
     public void Dispose()
     {
-        if (_disposed) return;
-        _disposed = true;
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         ArrayPool<double>.Shared.Return(Buffer);
         if (NullMask != null)
             ArrayPool<bool>.Shared.Return(NullMask, clearArray: true);
@@ -117,7 +138,7 @@ public sealed class GuidBlock : INpOnBlock
     public Guid[] Buffer;
     public bool[]? NullMask;
     private readonly int _rowCount;
-    private bool _disposed;
+    private int _disposed;
 
     public int RowCount => _rowCount;
     public Type ClrType => typeof(Guid);
@@ -128,8 +149,16 @@ public sealed class GuidBlock : INpOnBlock
         Buffer = ArrayPool<Guid>.Shared.Rent(rowCount);
         if (hasNulls)
         {
-            NullMask = ArrayPool<bool>.Shared.Rent(rowCount);
-            Array.Clear(NullMask, 0, NullMask.Length);
+            try
+            {
+                NullMask = ArrayPool<bool>.Shared.Rent(rowCount);
+                Array.Clear(NullMask, 0, NullMask.Length);
+            }
+            catch
+            {
+                ArrayPool<Guid>.Shared.Return(Buffer);
+                throw;
+            }
         }
     }
 
@@ -138,8 +167,7 @@ public sealed class GuidBlock : INpOnBlock
 
     public void Dispose()
     {
-        if (_disposed) return;
-        _disposed = true;
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         ArrayPool<Guid>.Shared.Return(Buffer);
         if (NullMask != null)
             ArrayPool<bool>.Shared.Return(NullMask, clearArray: true);
@@ -151,7 +179,7 @@ public sealed class DateTimeBlock : INpOnBlock
     public DateTime[] Buffer;
     public bool[]? NullMask;
     private readonly int _rowCount;
-    private bool _disposed;
+    private int _disposed;
 
     public int RowCount => _rowCount;
     public Type ClrType => typeof(DateTime);
@@ -162,8 +190,16 @@ public sealed class DateTimeBlock : INpOnBlock
         Buffer = ArrayPool<DateTime>.Shared.Rent(rowCount);
         if (hasNulls)
         {
-            NullMask = ArrayPool<bool>.Shared.Rent(rowCount);
-            Array.Clear(NullMask, 0, NullMask.Length);
+            try
+            {
+                NullMask = ArrayPool<bool>.Shared.Rent(rowCount);
+                Array.Clear(NullMask, 0, NullMask.Length);
+            }
+            catch
+            {
+                ArrayPool<DateTime>.Shared.Return(Buffer);
+                throw;
+            }
         }
     }
 
@@ -172,8 +208,7 @@ public sealed class DateTimeBlock : INpOnBlock
 
     public void Dispose()
     {
-        if (_disposed) return;
-        _disposed = true;
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         ArrayPool<DateTime>.Shared.Return(Buffer);
         if (NullMask != null)
             ArrayPool<bool>.Shared.Return(NullMask, clearArray: true);
@@ -185,7 +220,7 @@ public sealed class BooleanBlock : INpOnBlock
     public bool[] Buffer;
     public bool[]? NullMask;
     private readonly int _rowCount;
-    private bool _disposed;
+    private int _disposed;
 
     public int RowCount => _rowCount;
     public Type ClrType => typeof(bool);
@@ -196,8 +231,16 @@ public sealed class BooleanBlock : INpOnBlock
         Buffer = ArrayPool<bool>.Shared.Rent(rowCount);
         if (hasNulls)
         {
-            NullMask = ArrayPool<bool>.Shared.Rent(rowCount);
-            Array.Clear(NullMask, 0, NullMask.Length);
+            try
+            {
+                NullMask = ArrayPool<bool>.Shared.Rent(rowCount);
+                Array.Clear(NullMask, 0, NullMask.Length);
+            }
+            catch
+            {
+                ArrayPool<bool>.Shared.Return(Buffer);
+                throw;
+            }
         }
     }
 
@@ -206,8 +249,7 @@ public sealed class BooleanBlock : INpOnBlock
 
     public void Dispose()
     {
-        if (_disposed) return;
-        _disposed = true;
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         ArrayPool<bool>.Shared.Return(Buffer);
         if (NullMask != null)
             ArrayPool<bool>.Shared.Return(NullMask, clearArray: true);
@@ -218,7 +260,7 @@ public sealed class StringBlock : INpOnBlock
 {
     public string?[] Buffer;
     private readonly int _rowCount;
-    private bool _disposed;
+    private int _disposed;
 
     public int RowCount => _rowCount;
     public Type ClrType => typeof(string);
@@ -234,8 +276,7 @@ public sealed class StringBlock : INpOnBlock
 
     public void Dispose()
     {
-        if (_disposed) return;
-        _disposed = true;
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         ArrayPool<string?>.Shared.Return(Buffer, clearArray: true);
     }
 }
@@ -244,7 +285,7 @@ public sealed class ObjectBlock : INpOnBlock
 {
     public object?[] Buffer;
     private readonly int _rowCount;
-    private bool _disposed;
+    private int _disposed;
 
     public int RowCount => _rowCount;
     public Type ClrType => typeof(object);
@@ -260,8 +301,7 @@ public sealed class ObjectBlock : INpOnBlock
 
     public void Dispose()
     {
-        if (_disposed) return;
-        _disposed = true;
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         ArrayPool<object?>.Shared.Return(Buffer, clearArray: true);
     }
 }

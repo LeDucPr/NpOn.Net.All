@@ -154,7 +154,13 @@ public class CassandraResultSetWrapper : NpOnWrapperResult, INpOnTableWrapper
     private HashSet<string>? _primaryKeyColumns;
     private List<object[]>? _legacyRawData;
 
-    public Action<CassandraResultSetWrapper>? ReturnToPool { get; set; }
+    private Action<CassandraResultSetWrapper>? _returnToPool;
+
+    public Action<CassandraResultSetWrapper>? ReturnToPool
+    {
+        get => Volatile.Read(ref _returnToPool);
+        set => Volatile.Write(ref _returnToPool, value);
+    }
 
     public IReadOnlyDictionary<string, int>? NameToIndexMap => _nameToIndexMap;
     public object?[]? FlatData => _rentedFlatBuffer;
@@ -254,7 +260,7 @@ public class CassandraResultSetWrapper : NpOnWrapperResult, INpOnTableWrapper
                     int newCapacity = _rentedFlatBuffer.Length * 2;
                     var newBuffer = ArrayPool<object?>.Shared.Rent(newCapacity);
                     Array.Copy(_rentedFlatBuffer, 0, newBuffer, 0, flatIdx);
-                    ArrayPool<object?>.Shared.Return(_rentedFlatBuffer);
+                    ArrayPool<object?>.Shared.Return(_rentedFlatBuffer, clearArray: true);
                     _rentedFlatBuffer = newBuffer;
                 }
 
@@ -272,7 +278,7 @@ public class CassandraResultSetWrapper : NpOnWrapperResult, INpOnTableWrapper
         {
             if (_rentedFlatBuffer != null)
             {
-                ArrayPool<object?>.Shared.Return(_rentedFlatBuffer);
+                ArrayPool<object?>.Shared.Return(_rentedFlatBuffer, clearArray: true);
                 _rentedFlatBuffer = null;
             }
             _flatCount = 0;
@@ -285,7 +291,7 @@ public class CassandraResultSetWrapper : NpOnWrapperResult, INpOnTableWrapper
     {
         if (_rentedFlatBuffer != null)
         {
-            ArrayPool<object?>.Shared.Return(_rentedFlatBuffer);
+            ArrayPool<object?>.Shared.Return(_rentedFlatBuffer, clearArray: true);
             _rentedFlatBuffer = null;
         }
         _flatCount = 0;
@@ -342,7 +348,8 @@ public class CassandraResultSetWrapper : NpOnWrapperResult, INpOnTableWrapper
 
     public override void Dispose()
     {
+        var returnToPool = Interlocked.Exchange(ref _returnToPool, null);
         Reset();
-        ReturnToPool?.Invoke(this);
+        returnToPool?.Invoke(this);
     }
 }

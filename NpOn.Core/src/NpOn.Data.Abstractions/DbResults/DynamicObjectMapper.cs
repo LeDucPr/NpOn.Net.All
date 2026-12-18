@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
 using System.Reflection;
 using System.Reflection.Emit;
+using System.Runtime.CompilerServices;
+using System.Text;
 using Common.Extensions.NpOn.ICommonDb.DbResults.Extensions;
 
 namespace Common.Extensions.NpOn.ICommonDb.DbResults;
@@ -10,16 +12,66 @@ namespace Common.Extensions.NpOn.ICommonDb.DbResults;
 /// </summary>
 public static class DynamicObjectMapper
 {
+    // L1 zero-alloc per-T reference cache keyed by columnNames object identity
+    private static class RefCache<T> where T : class, new()
+    {
+        public sealed class MruEntry(IReadOnlyList<string> columns, Func<NpOnWrapperResult, int, T> mapper)
+        {
+            public readonly WeakReference<IReadOnlyList<string>> ColumnsRef = new(columns);
+            public readonly Func<NpOnWrapperResult, int, T> Mapper = mapper;
+        }
+
+        public static MruEntry? LastEntry;
+        public static readonly ConditionalWeakTable<IReadOnlyList<string>, Func<NpOnWrapperResult, int, T>> Table = new();
+    }
+
+    // L2 structural cache keyed by length-prefixed collision-free schema signature
     private static readonly ConcurrentDictionary<(Type TargetType, string Signature), Delegate> MapperCache = new();
 
     public static Func<NpOnWrapperResult, int, T> GetOrCreateRowMapper<T>(IReadOnlyList<string> columnNames)
         where T : class, new()
     {
         ArgumentNullException.ThrowIfNull(columnNames);
-        string signature = string.Join('|', columnNames);
-        return (Func<NpOnWrapperResult, int, T>)MapperCache.GetOrAdd(
+
+        var last = Volatile.Read(ref RefCache<T>.LastEntry);
+        if (last != null && last.ColumnsRef.TryGetTarget(out var lastColumns) && ReferenceEquals(lastColumns, columnNames))
+        {
+            return last.Mapper;
+        }
+
+        return GetOrCreateRowMapperSlow<T>(columnNames);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Func<NpOnWrapperResult, int, T> GetOrCreateRowMapperSlow<T>(IReadOnlyList<string> columnNames)
+        where T : class, new()
+    {
+        if (RefCache<T>.Table.TryGetValue(columnNames, out var cached))
+        {
+            Volatile.Write(ref RefCache<T>.LastEntry, new RefCache<T>.MruEntry(columnNames, cached));
+            return cached;
+        }
+
+        string signature = BuildSignature(columnNames);
+        var mapper = (Func<NpOnWrapperResult, int, T>)MapperCache.GetOrAdd(
             (typeof(T), signature),
-            _ => CompileMapper<T>(columnNames));
+            static (_, cols) => CompileMapper<T>(cols),
+            columnNames);
+
+        RefCache<T>.Table.AddOrUpdate(columnNames, mapper);
+        Volatile.Write(ref RefCache<T>.LastEntry, new RefCache<T>.MruEntry(columnNames, mapper));
+        return mapper;
+    }
+
+    private static string BuildSignature(IReadOnlyList<string> columnNames)
+    {
+        var sb = new StringBuilder(columnNames.Count * 16);
+        for (int i = 0; i < columnNames.Count; i++)
+        {
+            string col = columnNames[i] ?? string.Empty;
+            sb.Append(col.Length).Append(':').Append(col).Append('|');
+        }
+        return sb.ToString();
     }
 
     public static int CachedMapperCount => MapperCache.Count;
@@ -53,10 +105,14 @@ public static class DynamicObjectMapper
         il.Emit(OpCodes.Newobj, ctor);
         il.Emit(OpCodes.Stloc, instanceLocal);
 
-        Dictionary<string, PropertyInfo> props = targetType
-            .GetProperties(BindingFlags.Public | BindingFlags.Instance)
-            .Where(p => p.CanWrite)
-            .ToDictionary(p => p.Name, p => p, StringComparer.OrdinalIgnoreCase);
+        var props = new Dictionary<string, PropertyInfo>(StringComparer.OrdinalIgnoreCase);
+        foreach (PropertyInfo p in targetType.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        {
+            if (p.CanWrite && p.GetSetMethod(nonPublic: true) != null)
+            {
+                props.TryAdd(p.Name, p);
+            }
+        }
 
         for (int col = 0; col < columnNames.Count; col++)
         {

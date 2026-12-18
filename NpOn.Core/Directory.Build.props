@@ -7,8 +7,8 @@
     <LangVersion>latest</LangVersion>
 
     <VersionPrefix Condition="'$(VersionPrefix)' == ''">3.0.0</VersionPrefix>
-    <Version Condition="'$(NpOnPackageVersion)' != ''">$(NpOnPackageVersion)</Version>
-    <PackageVersion Condition="'$(NpOnPackageVersion)' != ''">$(NpOnPackageVersion)</PackageVersion>
+    <Version Condition="'$(Version)' == '' and '$(NpOnPackageVersion)' != ''">$(NpOnPackageVersion)</Version>
+    <PackageVersion Condition="'$(PackageVersion)' == '' and '$(NpOnPackageVersion)' != ''">$(NpOnPackageVersion)</PackageVersion>
 
     <Deterministic>true</Deterministic>
     <DebugType Condition="'$(DebugType)' == ''">portable</DebugType>

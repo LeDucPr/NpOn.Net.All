@@ -133,10 +133,32 @@ public class RabbitMqConnection : IRabbitMqConnection, IAsyncDisposable, IDispos
         }
     }
 
-    private static async Task BoundedAbortChannelAsync(IChannel? channel)
+    private CancellationTokenSource CreateLinkedDisposeCts(CancellationToken cancellationToken)
+    {
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
+        try
+        {
+            return CancellationTokenSource.CreateLinkedTokenSource(_disposeCts.Token, cancellationToken);
+        }
+        catch (ObjectDisposedException)
+        {
+            throw new ObjectDisposedException(nameof(RabbitMqConnection));
+        }
+    }
+
+    private async Task BoundedAbortChannelAsync(IChannel? channel)
     {
         if (channel == null)
             return;
+
+        try
+        {
+            channel.BasicReturnAsync -= OnChannelBasicReturnAsync;
+        }
+        catch
+        {
+            // Ignore handler detach errors on disposed channels.
+        }
 
         try
         {
@@ -206,7 +228,7 @@ public class RabbitMqConnection : IRabbitMqConnection, IAsyncDisposable, IDispos
         }
     }
 
-    private static async Task SafeBoundedAbortChannelFireAndForgetAsync(IChannel? channel)
+    private async Task SafeBoundedAbortChannelFireAndForgetAsync(IChannel? channel)
     {
         try
         {
@@ -236,7 +258,7 @@ public class RabbitMqConnection : IRabbitMqConnection, IAsyncDisposable, IDispos
             await BoundedAbortConnectionAsync(oldConnection).ConfigureAwait(false);
         }
 
-        using var connectCts = CancellationTokenSource.CreateLinkedTokenSource(_disposeCts.Token, cancellationToken);
+        using var connectCts = CreateLinkedDisposeCts(cancellationToken);
         connectCts.CancelAfter(ConnectTimeoutMs);
 
         var newConnection = await _connectionFactory.CreateConnectionAsync(connectCts.Token).ConfigureAwait(false);
@@ -431,7 +453,7 @@ public class RabbitMqConnection : IRabbitMqConnection, IAsyncDisposable, IDispos
         var options = new CreateChannelOptions(
             publisherConfirmationsEnabled: true,
             publisherConfirmationTrackingEnabled: true);
-        using var createCts = CancellationTokenSource.CreateLinkedTokenSource(_disposeCts.Token, cancellationToken);
+        using var createCts = CreateLinkedDisposeCts(cancellationToken);
         var channel = await conn.CreateChannelAsync(options, createCts.Token).ConfigureAwait(false);
 
         if (IsDisposed || Volatile.Read(ref _connectionGeneration) != connGen)
@@ -607,7 +629,7 @@ public class RabbitMqConnection : IRabbitMqConnection, IAsyncDisposable, IDispos
             publisherConfirmationsEnabled: false,
             publisherConfirmationTrackingEnabled: false,
             consumerDispatchConcurrency: concurrency);
-        using var createCts = CancellationTokenSource.CreateLinkedTokenSource(_disposeCts.Token, cancellationToken);
+        using var createCts = CreateLinkedDisposeCts(cancellationToken);
         return await conn.CreateChannelAsync(options, createCts.Token).ConfigureAwait(false);
     }
 

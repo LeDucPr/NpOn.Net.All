@@ -34,9 +34,12 @@ using NpOn.Grpc.Contracts;
 using NpOn.Grpc.Extensions;
 using NpOn.Grpc.Options;
 using NpOn.Hosting.AspNetCore;
+using NpOn.Security.EdgeSync;
+using NpOn.Security.EdgeSync.Services;
+using NpOn.Security.Grpc;
+using NpOn.Security.Grpc.Interceptors;
 using NpOn.Security.Jwt;
 using NpOn.Security.Jwt.Attributes;
-using NpOn.Security.Jwt.Interceptors;
 using NpOn.Security.Jwt.Middlewares;
 using NpOn.Security.Jwt.Options;
 using NpOn.Security.Jwt.Services;
@@ -113,17 +116,27 @@ public sealed class Milestone3PlatformHardeningTests
     // --- 1. L1 Cache Atomic Swap, Watermark, Out-of-order Rejection, IsCapacityExceeded & Deleted Overload ---
 
     [Fact]
-    public void FailOpenFourArgOverload_MustBeDeletedFromInterfaceAndEvaluator()
+    public async Task SemVerLegacyThreeArgOverload_ExistsAsObsoleteDimShim_AndFailsClosedWithoutExplicitOverride()
     {
         MethodInfo? ifaceMethod = typeof(IEdgePermissionEvaluator).GetMethod(
             nameof(IEdgePermissionEvaluator.IsAuthorizedAsync),
             [typeof(string), typeof(string), typeof(long), typeof(CancellationToken)]);
-        Assert.Null(ifaceMethod);
+        Assert.NotNull(ifaceMethod);
+        Assert.NotNull(ifaceMethod!.GetCustomAttribute<ObsoleteAttribute>());
 
-        MethodInfo? implMethod = typeof(FailClosedEdgePermissionEvaluator).GetMethod(
-            nameof(FailClosedEdgePermissionEvaluator.IsAuthorizedAsync),
-            [typeof(string), typeof(string), typeof(long), typeof(CancellationToken)]);
-        Assert.Null(implMethod);
+        IEdgePermissionEvaluator evaluator = new FailClosedEdgePermissionEvaluator();
+#pragma warning disable CS0618
+        // Fail-closed: zero base/required masks MUST deny when no explicit allow override exists
+        Assert.False(await evaluator.IsAuthorizedAsync("acc-legacy", "account.status.change", tokenPermissionVersion: 1));
+
+        // Explicit allow override still works when perm_ver is fresh
+        await evaluator.InvalidateAccountAsync(
+            "acc-legacy",
+            newPermissionVersion: 2,
+            overrides: new Dictionary<string, bool> { ["account.status.change"] = true });
+        Assert.True(await evaluator.IsAuthorizedAsync("acc-legacy", "account.status.change", tokenPermissionVersion: 2));
+        Assert.False(await evaluator.IsAuthorizedAsync("acc-legacy", "account.status.change", tokenPermissionVersion: 1));
+#pragma warning restore CS0618
     }
 
     [Fact]
@@ -735,6 +748,7 @@ public sealed class Milestone3PlatformHardeningTests
                 o.AuthMode = EInterServiceAuthMode.Jwt;
                 o.ServiceName = "SSO";
             });
+            clientServices.AddNpOnInterServiceHttpClient(HttpEdgeAuthSnapshotClient.HttpClientName);
             clientServices.AddNpOnEdgeAuthSync(configure: o =>
             {
                 o.SnapshotUri = $"{baseAddr}/internal/edge-auth-snapshot";
@@ -813,7 +827,7 @@ public sealed class Milestone3PlatformHardeningTests
                 allowedIdentities: ["SSO"],
                 protectAllNonAnonymousEndpoints: true);
             server.MapPost("/internal/permission-catalog/sync", (HttpContext ctx) =>
-                Results.Ok($"{ctx.Items["AuthMethod"]}:{ctx.Items["ServiceName"]}"));
+                Results.Ok($"{ctx.Items[GrpcAuthHttpContextKeys.AuthMethod]}:{ctx.Items[GrpcAuthHttpContextKeys.ServiceName]}"));
 
             await server.StartAsync();
 

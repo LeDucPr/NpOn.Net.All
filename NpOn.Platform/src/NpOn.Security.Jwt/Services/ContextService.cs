@@ -127,6 +127,9 @@ public class ContextService(
 
     public async ValueTask<bool> HasSigningKeysAsync(CancellationToken cancellationToken = default)
     {
+        if (jwksKeyProvider.HasCachedSigningKeys)
+            return true;
+
         IReadOnlyCollection<SecurityKey> keys = await jwksKeyProvider
             .GetSigningKeysAsync(kid: null, cancellationToken)
             .ConfigureAwait(false);

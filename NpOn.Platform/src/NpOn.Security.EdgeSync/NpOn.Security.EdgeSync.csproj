@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>NpOn.Security.EdgeSync</PackageId>
+    <AssemblyName>NpOn.Security.EdgeSync</AssemblyName>
+    <RootNamespace>NpOn.Security.EdgeSync</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.ServiceModel.Primitives" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../NpOn.Security.Jwt/NpOn.Security.Jwt.csproj" />
+  </ItemGroup>
+
+</Project>

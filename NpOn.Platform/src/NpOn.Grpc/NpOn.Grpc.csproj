@@ -7,6 +7,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="NpOn.Platform.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 
@@ -21,9 +25,6 @@
     <PackageReference Include="protobuf-net.Grpc.Reflection" />
     <PackageReference Include="System.ServiceModel.Primitives" />
     <PackageReference Include="NpOn.Core" />
-    <PackageReference Include="NpOn.Data.Abstractions" />
-    <PackageReference Include="NpOn.Data" />
-    <PackageReference Include="NpOn.Messaging.Abstractions" />
   </ItemGroup>
 
 </Project>

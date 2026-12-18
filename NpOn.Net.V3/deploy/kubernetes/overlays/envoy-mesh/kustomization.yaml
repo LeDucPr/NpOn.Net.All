@@ -4,7 +4,9 @@ kind: Kustomization
 resources:
   - ../local-dev
   - service-accounts.yaml
+  - headless-services.yaml
   - envoy-configmap.yaml
+  - envoy-edge-gateway.yaml
 
 patches:
   - path: envoy-sidecar-patches.yaml

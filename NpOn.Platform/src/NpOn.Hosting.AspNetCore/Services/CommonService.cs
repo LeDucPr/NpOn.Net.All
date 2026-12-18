@@ -1,5 +1,4 @@
 using System.Runtime.CompilerServices;
-using Common.Extensions.NpOn.BaseDbFactory.Saga;
 using Common.Extensions.NpOn.CommonEnums;
 using Common.Extensions.NpOn.CommonScope;
 using Common.Extensions.NpOn.CommonScope.Interfaces;
@@ -196,7 +195,7 @@ public class CommonService(ILogger logger)
                 dataCode != EErrorCode.InternalExceptions)
                 return (dataCode, current.Message);
 
-            if (current is SagaAdapterConflictException ||
+            if (string.Equals(current.GetType().Name, "SagaAdapterConflictException", StringComparison.Ordinal) ||
                 string.Equals(current.GetType().Name, "SagaConcurrencyConflictException", StringComparison.Ordinal))
                 return (EErrorCode.ConcurrencyConflict, current.Message);
 

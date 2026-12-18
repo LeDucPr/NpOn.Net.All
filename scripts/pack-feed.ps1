@@ -23,11 +23,14 @@ if ($KeepVersions -lt 1) {
 
 function Normalize-Slashes {
     param([string]$PathValue)
-    return $PathValue.Replace('\', '/')
+    return $PathValue.Replace('\', '/').TrimEnd('/')
 }
 
 function Get-ContentHash8 {
-    param([string]$RootDir)
+    param(
+        [string]$RootDir,
+        [string]$BuildConfiguration
+    )
     $extensions = @(".cs", ".csproj", ".props", ".targets", ".slnx", ".sql")
     $candidates = New-Object System.Collections.Generic.List[string]
 
@@ -37,12 +40,13 @@ function Get-ContentHash8 {
             continue
         }
         foreach ($file in [System.IO.Directory]::EnumerateFiles($repoDir, "*", [System.IO.SearchOption]::AllDirectories)) {
-            $rel = Normalize-Slashes ($file.Substring($RootDir.Length).TrimStart('\', '/'))
-            if ($rel -match '(^|/)(bin|obj|\.git)(/|$)') {
+            $rel = ($file.Substring($RootDir.Length).TrimStart('\', '/')).Replace('\', '/')
+            if ($rel -match '(^|/)(bin|obj|\.git|tests)(/|$)') {
                 continue
             }
             $ext = [System.IO.Path]::GetExtension($file)
-            if ($extensions -ccontains $ext) {
+            $fileName = [System.IO.Path]::GetFileName($file)
+            if (($extensions -ccontains $ext) -or ($fileName -ceq "README.md")) {
                 $candidates.Add($rel)
             }
         }
@@ -55,6 +59,10 @@ function Get-ContentHash8 {
     $manifestSha = [System.Security.Cryptography.SHA256]::Create()
     $fileSha = [System.Security.Cryptography.SHA256]::Create()
     try {
+        # Include build configuration so Debug and Release never collide in global NuGet cache.
+        $cfgBytes = $utf8.GetBytes(("configuration:" + $BuildConfiguration + "`n"))
+        $null = $manifestSha.TransformBlock($cfgBytes, 0, $cfgBytes.Length, $null, 0)
+
         foreach ($relPath in $sorted) {
             $fullPath = [System.IO.Path]::Combine($RootDir, $relPath)
             $contentBytes = [System.IO.File]::ReadAllBytes($fullPath)
@@ -91,17 +99,21 @@ try {
 
     $defaultFeedDir = Normalize-Slashes ([System.IO.Path]::GetFullPath([System.IO.Path]::Combine($workspaceRoot, ".npon/packages")))
     if (-not [string]::IsNullOrWhiteSpace($Feed)) {
-        $feedDir = Normalize-Slashes $Feed
+        $feedDir = $Feed
     }
     elseif (-not [string]::IsNullOrWhiteSpace($env:NPON_LOCAL_FEED)) {
-        $feedDir = Normalize-Slashes $env:NPON_LOCAL_FEED
+        $feedDir = $env:NPON_LOCAL_FEED
     }
     else {
         $feedDir = $defaultFeedDir
     }
     if (-not [System.IO.Path]::IsPathRooted($feedDir)) {
-        $feedDir = Normalize-Slashes ([System.IO.Path]::GetFullPath([System.IO.Path]::Combine($workspaceRoot, $feedDir)))
+        $feedDir = [System.IO.Path]::GetFullPath([System.IO.Path]::Combine($workspaceRoot, $feedDir))
     }
+    else {
+        $feedDir = [System.IO.Path]::GetFullPath($feedDir)
+    }
+    $feedDir = Normalize-Slashes $feedDir
 
     foreach ($sln in @("NpOn.Core/NpOn.Core.slnx", "NpOn.Core.Infras/NpOn.Core.Infras.slnx", "NpOn.Platform/NpOn.Platform.slnx")) {
         if (-not [System.IO.File]::Exists([System.IO.Path]::Combine($workspaceRoot, $sln))) {
@@ -114,14 +126,38 @@ try {
             $Version = "3.0.0-local." + [System.DateTime]::UtcNow.ToString("yyyyMMddHHmmss", [System.Globalization.CultureInfo]::InvariantCulture)
         }
         else {
-            $sha8 = Get-ContentHash8 -RootDir $workspaceRoot
+            $sha8 = Get-ContentHash8 -RootDir $workspaceRoot -BuildConfiguration $Configuration
             $Version = "3.0.0-dev." + $sha8
         }
     }
 
     $null = [System.IO.Directory]::CreateDirectory($feedDir)
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+
+    # Always emit a self-contained nuget.feed.config inside the feed directory.
+    $feedConfigContent = @"
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <packageSources>
+    <clear />
+    <add key="npon-local" value="." />
+    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+  </packageSources>
+  <packageSourceMapping>
+    <packageSource key="npon-local">
+      <package pattern="NpOn.*" />
+    </packageSource>
+    <packageSource key="nuget.org">
+      <package pattern="*" />
+    </packageSource>
+  </packageSourceMapping>
+</configuration>
+"@
+    $feedConfigContent = $feedConfigContent.Replace("`r`n", "`n")
+    [System.IO.File]::WriteAllText([System.IO.Path]::Combine($feedDir, "nuget.feed.config"), $feedConfigContent, $utf8NoBom)
 
     $configFile = "NuGet.Config"
+    $localConfigPath = [System.IO.Path]::Combine($workspaceRoot, ".npon", "nuget.local.config")
     if ($feedDir -ne $defaultFeedDir) {
         $nponDir = [System.IO.Path]::Combine($workspaceRoot, ".npon")
         $null = [System.IO.Directory]::CreateDirectory($nponDir)
@@ -145,7 +181,10 @@ try {
 </configuration>
 "@
         $configContent = $configContent.Replace("`r`n", "`n")
-        [System.IO.File]::WriteAllText([System.IO.Path]::Combine($workspaceRoot, $configFile), $configContent, (New-Object System.Text.UTF8Encoding($false)))
+        [System.IO.File]::WriteAllText($localConfigPath, $configContent, $utf8NoBom)
+    }
+    elseif ([System.IO.File]::Exists($localConfigPath)) {
+        [System.IO.File]::Delete($localConfigPath)
     }
 
     Write-Host ("==> Packing NpOn.* packages (Version={0}, Configuration={1}, Feed={2})" -f $Version, $Configuration, $feedDir)
@@ -159,9 +198,7 @@ try {
         "-o", $feedDir,
         "-p:UseLocalProjectReferences=false",
         ("-p:Version=" + $Version),
-        ("-p:PackageVersion=" + $Version),
-        ("-p:NpOnPackageVersion=" + $Version),
-        ("-p:NpOnCoreVersion=" + $Version)
+        ("-p:PackageVersion=" + $Version)
     )
 
     Write-Host "[2/3] Restoring & packing NpOn.Core.Infras against local feed..."
@@ -170,7 +207,6 @@ try {
         "--configfile", $configFile,
         "--no-http-cache",
         "-p:UseLocalProjectReferences=false",
-        ("-p:NpOnPackageVersion=" + $Version),
         ("-p:NpOnCoreVersion=" + $Version)
     )
     Invoke-DotNet @(
@@ -181,9 +217,7 @@ try {
         "-p:UseLocalProjectReferences=false",
         ("-p:Version=" + $Version),
         ("-p:PackageVersion=" + $Version),
-        ("-p:NpOnPackageVersion=" + $Version),
-        ("-p:NpOnCoreVersion=" + $Version),
-        ("-p:NpOnCoreInfrasVersion=" + $Version)
+        ("-p:NpOnCoreVersion=" + $Version)
     )
 
     Write-Host "[3/3] Restoring & packing NpOn.Platform against local feed..."
@@ -192,7 +226,6 @@ try {
         "--configfile", $configFile,
         "--no-http-cache",
         "-p:UseLocalProjectReferences=false",
-        ("-p:NpOnPackageVersion=" + $Version),
         ("-p:NpOnCoreVersion=" + $Version)
     )
     Invoke-DotNet @(
@@ -203,13 +236,11 @@ try {
         "-p:UseLocalProjectReferences=false",
         ("-p:Version=" + $Version),
         ("-p:PackageVersion=" + $Version),
-        ("-p:NpOnPackageVersion=" + $Version),
-        ("-p:NpOnCoreVersion=" + $Version),
-        ("-p:NpOnPlatformVersion=" + $Version)
+        ("-p:NpOnCoreVersion=" + $Version)
     )
 
     $versionMarkerPath = [System.IO.Path]::Combine($feedDir, ".npon-feed-version")
-    [System.IO.File]::WriteAllText($versionMarkerPath, ($Version + "`n"), (New-Object System.Text.UTF8Encoding($false)))
+    [System.IO.File]::WriteAllText($versionMarkerPath, ($Version + "`n"), $utf8NoBom)
     Write-Host ("==> Packed version {0} into {1}" -f $Version, $feedDir)
 
     $versionFiles = @{}
@@ -217,7 +248,7 @@ try {
     foreach ($ext in @("*.nupkg", "*.snupkg")) {
         foreach ($f in [System.IO.Directory]::GetFiles($feedDir, $ext)) {
             $fileName = [System.IO.Path]::GetFileName($f)
-            if ($fileName -match '^.+\.(3\.0\.0-(?:dev|local)\.[0-9A-Za-z-]+)\.(?:nupkg|snupkg)$') {
+            if ($fileName -match '^.+\.([0-9]+\.[0-9]+\.[0-9]+-(?:dev|local)\.[0-9A-Za-z.-]+)\.(?:nupkg|snupkg)$') {
                 $ver = $matches[1]
                 if (-not $versionFiles.ContainsKey($ver)) {
                     $versionFiles[$ver] = New-Object System.Collections.Generic.List[string]

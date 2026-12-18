@@ -19,10 +19,11 @@
     <ProjectReference Include="../../DataProviders/NpOn.Data.Postgres/NpOn.Data.Postgres.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <Content Include="Migrations\V001__saga_core.sql">
+    <Content Include="Migrations/V001__saga_core.sql">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
       <PackageCopyToOutput>true</PackageCopyToOutput>
     </Content>
+    <EmbeddedResource Include="Migrations/V001__saga_core.sql" LogicalName="NpOn.Saga.Postgres.Migrations.V001__saga_core.sql" />
   </ItemGroup>
 </Project>

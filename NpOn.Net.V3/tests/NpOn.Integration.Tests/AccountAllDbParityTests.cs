@@ -65,6 +65,10 @@ public sealed class AccountAllDbParityTests(ITestOutputHelper output)
         AccountPermissionServiceQueryCode.AccountPermissionControllerGetByCodes,
         AccountPermissionServiceQueryCode.AccountPermissionExceptionDeleteOrphaned,
         AccountPermissionServiceQueryCode.AccountPermissionExceptionsReconcile,
+        AccountPermissionServiceQueryCode.AccountPermissionExceptionGetAllActive,
+        AuthenServiceQueryCode.AccountGetDisabledIds,
+        AccountPermissionServiceQueryCode.AccountPermissionControllerGetAll,
+        AccountPermissionServiceQueryCode.AccountPermissionControllerGetByHostCode,
         AccountGroupServiceCode.AccountGroupGetByGroupIds
     ];
 

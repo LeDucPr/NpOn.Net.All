@@ -20,10 +20,13 @@
     <PackageReference Include="NpOn.Grpc" />
     <PackageReference Include="NpOn.Hosting.AspNetCore" />
     <PackageReference Include="NpOn.Security.Jwt" />
+    <PackageReference Include="NpOn.Security.Grpc" />
+    <PackageReference Include="NpOn.Security.EdgeSync" />
     <PackageReference Include="NpOn.Observability.Tracker" />
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../../../Shared/NpOn.EdgeAuth.RabbitMq/NpOn.EdgeAuth.RabbitMq.csproj" />
     <ProjectReference Include="../../../../Shared/NpOn.LocalQueryCatalog/NpOn.LocalQueryCatalog.csproj" />
     <ProjectReference Include="../../Contract/NpOn.AccountServiceDomain/NpOn.AccountServiceDomain.csproj" />
     <ProjectReference Include="../../Definitions/NpOn.AccountEnum/NpOn.AccountEnum.csproj" />

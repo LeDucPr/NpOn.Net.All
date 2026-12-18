@@ -197,7 +197,17 @@ public abstract class RabbitMqConsumer<T> : RabbitMqComponent<T>, IRabbitMqConsu
         if (!IsEnableType || _disposed || cancellationToken.IsCancellationRequested)
             return;
 
-        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(_consumerCts.Token, cancellationToken);
+        CancellationTokenSource linkedCts;
+        try
+        {
+            linkedCts = CancellationTokenSource.CreateLinkedTokenSource(_consumerCts.Token, cancellationToken);
+        }
+        catch (ObjectDisposedException)
+        {
+            return;
+        }
+
+        using var _ = linkedCts;
         var effectiveToken = linkedCts.Token;
 
         // Ensure connection OUTSIDE _consumeLock so ReconnectedAsync -> OnConnectionReconnectedAsync -> UseDefault()
@@ -432,7 +442,7 @@ public abstract class RabbitMqConsumer<T> : RabbitMqComponent<T>, IRabbitMqConsu
             {
                 await Task.Delay(ComputeRetryBackoff(attempts), _consumerCts.Token).ConfigureAwait(false);
             }
-            catch (OperationCanceledException)
+            catch (Exception delayEx) when (delayEx is OperationCanceledException or ObjectDisposedException)
             {
                 _deliveryAttempts.TryRemove(attemptKey, out _);
                 return;

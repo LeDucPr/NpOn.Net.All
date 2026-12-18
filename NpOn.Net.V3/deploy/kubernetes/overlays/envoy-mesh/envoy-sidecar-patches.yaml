@@ -23,10 +23,13 @@ spec:
               value: "http://127.0.0.1:15004"
             - name: ServiceUrls__AccountService
               value: "http://127.0.0.1:15004"
+            # Envoy sidecar terminates SPIFFE mTLS over the wire; pod-local loopback HTTP is safe.
+            - name: EdgeSecurity__RequireHttpsMetadata
+              value: "false"
             - name: EdgeSecurity__JwksUri
               value: "http://127.0.0.1:15004/.well-known/jwks.json"
         - name: envoy
-          image: envoyproxy/envoy:v1.31-latest
+          image: envoyproxy/envoy:v1.33-latest
           imagePullPolicy: IfNotPresent
           command: ["envoy", "-c", "/etc/envoy/envoy-sso.yaml", "--log-level", "info"]
           ports:
@@ -67,7 +70,7 @@ spec:
         - name: mesh-certs
           secret:
             secretName: npon-mesh-certs-sso
-            optional: true
+            optional: false
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -80,7 +83,7 @@ spec:
       serviceAccountName: account-service
       containers:
         - name: envoy
-          image: envoyproxy/envoy:v1.31-latest
+          image: envoyproxy/envoy:v1.33-latest
           imagePullPolicy: IfNotPresent
           command: ["envoy", "-c", "/etc/envoy/envoy-account.yaml", "--log-level", "info"]
           ports:
@@ -121,7 +124,7 @@ spec:
         - name: mesh-certs
           secret:
             secretName: npon-mesh-certs-account
-            optional: true
+            optional: false
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -133,16 +136,8 @@ spec:
     spec:
       serviceAccountName: tracker-service
       containers:
-        - name: tracker-service
-          env:
-            - name: EdgeSecurity__JwksUri
-              value: "http://127.0.0.1:15004/.well-known/jwks.json"
-            - name: EdgeSecurity__SnapshotUri
-              value: "http://127.0.0.1:15004/internal/edge-auth-snapshot"
-            - name: EdgeSecurity__PermissionSyncUri
-              value: "http://127.0.0.1:15004/internal/permission-catalog/sync"
         - name: envoy
-          image: envoyproxy/envoy:v1.31-latest
+          image: envoyproxy/envoy:v1.33-latest
           imagePullPolicy: IfNotPresent
           command: ["envoy", "-c", "/etc/envoy/envoy-tracker.yaml", "--log-level", "info"]
           ports:
@@ -183,7 +178,7 @@ spec:
         - name: mesh-certs
           secret:
             secretName: npon-mesh-certs-tracker
-            optional: true
+            optional: false
 ---
 apiVersion: v1
 kind: Service

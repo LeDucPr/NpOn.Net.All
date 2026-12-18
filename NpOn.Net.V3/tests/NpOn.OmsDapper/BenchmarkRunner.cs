@@ -253,14 +253,15 @@ public sealed class BenchmarkRunner
         int initialGen2 = GC.CollectionCount(2);
         long initialMemory = GC.GetTotalMemory(false);
 
-        var latencies = new ConcurrentBag<double>();
-        var recordsCount = new ConcurrentBag<int>();
+        var latencies = new double[concurrency];
+        var recordsCount = new int[concurrency];
         var overallSw = Stopwatch.StartNew();
 
         var tasks = new Task[concurrency];
         for (int i = 0; i < concurrency; i++)
         {
-            tasks[i] = Task.Run(async () =>
+            int idx = i;
+            tasks[idx] = Task.Run(async () =>
             {
                 var sw = Stopwatch.StartNew();
                 if (framework.Equals("Dapper", StringComparison.OrdinalIgnoreCase))
@@ -269,23 +270,23 @@ public sealed class BenchmarkRunner
                     await conn.OpenAsync();
                     var list = (await conn.QueryAsync<AccountRModel>("SELECT * FROM acc_srv_account")).ToList();
                     sw.Stop();
-                    latencies.Add(sw.Elapsed.TotalMilliseconds);
-                    recordsCount.Add(list.Count);
+                    latencies[idx] = sw.Elapsed.TotalMilliseconds;
+                    recordsCount[idx] = list.Count;
                 }
                 else if (framework.Equals("EFCore", StringComparison.OrdinalIgnoreCase))
                 {
                     await using var db = new BenchmarkDbContext(_connectionString);
                     var list = await db.Accounts.AsNoTracking().ToListAsync();
                     sw.Stop();
-                    latencies.Add(sw.Elapsed.TotalMilliseconds);
-                    recordsCount.Add(list.Count);
+                    latencies[idx] = sw.Elapsed.TotalMilliseconds;
+                    recordsCount[idx] = list.Count;
                 }
                 else
                 {
                     var list = await _udalWrapper.QueryAsync<AccountRModel>(new NpOnDbCommand(EDb.Postgres, "SELECT * FROM acc_srv_account"));
                     sw.Stop();
-                    latencies.Add(sw.Elapsed.TotalMilliseconds);
-                    recordsCount.Add(list.Count);
+                    latencies[idx] = sw.Elapsed.TotalMilliseconds;
+                    recordsCount[idx] = list.Count;
                 }
             });
         }
@@ -302,9 +303,9 @@ public sealed class BenchmarkRunner
             TotalQueries = concurrency,
             TotalRecords = totalRecords,
             TotalDurationMs = overallSw.Elapsed.TotalMilliseconds,
-            AvgLatencyMs = latencies.Count > 0 ? latencies.Average() : 0,
-            MinLatencyMs = latencies.Count > 0 ? latencies.Min() : 0,
-            MaxLatencyMs = latencies.Count > 0 ? latencies.Max() : 0,
+            AvgLatencyMs = latencies.Length > 0 ? latencies.Average() : 0,
+            MinLatencyMs = latencies.Length > 0 ? latencies.Min() : 0,
+            MaxLatencyMs = latencies.Length > 0 ? latencies.Max() : 0,
             ThroughputRecordsPerSec = Math.Round(totalRecords / Math.Max(0.0001, overallSw.Elapsed.TotalSeconds), 2),
             ThroughputQueriesPerSec = Math.Round(concurrency / Math.Max(0.0001, overallSw.Elapsed.TotalSeconds), 2),
             GcGen0 = GC.CollectionCount(0) - initialGen0,
@@ -456,7 +457,7 @@ public sealed class BenchmarkRunner
                     seedRows);
             }
 
-            var udalSqlite = new SqliteFactoryWrapper(sqliteConnStr, isUseCaching: false);
+            await using var udalSqlite = new SqliteFactoryWrapper(sqliteConnStr, isUseCaching: false);
 
             // Ensure Dapper can parse SQLite TEXT UUIDs into Guid (UDAL handles string -> Guid natively via NpOnTypeConverter)
             SqlMapper.AddTypeHandler(new SqliteGuidTypeHandler());
@@ -469,51 +470,63 @@ public sealed class BenchmarkRunner
             }
             _ = await udalSqlite.QueryAsync<AccountRModel>(new NpOnDbCommand(EDb.Sqlite, "SELECT id, username, password, full_name, phone_number, avatar_url, permission, email, status FROM acc_srv_account LIMIT 1"));
 
-            // 1. Rotated Dapper vs UDAL over SQLite
-            int dapperRecords = 0;
-            int udalRecords = 0;
-            var dapperSw = Stopwatch.StartNew();
-            var udalSw = Stopwatch.StartNew();
-            dapperSw.Reset();
-            udalSw.Reset();
+            // 1. Isolated per-framework rotated Dapper vs UDAL over SQLite (separate GC & memory attribution)
+            const string sqliteQuery = "SELECT id, username, password, full_name, phone_number, avatar_url, permission, email, status FROM acc_srv_account";
+            int dapperRecords = 0, udalRecords = 0;
+            double dapperTotalMs = 0, udalTotalMs = 0;
+            int dapperGen0 = 0, dapperGen1 = 0, dapperGen2 = 0;
+            int udalGen0 = 0, udalGen1 = 0, udalGen2 = 0;
+            long dapperMemDeltaBytes = 0, udalMemDeltaBytes = 0;
 
-            ForceGc();
-            int dG0 = GC.CollectionCount(0), dG1 = GC.CollectionCount(1), dG2 = GC.CollectionCount(2);
-            long dMemStart = GC.GetTotalMemory(false);
+            async Task RunDapperTrialAsync()
+            {
+                ForceGc();
+                int g0 = GC.CollectionCount(0), g1 = GC.CollectionCount(1), g2 = GC.CollectionCount(2);
+                long memStart = GC.GetTotalMemory(false);
+                var sw = Stopwatch.StartNew();
+                await using var conn = new SqliteConnection(sqliteConnStr);
+                await conn.OpenAsync();
+                var list = (await conn.QueryAsync<AccountRModel>(sqliteQuery)).ToList();
+                sw.Stop();
+                long memEnd = GC.GetTotalMemory(false);
+                dapperTotalMs += sw.Elapsed.TotalMilliseconds;
+                dapperRecords += list.Count;
+                dapperGen0 += GC.CollectionCount(0) - g0;
+                dapperGen1 += GC.CollectionCount(1) - g1;
+                dapperGen2 += GC.CollectionCount(2) - g2;
+                dapperMemDeltaBytes += memEnd - memStart;
+            }
+
+            async Task RunUdalTrialAsync()
+            {
+                ForceGc();
+                int g0 = GC.CollectionCount(0), g1 = GC.CollectionCount(1), g2 = GC.CollectionCount(2);
+                long memStart = GC.GetTotalMemory(false);
+                var sw = Stopwatch.StartNew();
+                var uList = await udalSqlite.QueryAsync<AccountRModel>(new NpOnDbCommand(EDb.Sqlite, sqliteQuery));
+                sw.Stop();
+                long memEnd = GC.GetTotalMemory(false);
+                udalTotalMs += sw.Elapsed.TotalMilliseconds;
+                udalRecords += uList.Count;
+                udalGen0 += GC.CollectionCount(0) - g0;
+                udalGen1 += GC.CollectionCount(1) - g1;
+                udalGen2 += GC.CollectionCount(2) - g2;
+                udalMemDeltaBytes += memEnd - memStart;
+            }
 
             for (int r = 1; r <= runs; r++)
             {
                 if (r % 2 == 1)
                 {
-                    dapperSw.Start();
-                    await using var conn = new SqliteConnection(sqliteConnStr);
-                    await conn.OpenAsync();
-                    var list = (await conn.QueryAsync<AccountRModel>("SELECT id, username, password, full_name, phone_number, avatar_url, permission, email, status FROM acc_srv_account")).ToList();
-                    dapperSw.Stop();
-                    dapperRecords += list.Count;
-
-                    udalSw.Start();
-                    var uList = await udalSqlite.QueryAsync<AccountRModel>(new NpOnDbCommand(EDb.Sqlite, "SELECT id, username, password, full_name, phone_number, avatar_url, permission, email, status FROM acc_srv_account"));
-                    udalSw.Stop();
-                    udalRecords += uList.Count;
+                    await RunDapperTrialAsync();
+                    await RunUdalTrialAsync();
                 }
                 else
                 {
-                    udalSw.Start();
-                    var uList = await udalSqlite.QueryAsync<AccountRModel>(new NpOnDbCommand(EDb.Sqlite, "SELECT id, username, password, full_name, phone_number, avatar_url, permission, email, status FROM acc_srv_account"));
-                    udalSw.Stop();
-                    udalRecords += uList.Count;
-
-                    dapperSw.Start();
-                    await using var conn = new SqliteConnection(sqliteConnStr);
-                    await conn.OpenAsync();
-                    var list = (await conn.QueryAsync<AccountRModel>("SELECT id, username, password, full_name, phone_number, avatar_url, permission, email, status FROM acc_srv_account")).ToList();
-                    dapperSw.Stop();
-                    dapperRecords += list.Count;
+                    await RunUdalTrialAsync();
+                    await RunDapperTrialAsync();
                 }
             }
-
-            long dMemEnd = GC.GetTotalMemory(false);
 
             // 2. Dynamic IL Emit Hot-Path 10,000-iteration Zero GC Gen2 verification
             string[] cols = ["id", "username", "password", "full_name", "phone_number", "email"];
@@ -558,13 +571,13 @@ public sealed class BenchmarkRunner
                 Concurrency = 1,
                 TotalQueries = runs,
                 TotalRecords = dapperRecords,
-                TotalDurationMs = Math.Round(dapperSw.Elapsed.TotalMilliseconds, 2),
-                AvgLatencyMs = Math.Round(dapperSw.Elapsed.TotalMilliseconds / runs, 2),
-                ThroughputRecordsPerSec = Math.Round(dapperRecords / Math.Max(0.0001, dapperSw.Elapsed.TotalSeconds), 0),
-                GcGen0 = GC.CollectionCount(0) - dG0,
-                GcGen1 = GC.CollectionCount(1) - dG1,
-                GcGen2 = GC.CollectionCount(2) - dG2,
-                MemoryDeltaKb = Math.Round((dMemEnd - dMemStart) / 1024.0, 2),
+                TotalDurationMs = Math.Round(dapperTotalMs, 2),
+                AvgLatencyMs = Math.Round(dapperTotalMs / runs, 2),
+                ThroughputRecordsPerSec = Math.Round(dapperRecords / Math.Max(0.0001, dapperTotalMs / 1000.0), 0),
+                GcGen0 = dapperGen0,
+                GcGen1 = dapperGen1,
+                GcGen2 = dapperGen2,
+                MemoryDeltaKb = Math.Round(dapperMemDeltaBytes / (1024.0 * runs), 2),
                 WorkingSetMb = workingSetMb
             };
 
@@ -574,13 +587,13 @@ public sealed class BenchmarkRunner
                 Concurrency = 1,
                 TotalQueries = runs,
                 TotalRecords = udalRecords,
-                TotalDurationMs = Math.Round(udalSw.Elapsed.TotalMilliseconds, 2),
-                AvgLatencyMs = Math.Round(udalSw.Elapsed.TotalMilliseconds / runs, 2),
-                ThroughputRecordsPerSec = Math.Round(udalRecords / Math.Max(0.0001, udalSw.Elapsed.TotalSeconds), 0),
-                GcGen0 = 0,
-                GcGen1 = 0,
-                GcGen2 = 0,
-                MemoryDeltaKb = 0,
+                TotalDurationMs = Math.Round(udalTotalMs, 2),
+                AvgLatencyMs = Math.Round(udalTotalMs / runs, 2),
+                ThroughputRecordsPerSec = Math.Round(udalRecords / Math.Max(0.0001, udalTotalMs / 1000.0), 0),
+                GcGen0 = udalGen0,
+                GcGen1 = udalGen1,
+                GcGen2 = udalGen2,
+                MemoryDeltaKb = Math.Round(udalMemDeltaBytes / (1024.0 * runs), 2),
                 WorkingSetMb = workingSetMb
             };
 

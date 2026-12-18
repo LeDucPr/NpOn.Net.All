@@ -224,7 +224,13 @@ public class MySqlResultSetWrapper : NpOnWrapperResult, INpOnTableWrapper
     private Func<MySqlColumnCollection>? _columnsFactory;
     private MySqlColumnCollection? _columns;
 
-    public Action<MySqlResultSetWrapper>? ReturnToPool { get; set; }
+    private Action<MySqlResultSetWrapper>? _returnToPool;
+
+    public Action<MySqlResultSetWrapper>? ReturnToPool
+    {
+        get => Volatile.Read(ref _returnToPool);
+        set => Volatile.Write(ref _returnToPool, value);
+    }
     public int ActiveRowCount => _activeRowCount;
 
     public MySqlRowWrapper? GetRowWrapperAt(int index)
@@ -280,7 +286,7 @@ public class MySqlResultSetWrapper : NpOnWrapperResult, INpOnTableWrapper
         for (int i = 0; i < reader.FieldCount; i++)
         {
             var columnName = reader.GetName(i);
-            var isPrimaryKey = columnSchema?[i].IsKey ?? false;
+            var isPrimaryKey = columnSchema != null && i < columnSchema.Count && (columnSchema[i].IsKey ?? false);
             if (isPrimaryKey) pkCols.Add(columnName);
 
             var schemaInfo = new NpOnColumnSchemaInfo(
@@ -289,8 +295,8 @@ public class MySqlResultSetWrapper : NpOnWrapperResult, INpOnTableWrapper
                 reader.GetDataTypeName(i),
                 isPrimaryKey
             );
-            schemaMap.Add(columnName, schemaInfo);
-            nameToIndexMap.Add(columnName, i);
+            schemaMap[columnName] = schemaInfo;
+            nameToIndexMap[columnName] = i;
         }
 
         if (pkCols.Count == 0 && reader.FieldCount > 0)
@@ -333,6 +339,8 @@ public class MySqlResultSetWrapper : NpOnWrapperResult, INpOnTableWrapper
 
     public override void Dispose()
     {
-        ReturnToPool?.Invoke(this);
+        var returnToPool = Interlocked.Exchange(ref _returnToPool, null);
+        Reset();
+        returnToPool?.Invoke(this);
     }
 }

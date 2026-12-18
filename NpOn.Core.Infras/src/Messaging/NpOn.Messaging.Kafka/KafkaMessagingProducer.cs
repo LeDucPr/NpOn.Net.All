@@ -13,7 +13,7 @@ public sealed class KafkaMessagingProducer : IMessagingProducer, IDisposable
 {
     private readonly IKafkaTopic _kafkaTopic;
     private readonly Lazy<IProducer<string, byte[]>> _producer;
-    private volatile bool _disposed;
+    private int _disposed;
 
     public KafkaMessagingProducer(IKafkaTopic kafkaTopic)
     {
@@ -30,7 +30,7 @@ public sealed class KafkaMessagingProducer : IMessagingProducer, IDisposable
     public async Task PublishAsync(MessagingEnvelope envelope, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(envelope);
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
 
         string topic = string.IsNullOrWhiteSpace(envelope.Topic)
             ? _kafkaTopic.GetTopicName()
@@ -63,12 +63,11 @@ public sealed class KafkaMessagingProducer : IMessagingProducer, IDisposable
 
     public void Dispose()
     {
-        if (_disposed)
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
         {
             return;
         }
 
-        _disposed = true;
         if (_producer.IsValueCreated)
         {
             try

@@ -53,12 +53,20 @@ public class ClickHouseDriver : NpOnDbDriver
             }
         }
 
-        Connection = new ClickHouseConnection(Option.ConnectionString);
-        Connection.SetFormDataParameters(true);
-        await Connection.OpenAsync(cancellationToken).ConfigureAwait(false);
-
-        Version = Connection.ServerVersion.AsEmptyString();
-        Name = $"ClickHouse Server {Connection.DataSource}";
+        var conn = new ClickHouseConnection(Option.ConnectionString);
+        try
+        {
+            conn.SetFormDataParameters(true);
+            await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
+            Connection = conn;
+            Version = conn.ServerVersion.AsEmptyString();
+            Name = $"ClickHouse Server {conn.DataSource}";
+        }
+        catch
+        {
+            try { await conn.DisposeAsync().ConfigureAwait(false); } catch { }
+            throw;
+        }
     }
 
     public override async Task DisconnectAsync()
@@ -218,7 +226,7 @@ public class ClickHouseDriver : NpOnDbDriver
 
         try
         {
-            using var chCommand = Connection!.CreateCommand();
+            await using var chCommand = Connection!.CreateCommand();
             chCommand.CommandText = commandText;
 
             if (parameters != null)
@@ -248,20 +256,29 @@ public class ClickHouseDriver : NpOnDbDriver
 
             // ClickHouse doesn't use CommandBehavior the same way as SQL Server (KeyInfo etc.)
             // but we use ExecuteReaderAsync to get a stream.
-            using var reader = (ClickHouseDataReader)await chCommand.ExecuteReaderAsync();
+            await using var reader = (ClickHouseDataReader)await chCommand.ExecuteReaderAsync();
 
             ClickHouseResultSetWrapper resultSet;
             if (ResultSetPool != null)
             {
                 resultSet = ResultSetPool.Get();
-                resultSet.Reset();
-                resultSet.ReturnToPool = w => ResultSetPool.Return(w);
-            }
-            else
-            {
-                resultSet = new ClickHouseResultSetWrapper();
+                try
+                {
+                    resultSet.Reset();
+                    resultSet.Init(reader);
+                    resultSet.ReturnToPool = w => ResultSetPool.Return(w);
+                    return resultSet;
+                }
+                catch
+                {
+                    resultSet.Reset();
+                    resultSet.ReturnToPool = null;
+                    ResultSetPool.Return(resultSet);
+                    throw;
+                }
             }
 
+            resultSet = new ClickHouseResultSetWrapper();
             resultSet.Init(reader);
             return resultSet;
         }

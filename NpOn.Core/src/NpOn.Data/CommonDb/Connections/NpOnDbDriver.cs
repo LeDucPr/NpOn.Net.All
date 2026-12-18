@@ -54,9 +54,25 @@ public abstract class NpOnDbDriver : INpOnDbDriver, IAsyncDisposable
 
     private void CheckIdleTimeout(object? state)
     {
-        if (Option.IsExpired && IsValidSession && !IsBusy)
+        if (Volatile.Read(ref _disposedState) != NotDisposedState)
+            return;
+
+        var option = Option;
+        if (option != null && option.IsExpired && IsValidSession && !IsBusy)
         {
-            _ = DisconnectAsync();
+            _ = SafeDisconnectIdleAsync();
+        }
+    }
+
+    private async Task SafeDisconnectIdleAsync()
+    {
+        try
+        {
+            await DisconnectAsync().ConfigureAwait(false);
+        }
+        catch
+        {
+            // Prevent unobserved Task exceptions from the idle timeout timer callback.
         }
     }
 
@@ -143,14 +159,21 @@ public abstract class NpOnDbDriver : INpOnDbDriver, IAsyncDisposable
         {
             var results = await transactionProcess(transaction);
             if (results.Any(result => !result.Value.Status))
-                await transaction.RollbackAsync(cancellationToken);
-            else 
+                await transaction.RollbackAsync(CancellationToken.None);
+            else
                 await transaction.CommitAsync(cancellationToken);
             return results;
         }
         catch
         {
-            await transaction.RollbackAsync(cancellationToken);
+            try
+            {
+                await transaction.RollbackAsync(CancellationToken.None);
+            }
+            catch
+            {
+                // Preserve the original transaction exception if rollback also fails.
+            }
             throw;
         }
     }

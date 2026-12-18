@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Reflection;
 using System.Text.Json;
 using Common.Extensions.NpOn.CommonDb.Connections;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
@@ -14,6 +16,18 @@ namespace Common.Infrastructures.NpOn.ElasticSearchExtCm.Connections;
 
 public class ElasticSearchDriver : NpOnDbDriver
 {
+    private sealed record ResponseMetadataAccessors(
+        PropertyInfo? TookProp,
+        PropertyInfo? ShardsProp,
+        PropertyInfo? TotalProp,
+        PropertyInfo? SuccessfulProp,
+        PropertyInfo? FailedProp,
+        PropertyInfo? SkippedProp);
+
+    private static readonly ConcurrentDictionary<Type, ResponseMetadataAccessors> MetadataAccessorsCache = new();
+
+    private readonly SemaphoreSlim _connectLock = new(1, 1);
+    private int _driverDisposed;
     private ElasticsearchClient? _client;
     public override string Name { get; set; } = "ElasticSearch";
     public override string Version { get; set; } = "Unknown";
@@ -29,57 +43,76 @@ public class ElasticSearchDriver : NpOnDbDriver
 
     public override async Task ConnectAsync(CancellationToken cancellationToken)
     {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _driverDisposed) != 0, this);
         if (IsValidSession) return;
 
-        var connectionString = Option.ConnectionString;
-        if (string.IsNullOrWhiteSpace(connectionString)) return;
-
-        // Split multiple endpoints if comma/semicolon separated
-        var uris = connectionString
-            .Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries)
-            .Select(u => u.Trim())
-            .Where(u => !string.IsNullOrWhiteSpace(u))
-            .Select(u => new Uri(u))
-            .ToArray();
-
-        if (uris.Length == 0) return;
-
-        ElasticsearchClientSettings settings;
-        if (uris.Length > 1)
-        {
-            var pool = new StaticNodePool(uris);
-            settings = new ElasticsearchClientSettings(pool);
-        }
-        else
-            settings = new ElasticsearchClientSettings(uris[0]);
-
-        // Apply credentials if any from Option or connection string logic here.
-        // We assume standard setup for now.
-        var client = new ElasticsearchClient(settings);
-
-        LastConnectionException = null;
+        await _connectLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var ping = await client.PingAsync(cancellationToken).ConfigureAwait(false);
-            if (ping.IsValidResponse)
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _driverDisposed) != 0, this);
+            if (IsValidSession) return;
+
+            var connectionString = Option.ConnectionString;
+            if (string.IsNullOrWhiteSpace(connectionString)) return;
+
+            // Split multiple endpoints if comma/semicolon separated
+            var uris = connectionString
+                .Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(u => u.Trim())
+                .Where(u => !string.IsNullOrWhiteSpace(u))
+                .Select(u => new Uri(u))
+                .ToArray();
+
+            if (uris.Length == 0) return;
+
+            ElasticsearchClientSettings settings;
+            if (uris.Length > 1)
             {
-                Name = "ElasticSearch Pool";
-                _client = client;
+                var pool = new StaticNodePool(uris);
+                settings = new ElasticsearchClientSettings(pool);
             }
             else
+                settings = new ElasticsearchClientSettings(uris[0]);
+
+            // Apply credentials if any from Option or connection string logic here.
+            // We assume standard setup for now.
+            var client = new ElasticsearchClient(settings);
+
+            LastConnectionException = null;
+            try
             {
-                _client = null;
-                LastConnectionException = ping.ApiCallDetails?.OriginalException
-                    ?? new InvalidOperationException(ping.DebugInformation ?? "ElasticSearch ping failed.");
-                throw LastConnectionException;
+                var ping = await client.PingAsync(cancellationToken).ConfigureAwait(false);
+                if (ping.IsValidResponse)
+                {
+                    Name = "ElasticSearch Pool";
+                    Volatile.Write(ref _client, client);
+                }
+                else
+                {
+                    Volatile.Write(ref _client, null);
+                    LastConnectionException = ping.ApiCallDetails?.OriginalException
+                        ?? new InvalidOperationException(ping.DebugInformation ?? "ElasticSearch ping failed.");
+                    throw LastConnectionException;
+                }
+            }
+            catch (Exception ex)
+            {
+                LastConnectionException = ex;
+                Volatile.Write(ref _client, null);
+                throw;
             }
         }
-        catch (Exception ex)
+        finally
         {
-            LastConnectionException = ex;
-            _client = null;
-            throw;
+            try { _connectLock.Release(); } catch (ObjectDisposedException) { }
         }
+    }
+
+    protected override async ValueTask DisposeAsyncCore()
+    {
+        Volatile.Write(ref _driverDisposed, 1);
+        await base.DisposeAsyncCore().ConfigureAwait(false);
+        try { _connectLock.Dispose(); } catch { }
     }
 
     public override Task DisconnectAsync()
@@ -90,7 +123,8 @@ public class ElasticSearchDriver : NpOnDbDriver
 
     public override async Task<INpOnWrapperResult> Execute(IBaseNpOnDbCommand? command)
     {
-        if (!IsValidSession || _client == null)
+        var client = Volatile.Read(ref _client);
+        if (client == null)
         {
             return LastConnectionException != null
                 ? new ElasticSearchValueWrapper(new ElasticSearchValueContainer(false)).SetFail(LastConnectionException)
@@ -110,7 +144,7 @@ public class ElasticSearchDriver : NpOnDbDriver
                 case EElasticSearchCommand.Index:
                     if (esCommand.Document == null)
                         throw new ArgumentNullException(nameof(esCommand.Document));
-                    var indexRes = await _client.IndexAsync(esCommand.Document,
+                    var indexRes = await client.IndexAsync(esCommand.Document,
                         idx =>
                         {
                             idx.Index(esCommand.IndexName);
@@ -129,7 +163,7 @@ public class ElasticSearchDriver : NpOnDbDriver
                         throw new ArgumentNullException(nameof(esCommand.Id));
                     if (esCommand.Document == null)
                         throw new ArgumentNullException(nameof(esCommand.Document));
-                    var updateRes = await _client.UpdateAsync<object, object>(
+                    var updateRes = await client.UpdateAsync<object, object>(
                         esCommand.IndexName,
                         esCommand.Id,
                         u =>
@@ -147,7 +181,7 @@ public class ElasticSearchDriver : NpOnDbDriver
                 case EElasticSearchCommand.Get:
                     if (string.IsNullOrWhiteSpace(esCommand.Id))
                         throw new ArgumentNullException(nameof(esCommand.Id));
-                    var getRes = await _client.GetAsync<object>(esCommand.Id, idx => idx.Index(esCommand.IndexName));
+                    var getRes = await client.GetAsync<object>(esCommand.Id, idx => idx.Index(esCommand.IndexName));
                     bool getFound = getRes.IsValidResponse && getRes.Found;
                     var getContainer = new ElasticSearchValueContainer(
                         getFound,
@@ -162,7 +196,7 @@ public class ElasticSearchDriver : NpOnDbDriver
                 case EElasticSearchCommand.Delete:
                     if (string.IsNullOrWhiteSpace(esCommand.Id))
                         throw new ArgumentNullException(nameof(esCommand.Id));
-                    var delRes = await _client.DeleteAsync<object>(esCommand.Id, d =>
+                    var delRes = await client.DeleteAsync<object>(esCommand.Id, d =>
                     {
                         d.Index(esCommand.IndexName);
                         if (esCommand.RefreshOnWrite)
@@ -176,7 +210,7 @@ public class ElasticSearchDriver : NpOnDbDriver
                 case EElasticSearchCommand.Search:
                     if (esCommand.Query is Action<SearchRequestDescriptor<object>> queryAction)
                     {
-                        var searchObjRes = await _client.SearchAsync(esCommand.IndexName, queryAction);
+                        var searchObjRes = await client.SearchAsync(esCommand.IndexName, queryAction);
                         var searchObjContainer = new ElasticSearchValueContainer(searchObjRes.IsValidResponse,
                             NetJsonMode.ToJson(searchObjRes.Documents), searchObjRes.Documents);
                         MapMetadata(searchObjContainer, searchObjRes);
@@ -187,7 +221,7 @@ public class ElasticSearchDriver : NpOnDbDriver
                     {
                         if (stringQuery.AsSpan().TrimStart().StartsWith("{"))
                         {
-                            var rawSearchRes = await _client.Transport.RequestAsync<StringResponse>(
+                            var rawSearchRes = await client.Transport.RequestAsync<StringResponse>(
                                 Elastic.Transport.HttpMethod.POST,
                                 $"/{Uri.EscapeDataString(esCommand.IndexName)}/_search",
                                 PostData.String(stringQuery));
@@ -201,7 +235,7 @@ public class ElasticSearchDriver : NpOnDbDriver
                             return BuildWrapper(rawContainer, rawSearchRes.ApiCallDetails, body: rawSearchRes.Body);
                         }
 
-                        var searchStrRes = await _client.SearchAsync<object>(s =>
+                        var searchStrRes = await client.SearchAsync<object>(s =>
                             s.Indices(esCommand.IndexName).Query(q => q.QueryString(qs => qs.Query(stringQuery))));
                         var searchStrContainer = new ElasticSearchValueContainer(searchStrRes.IsValidResponse,
                             NetJsonMode.ToJson(searchStrRes.Documents), searchStrRes.Documents);
@@ -215,7 +249,7 @@ public class ElasticSearchDriver : NpOnDbDriver
                 case EElasticSearchCommand.IndexMany:
                     if (esCommand.Documents == null) throw new ArgumentNullException(nameof(esCommand.Documents));
                     var bulkRes =
-                        await _client.BulkAsync(b =>
+                        await client.BulkAsync(b =>
                         {
                             b.Index(esCommand.IndexName).IndexMany(esCommand.Documents);
                             if (esCommand.RefreshOnWrite)
@@ -231,7 +265,7 @@ public class ElasticSearchDriver : NpOnDbDriver
                         return new ElasticSearchValueWrapper(
                             new ElasticSearchValueContainer(true, "[]", Array.Empty<object>()));
                     }
-                    var getManyRes = await _client.SearchAsync<object>(s => s
+                    var getManyRes = await client.SearchAsync<object>(s => s
                         .Indices(esCommand.IndexName)
                         .Size(Math.Max(esCommand.Ids.Length, 100))
                         .Query(q => q.Ids(i => i.Values(esCommand.Ids))));
@@ -245,7 +279,7 @@ public class ElasticSearchDriver : NpOnDbDriver
                     {
                         return new ElasticSearchValueWrapper(new ElasticSearchValueContainer(true));
                     }
-                    var delManyRes = await _client.BulkAsync(b =>
+                    var delManyRes = await client.BulkAsync(b =>
                     {
                         b.Index(esCommand.IndexName).DeleteMany(esCommand.Ids.Select(x => (Id)x));
                         if (esCommand.RefreshOnWrite)
@@ -258,7 +292,7 @@ public class ElasticSearchDriver : NpOnDbDriver
                 case EElasticSearchCommand.DeleteByQuery:
                     string deleteQueryBody = esCommand.Query as string ?? "{\"query\":{\"match_all\":{}}}";
                     string refreshQueryParam = esCommand.RefreshOnWrite ? "?refresh=true" : string.Empty;
-                    var delByQueryRes = await _client.Transport.RequestAsync<StringResponse>(
+                    var delByQueryRes = await client.Transport.RequestAsync<StringResponse>(
                         Elastic.Transport.HttpMethod.POST,
                         $"/{Uri.EscapeDataString(esCommand.IndexName)}/_delete_by_query{refreshQueryParam}",
                         PostData.String(deleteQueryBody));
@@ -343,30 +377,34 @@ public class ElasticSearchDriver : NpOnDbDriver
 
         try
         {
-            var type = elasticResponse.GetType();
-
-            var tookProp = type.GetProperty(nameof(ElasticSearchValueContainer.Took));
-            if (tookProp != null)
+            var accessors = MetadataAccessorsCache.GetOrAdd(elasticResponse.GetType(), static type =>
             {
-                var tookVal = tookProp.GetValue(elasticResponse);
-                if (tookVal is long tookL) container.Took = tookL;
-            }
+                var tookProp = type.GetProperty(nameof(ElasticSearchValueContainer.Took));
+                var shardsProp = type.GetProperty(nameof(ElasticSearchValueContainer.Shards));
+                var shardType = shardsProp?.PropertyType;
+                return new ResponseMetadataAccessors(
+                    tookProp,
+                    shardsProp,
+                    shardType?.GetProperty(nameof(ElasticSearchValueShardStatistics.Total)),
+                    shardType?.GetProperty(nameof(ElasticSearchValueShardStatistics.Successful)),
+                    shardType?.GetProperty(nameof(ElasticSearchValueShardStatistics.Failed)),
+                    shardType?.GetProperty(nameof(ElasticSearchValueShardStatistics.Skipped)));
+            });
 
-            var shardsProp = type.GetProperty(nameof(ElasticSearchValueContainer.Shards));
-            if (shardsProp == null)
+            if (accessors.TookProp?.GetValue(elasticResponse) is long tookL)
+                container.Took = tookL;
+
+            if (accessors.ShardsProp == null)
                 return;
-            var sourceShards = shardsProp.GetValue(elasticResponse);
+
+            var sourceShards = accessors.ShardsProp.GetValue(elasticResponse);
             if (sourceShards == null)
                 return;
-            var shardType = sourceShards.GetType();
-            var total = (int?)shardType.GetProperty(nameof(ElasticSearchValueShardStatistics.Total))
-                ?.GetValue(sourceShards) ?? 0;
-            var successful = (int?)shardType.GetProperty(nameof(ElasticSearchValueShardStatistics.Successful))
-                ?.GetValue(sourceShards) ?? 0;
-            var failed = (int?)shardType.GetProperty(nameof(ElasticSearchValueShardStatistics.Failed))
-                ?.GetValue(sourceShards) ?? 0;
-            var skipped = (int?)shardType.GetProperty(nameof(ElasticSearchValueShardStatistics.Skipped))
-                ?.GetValue(sourceShards) ?? 0;
+
+            var total = (int?)accessors.TotalProp?.GetValue(sourceShards) ?? 0;
+            var successful = (int?)accessors.SuccessfulProp?.GetValue(sourceShards) ?? 0;
+            var failed = (int?)accessors.FailedProp?.GetValue(sourceShards) ?? 0;
+            var skipped = (int?)accessors.SkippedProp?.GetValue(sourceShards) ?? 0;
 
             container.Shards = new ElasticSearchValueShardStatistics
             {

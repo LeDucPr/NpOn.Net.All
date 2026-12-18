@@ -11,9 +11,10 @@ Tài liệu này quy định kiến trúc thu thập log/telemetry tốc độ c
 
 ## 1. Đường Ống Ghi Log Bất Đồng Bộ 3 Phân Vùng (`Fire-and-Forget 3-Partition Pipeline`)
 
-- **Host & Hợp đồng Pure Code-First gRPC (`GrpcWorkerProgram`)**:
-  - `NpOn.TrackerService` lắng nghe gRPC HTTP/2 tại cổng `40003` và Prometheus `/metrics` HTTP/1.1 tại cổng `40013` (`ListenAnyIP`).
-  - Dùng **100% Pure Code-First gRPC** (`protobuf-net.Grpc`) qua 6 shared contract packages (`NpOn.TrackerEnum`, `NpOn.TrackerConstant`, `NpOn.TrackerServiceCommand`, `NpOn.TrackerServiceReadModel`, `NpOn.ITrackerService`, `NpOn.Tracker2WayService`) — **không** kéo `NpOn.IAccountService` (giữ zero coupling với `Account`).
+- **Host, Hợp Đồng Pure Code-First gRPC & Cô Lập Tuyệt Đối (`Zero AccountService/RabbitMQ Coupling`)**:
+  - `NpOn.TrackerService` lắng nghe gRPC HTTP/2 tại cổng `40003` và HTTP nội bộ (`/healthz*`, `/metrics`) tại cổng `40013` (`ListenAnyIP`), kế thừa `GrpcWorkerProgram` kèm `TrackerServiceReadinessCheck`.
+  - Dùng **100% Pure Code-First gRPC** (`protobuf-net.Grpc`) qua 6 shared contract packages (`NpOn.TrackerEnum`, `NpOn.TrackerConstant`, `NpOn.TrackerServiceCommand`, `NpOn.TrackerServiceReadModel`, `NpOn.ITrackerService`, `NpOn.Tracker2WayService`).
+  - **Ràng buộc Static Stability tuyệt đối**: `NpOn.TrackerService` **CHỈ** dùng `NpOn.Grpc` (`GrpcServerAuthMiddleware` + `[InterServiceOnly]` từ `NpOn.Grpc.Auth` trên `TrackerLogService.PushLogs`). **Tuyệt đối cấm** tham chiếu `NpOn.IAccountService`, `NpOn.Security.Jwt`, `NpOn.Security.Grpc`, `NpOn.Security.EdgeSync`, `NpOn.EdgeAuth.RabbitMq`, `NpOn.Messaging.RabbitMq`, `NpOn.Data.Redis` không dùng, cấu hình `EdgeSecurity:*`, hay outbound Envoy `:15004` (`accountservice_mtls`) trong code, Docker và Kubernetes — đảm bảo `TrackerService` hoạt động độc lập 100% ngay cả khi `AccountService` và RabbitMQ sập.
   - `PushLogs(...)` chỉ đẩy bản ghi vào `ITrackerLogIngestionQueue` (`TrackerLogPartitionedQueue`) và trả kết quả ngay; không `await` ClickHouse hay Kafka trên luồng gRPC.
 - **3 Kênh Giới Hạn Tách Biệt Vật Lý (`ETrackerSeverityBucket`: `Error = 3`, `Warning = 2`, `Normal = 1`)**:
   - **`Error`** (`ErrorCap = 20000`, `ErrorBatch = 200 / 250ms`): Bảo toàn tối đa, không bị lưu lượng `Normal` chèn ép.
@@ -65,4 +66,5 @@ Tài liệu này quy định kiến trúc thu thập log/telemetry tốc độ c
 | **OLAP (Online Analytical Processing)** | Xử lý phân tích dữ liệu lớn trực tuyến | Hệ lưu trữ dạng cột ClickHouse tối ưu nén `ZSTD` và thống kê log hàng tỷ bản ghi. |
 | **Partition Isolation** | Cô lập tải theo phân vùng mức độ | Tách 3 hàng đợi và 3 worker độc lập cho `Error`, `Warning`, `Normal` để không chèn ép lẫn nhau. |
 | **ReplacingMergeTree** | Engine bảng hợp nhất khử trùng lặp | Engine ClickHouse hỗ trợ phân vùng `(toYYYYMM(created_at), severity_bucket)` và tự gọn dữ liệu nền. |
+| **Static Stability** | Tính ổn định tĩnh | Cô lập tuyệt đối `TrackerService` khỏi `AccountService`, `NpOn.Security.Jwt`, RabbitMQ và `EdgeSecurity:*`. |
 | **TTL (Time To Live)** | Thời gian sống lưu trữ dữ liệu | Tự động xóa dữ liệu cũ theo phân vùng mức độ (`normal` 14d, `warning` 60d, `error` 180d). |

@@ -3,6 +3,7 @@
     <Project Path="src/Gateways/NpOn.SSO/NpOn.SSO.csproj" />
   </Folder>
   <Folder Name="/src/Shared/">
+    <Project Path="src/Shared/NpOn.EdgeAuth.RabbitMq/NpOn.EdgeAuth.RabbitMq.csproj" />
     <Project Path="src/Shared/NpOn.LocalQueryCatalog/NpOn.LocalQueryCatalog.csproj" />
   </Folder>
   <Folder Name="/src/Services/Account/">

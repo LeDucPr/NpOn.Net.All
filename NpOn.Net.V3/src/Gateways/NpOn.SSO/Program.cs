@@ -7,6 +7,7 @@ using MicroServices.Account.Service.NpOn.IAccountService;
 using MicroServices.Tracker.Service.NpOn.ITrackerService;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using NpOn.EdgeAuth.RabbitMq;
 using NpOn.Grpc.Auth;
 using NpOn.Grpc.Extensions;
 using NpOn.Grpc.Interceptors;
@@ -16,6 +17,8 @@ using NpOn.Hosting.AspNetCore.Extensions;
 using NpOn.Hosting.AspNetCore.Options;
 using NpOn.Observability.Tracker;
 using NpOn.Observability.Tracker.Extensions;
+using NpOn.Security.EdgeSync;
+using NpOn.Security.Grpc;
 using NpOn.Security.Jwt;
 using NpOn.Security.Jwt.Middlewares;
 using ProtoBuf.Grpc.Server;
@@ -86,7 +89,7 @@ public sealed class SsoEdgeProgram : HttpEdgeProgram
         if (isUseRabbitMq)
         {
             services.AddNpOnRabbitMq();
-            services.TryAddSingleton<IEdgeAuthInvalidationTransport, RabbitMqEdgeAuthInvalidationTransport>();
+            services.AddNpOnRabbitMqEdgeAuthInvalidation();
         }
 
         services.TryAddSingleton<IEdgeAuthSnapshotClient, GrpcEdgeAuthSnapshotClient>();

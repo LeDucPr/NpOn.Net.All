@@ -33,9 +33,13 @@ Quy chuẩn này dựa trên **OWASP API Security Top 10** và **CWE/SANS Top 25
 
 ## 3. Zero-Trust S2S, Service Mesh & Bảo Vệ Dữ Liệu Truyền Tải
 
-- **Strict S2S Auth & `EInterServiceIdentity` Whitelist**:
-  - Hỗ trợ `Jwt`, `Mtls` (Option 3A), và `ServiceMesh` (Option 3B Envoy Sidecar với `h2c` trên `127.0.0.1` + `SANITIZE_SET` header XFCC).
-  - Kiểm tra IP TCP socket gốc (`RawRemoteIp`) và giới hạn `KnownProxies` tại Gateway để chống **XFF Spoofing**.
+- **Strict S2S Auth, `RestApiPathPrefixes` & `EInterServiceIdentity` Whitelist**:
+  - Hỗ trợ `Jwt`, `Mtls` (Option 3A), và `ServiceMesh` (Option 3B Envoy `v1.33` Sidecar với `h2c` trên `127.0.0.1` + `SANITIZE_SET` header XFCC).
+  - `InterServiceAuthOptions.RestApiPathPrefixes` (`["/api", "/v1", "/v2", "/v3"]`) + `GrpcServerAuthMiddleware` chỉ cho phép non-gRPC HTTP pass-through trên mixed host (`!_protectAllNonAnonymousEndpoints && !isGrpc`), còn mọi request `application/grpc` và strict hosts (`_protectAllNonAnonymousEndpoints == true`) luôn giữ **100% Fail-Closed `401`**.
+  - Kiểm tra IP TCP socket gốc (`RawRemoteIp`) và giới hạn `KnownProxies` tại Gateway để chống **XFF Spoofing**; tại `envoy.edge.yaml` đặt `use_remote_address: true`, `xff_num_trusted_hops: 0`, và `request_headers_to_remove: ["x-forwarded-client-cert"]`.
+- **Hardened Envoy `v1.33` Mesh & Production Overlay (`overlays/prod-envoy-mesh`)**:
+  - Cô lập hoàn toàn `TrackerService` (`envoy.tracker.yaml` / `envoy-tracker.yaml` có **0** cluster ra `AccountService`/RabbitMQ); dùng SPIFFE SVID riêng cho `envoy-edge` (`/.well-known/jwks.json` $\rightarrow$ `accountservice_mtls`, public gRPC $\rightarrow$ `sso_grpc_mtls`).
+  - Trong `overlays/prod-envoy-mesh`: ép `mesh-certs` `optional: false`, `defaultMode: 0440`, `runAsNonRoot: true`, `allowPrivilegeEscalation: false`, `capabilities.drop: ["ALL"]`, `seccompProfile: RuntimeDefault`, admin `127.0.0.1:9901`, và định tuyến Ingress qua `envoy-edge-gateway:10000`.
 - **DataProtection Keys & Secret Masking**:
   - Khóa DataProtection mount qua volume riêng phân quyền hạn chế (`chmod 600`).
   - Chuỗi kết nối, private key, mật khẩu truyền qua EnvVars / Secrets Manager; mọi log phải đi qua `SensitiveDataMasker` (`"***"`).
@@ -46,7 +50,9 @@ Quy chuẩn này dựa trên **OWASP API Security Top 10** và **CWE/SANS Top 25
 
 - **Connection Throttling**: Mọi kết nối DB đi qua `SemaphoreSlim` (kết hợp `try ... finally { Release(); }`).
 - **Payload & Timeout Bounds**: Giới hạn `30 MB` (`31,457,280` bytes) và `60s` trên Gateway, gRPC client/server và Envoy.
-- **Rate Limiting & Circuit Breaker**: Áp dụng Rate Limiter theo IP/Token tại `NpOn.SSO` và Circuit Breaker + Exponential Backoff giới hạn retry trên gRPC/Telemetry để tránh Retry Storm.
+- **Rate Limiting, `local_reply_config`, Circuit Breaker & Outlier Detection**:
+  - Envoy `v1.33` Edge (`envoy.edge.yaml`) áp dụng `envoy.filters.http.local_ratelimit` (`1000 req/s`, burst `2000`), `local_reply_config` trả JSON chuẩn cho `503` (`Retry-After: 5`), `504`, `429` (`Retry-After: 1`) không rò rỉ stack trace, và `direct_response` `404` cho route lạ.
+  - Mọi upstream cluster Envoy dùng `connect_timeout`, `circuit_breakers`, `outlier_detection` (`consecutive_5xx: 3`, `base_ejection_time: 15s`), HTTP/2 `connection_keepalive`, và K8s `-headless` `STRICT_DNS`; kết hợp Rate Limiter tại `NpOn.SSO` và Exponential Backoff giới hạn retry trên gRPC/Telemetry để tránh Retry Storm.
 - **Dead Letter Queue (DLQ)**: Sau tối đa 3 lần retry thất bại trong Kafka/RabbitMQ, đẩy message độc sang DLQ và kích hoạt cảnh báo.
 
 ---
@@ -61,5 +67,6 @@ Quy chuẩn này dựa trên **OWASP API Security Top 10** và **CWE/SANS Top 25
 | **Fail-Closed Policy** | Chính sách từ chối an toàn | Trả ngay `401`/`403`/`503` khi không xác minh được token hoặc mất kết nối kho thu hồi. |
 | **FixedTimeEquals** | So sánh thời gian hằng số | Hàm mật mã so sánh mảng byte trong thời gian cố định nhằm triệt tiêu Timing Attack (CWE-208). |
 | **Parameterized Query** | Truy vấn gắn tham số an toàn | Tách biệt cấu trúc SQL/CQL khỏi dữ liệu đầu vào để chặn hoàn toàn CWE-89 Injection. |
+| **Prod Envoy Mesh Hardening** | Gia cố bảo mật Production Envoy Mesh | Cấu hình `overlays/prod-envoy-mesh` với `mesh-certs` `optional: false`, `runAsNonRoot`, `drop: ["ALL"]`, và bỏ XFCC giả tại Envoy Edge. |
 | **SANITIZE_SET (XFCC)** | Làm sạch và ghi đè header chứng chỉ | Chính sách Envoy xóa XFCC giả mạo từ bên ngoài trước khi gắn danh tính mTLS thật. |
 | **XFF Spoofing** | Giả mạo IP qua header `X-Forwarded-For` | Kỹ thuật chèn IP nội bộ giả nhằm vượt mặt kiểm tra nguồn tin cậy của proxy. |

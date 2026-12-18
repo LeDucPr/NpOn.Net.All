@@ -14,8 +14,10 @@ namespace Common.Infrastructures.NpOn.NatsExtCm.Connections;
 
 public class NatsDriver : IMessagingDriver
 {
+    private readonly SemaphoreSlim _connectLock = new(1, 1);
     private NatsClient? _client;
     private readonly NatsConnectOptions _natsOptions;
+    private int _disposed;
 
     public string Name { get; private set; } = "NpOn-V3.NatsDriver";
     public string Version { get; private set; } = "2.0";
@@ -33,40 +35,67 @@ public class NatsDriver : IMessagingDriver
 
     public async Task ConnectAsync(CancellationToken cancellationToken = default)
     {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         if (IsConnected) return;
 
-        var stale = Interlocked.Exchange(ref _client, null);
-        if (stale != null)
-        {
-            try
-            {
-                await stale.DisposeAsync().ConfigureAwait(false);
-            }
-            catch
-            {
-                // Ignore errors disposing stale NATS client.
-            }
-        }
-
-        var opts = _natsOptions.BuildNatsOpts();
-        var client = new NatsClient(opts);
+        await _connectLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            await client.ConnectAsync().ConfigureAwait(false);
-            _client = client;
-            Name = $"NATS JetStream ({opts.Url})";
-        }
-        catch
-        {
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+            if (IsConnected) return;
+
+            var stale = Interlocked.Exchange(ref _client, null);
+            if (stale != null)
+            {
+                try
+                {
+                    await stale.DisposeAsync().ConfigureAwait(false);
+                }
+                catch
+                {
+                    // Ignore errors disposing stale NATS client.
+                }
+            }
+
+            var opts = _natsOptions.BuildNatsOpts();
+            var client = new NatsClient(opts);
             try
             {
-                await client.DisposeAsync().ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+                if (cancellationToken.CanBeCanceled)
+                {
+                    await client.ConnectAsync().AsTask().WaitAsync(cancellationToken).ConfigureAwait(false);
+                }
+                else
+                {
+                    await client.ConnectAsync().ConfigureAwait(false);
+                }
+
+                if (Volatile.Read(ref _disposed) != 0)
+                {
+                    try { await client.DisposeAsync().ConfigureAwait(false); } catch { }
+                    throw new ObjectDisposedException(nameof(NatsDriver));
+                }
+
+                Volatile.Write(ref _client, client);
+                Name = $"NATS JetStream ({opts.Url})";
             }
             catch
             {
-                // Ignore dispose errors on failed connect.
+                try
+                {
+                    await client.DisposeAsync().ConfigureAwait(false);
+                }
+                catch
+                {
+                    // Ignore dispose errors on failed connect.
+                }
+                throw;
             }
-            throw;
+        }
+        finally
+        {
+            try { _connectLock.Release(); } catch (ObjectDisposedException) { }
         }
     }
 
@@ -96,13 +125,14 @@ public class NatsDriver : IMessagingDriver
         if (command is not NatsJetStreamCommand natsCmd)
             return NatsWrapperResult.Fail(EDbError.Command);
 
-        if (!IsConnected || _client == null)
+        var client = Volatile.Read(ref _client);
+        if (client is not { Connection.ConnectionState: NatsConnectionState.Open })
             return NatsWrapperResult.Fail(EDbError.Connection);
 
         long startTs = Stopwatch.GetTimestamp();
         try
         {
-            var js = _client.CreateJetStreamContext();
+            var js = client.CreateJetStreamContext();
 
             switch (natsCmd.Operation)
             {
@@ -154,7 +184,7 @@ public class NatsDriver : IMessagingDriver
                             headers.Add(kv.Key, kv.Value);
                     }
 
-                    await _client.PublishAsync(
+                    await client.PublishAsync(
                         natsCmd.Subject,
                         natsCmd.Payload ?? Array.Empty<byte>(),
                         headers: headers,
@@ -246,7 +276,7 @@ public class NatsDriver : IMessagingDriver
                     if (string.IsNullOrWhiteSpace(natsCmd.BucketName) || string.IsNullOrWhiteSpace(natsCmd.Key))
                         return NatsWrapperResult.Fail(EDbError.CommandParam);
 
-                    var kvCtx = _client.CreateKeyValueStoreContext();
+                    var kvCtx = client.CreateKeyValueStoreContext();
                     var store = await kvCtx.CreateStoreAsync(new NatsKVConfig(natsCmd.BucketName), cancellationToken).ConfigureAwait(false);
                     var rev = await store.PutAsync(natsCmd.Key, natsCmd.Payload ?? Array.Empty<byte>(), cancellationToken: cancellationToken).ConfigureAwait(false);
 
@@ -269,7 +299,7 @@ public class NatsDriver : IMessagingDriver
                     if (string.IsNullOrWhiteSpace(natsCmd.BucketName) || string.IsNullOrWhiteSpace(natsCmd.Key))
                         return NatsWrapperResult.Fail(EDbError.CommandParam);
 
-                    var kvCtx = _client.CreateKeyValueStoreContext();
+                    var kvCtx = client.CreateKeyValueStoreContext();
                     var store = await kvCtx.GetStoreAsync(natsCmd.BucketName, cancellationToken).ConfigureAwait(false);
                     var entry = await store.GetEntryAsync<byte[]>(natsCmd.Key, cancellationToken: cancellationToken).ConfigureAwait(false);
 
@@ -294,7 +324,7 @@ public class NatsDriver : IMessagingDriver
                     if (string.IsNullOrWhiteSpace(natsCmd.BucketName) || string.IsNullOrWhiteSpace(natsCmd.Key))
                         return NatsWrapperResult.Fail(EDbError.CommandParam);
 
-                    var kvCtx = _client.CreateKeyValueStoreContext();
+                    var kvCtx = client.CreateKeyValueStoreContext();
                     var store = await kvCtx.GetStoreAsync(natsCmd.BucketName, cancellationToken).ConfigureAwait(false);
                     await store.DeleteAsync(natsCmd.Key, cancellationToken: cancellationToken).ConfigureAwait(false);
 
@@ -311,7 +341,7 @@ public class NatsDriver : IMessagingDriver
                     if (string.IsNullOrWhiteSpace(natsCmd.BucketName) || string.IsNullOrWhiteSpace(natsCmd.Key) || natsCmd.Payload == null)
                         return NatsWrapperResult.Fail(EDbError.CommandParam);
 
-                    var objCtx = _client.CreateObjectStoreContext();
+                    var objCtx = client.CreateObjectStoreContext();
                     var store = await objCtx.CreateObjectStoreAsync(new NatsObjConfig(natsCmd.BucketName), cancellationToken).ConfigureAwait(false);
                     var meta = await store.PutAsync(natsCmd.Key, natsCmd.Payload, cancellationToken: cancellationToken).ConfigureAwait(false);
 
@@ -333,7 +363,7 @@ public class NatsDriver : IMessagingDriver
                     if (string.IsNullOrWhiteSpace(natsCmd.BucketName) || string.IsNullOrWhiteSpace(natsCmd.Key))
                         return NatsWrapperResult.Fail(EDbError.CommandParam);
 
-                    var objCtx = _client.CreateObjectStoreContext();
+                    var objCtx = client.CreateObjectStoreContext();
                     var store = await objCtx.GetObjectStoreAsync(natsCmd.BucketName, cancellationToken).ConfigureAwait(false);
                     var bytes = await store.GetBytesAsync(natsCmd.Key, cancellationToken).ConfigureAwait(false);
 
@@ -361,13 +391,33 @@ public class NatsDriver : IMessagingDriver
 
     public void Dispose()
     {
-        DisconnectAsync().GetAwaiter().GetResult();
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            return;
+
+        var client = Interlocked.Exchange(ref _client, null);
+        if (client != null)
+        {
+            try
+            {
+                Task.Run(() => client.DisposeAsync().AsTask()).Wait(TimeSpan.FromSeconds(5));
+            }
+            catch
+            {
+                // Ignore bounded teardown errors on synchronous dispose.
+            }
+        }
+
+        try { _connectLock.Dispose(); } catch { }
         GC.SuppressFinalize(this);
     }
 
     public async ValueTask DisposeAsync()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            return;
+
         await DisconnectAsync().ConfigureAwait(false);
+        try { _connectLock.Dispose(); } catch { }
         GC.SuppressFinalize(this);
     }
 }

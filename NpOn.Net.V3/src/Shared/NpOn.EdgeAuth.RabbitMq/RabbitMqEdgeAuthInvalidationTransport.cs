@@ -1,27 +1,29 @@
 using System.Text.Json;
 using Common.Infrastructures.NpOn.RabbitMqExtMs.Generics;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using NpOn.Hosting.AspNetCore;
-using NpOn.LocalQueryCatalog;
+using NpOn.Security.EdgeSync;
 using NpOn.Security.Jwt;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
 
-namespace MicroServices.Tracker.Service.NpOn.TrackerService.Security;
+namespace NpOn.EdgeAuth.RabbitMq;
 
 /// <summary>
-/// RabbitMQ fanout transport for <c>NpOn.TrackerService</c> using a per-pod named queue
-/// (<c>autoDelete=true</c>, <c>x-expires=300000</c>, DLX <c>npon.edge.auth.invalidation.dlx</c>)
-/// and snapshot resync on <c>BasicNack</c> or broker reconnect.
+/// Shared production-grade RabbitMQ fanout transport implementing <see cref="IEdgeAuthInvalidationTransport"/>
+/// for Edge Gateways (<c>NpOn.SSO</c>) and auth-enforcing services (<c>NpOn.AccountService</c>).
+/// Uses a per-pod named queue (<c>autoDelete=true</c>, <c>x-expires=300000</c>, DLX
+/// <c>npon.edge.auth.invalidation.dlx</c>) and triggers snapshot resync on <c>BasicNack</c> or broker reconnect.
 /// </summary>
-public sealed class TrackerRabbitMqEdgeAuthInvalidationTransport(
+public sealed class RabbitMqEdgeAuthInvalidationTransport(
     IRabbitMqConnection rabbitMqConnection,
     IConfiguration? configuration = null,
-    ILogger<TrackerRabbitMqEdgeAuthInvalidationTransport>? logger = null) : IEdgeAuthInvalidationTransport
+    ILogger<RabbitMqEdgeAuthInvalidationTransport>? logger = null) : IEdgeAuthInvalidationTransport
 {
-    private const string DefaultExchangeName = "npon.edge.auth.invalidation";
+    public const string DefaultExchangeName = "npon.edge.auth.invalidation";
     private const string DeadLetterExchangeName = "npon.edge.auth.invalidation.dlx";
     private const int QueueExpireMs = 300_000;
 
@@ -38,8 +40,8 @@ public sealed class TrackerRabbitMqEdgeAuthInvalidationTransport(
     private readonly string _queueName =
         $"npon.edge.auth.invalidation.{SanitizeNodeName(Environment.MachineName)}.{Guid.CreateVersion7():N}";
 
-    private readonly ILogger<TrackerRabbitMqEdgeAuthInvalidationTransport> _logger =
-        logger ?? NullLogger<TrackerRabbitMqEdgeAuthInvalidationTransport>.Instance;
+    private readonly ILogger<RabbitMqEdgeAuthInvalidationTransport> _logger =
+        logger ?? NullLogger<RabbitMqEdgeAuthInvalidationTransport>.Instance;
 
     public async Task RunAsync(
         Func<EdgeAuthInvalidationEvent, CancellationToken, ValueTask> onInvalidation,
@@ -50,6 +52,7 @@ public sealed class TrackerRabbitMqEdgeAuthInvalidationTransport(
         ArgumentNullException.ThrowIfNull(onResyncRequested);
 
         IChannel? consumerChannel = null;
+
         Task ReconnectHandler()
         {
             IChannel? ch = Interlocked.Exchange(ref consumerChannel, null);
@@ -62,7 +65,11 @@ public sealed class TrackerRabbitMqEdgeAuthInvalidationTransport(
                 });
             }
 
-            _ = Task.Run(() => onResyncRequested(CancellationToken.None));
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                _ = Task.Run(() => onResyncRequested(cancellationToken), cancellationToken);
+            }
+
             return Task.CompletedTask;
         }
 
@@ -94,7 +101,7 @@ public sealed class TrackerRabbitMqEdgeAuthInvalidationTransport(
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogWarning(ex, "TrackerService RabbitMQ edge auth fanout loop failed; retrying.");
+                    _logger.LogWarning(ex, "RabbitMQ edge auth fanout loop failed; retrying.");
                     try
                     {
                         await Task.Delay(TimeSpan.FromSeconds(3), cancellationToken).ConfigureAwait(false);
@@ -200,14 +207,17 @@ public sealed class TrackerRabbitMqEdgeAuthInvalidationTransport(
                         .ConfigureAwait(false);
                 }
 
-                _ = Task.Run(() => onResyncRequested(CancellationToken.None));
+                if (!cancellationToken.IsCancellationRequested)
+                {
+                    _ = Task.Run(() => onResyncRequested(cancellationToken), cancellationToken);
+                }
             }
         };
 
         channel.ChannelShutdownAsync += (_, args) =>
         {
             onChannelClosed(channel);
-            _logger.LogWarning("TrackerService edge auth fanout consumer channel closed ({ReplyText}).", args.ReplyText);
+            _logger.LogWarning("Edge auth fanout consumer channel closed ({ReplyText}).", args.ReplyText);
             return Task.CompletedTask;
         };
 
@@ -217,6 +227,11 @@ public sealed class TrackerRabbitMqEdgeAuthInvalidationTransport(
             consumer: consumer,
             cancellationToken: cancellationToken).ConfigureAwait(false);
 
+        _logger.LogInformation(
+            "Subscribed to RabbitMQ fanout '{Exchange}' via per-pod queue '{Queue}'.",
+            _exchangeName,
+            declared.QueueName);
+
         return channel;
     }
 
@@ -224,23 +239,20 @@ public sealed class TrackerRabbitMqEdgeAuthInvalidationTransport(
     {
         if (string.IsNullOrWhiteSpace(machineName))
             return "pod";
-        return new string(machineName
+
+        string sanitized = new(machineName
             .Where(static c => char.IsLetterOrDigit(c) || c is '-' or '_')
             .ToArray());
+        return sanitized.Length > 0 ? sanitized : "pod";
     }
 }
 
-/// <summary>
-/// Readiness check verifying that <see cref="ILocalQueryCatalogClient"/> loaded its ClickHouse queries.
-/// </summary>
-public sealed class TrackerServiceReadinessCheck(ILocalQueryCatalogClient catalogClient) : IReadinessCheck
+public static class EdgeAuthRabbitMqServiceCollectionExtensions
 {
-    public string Name => "TrackerService";
-
-    public ValueTask<ReadinessCheckResult> CheckAsync(CancellationToken cancellationToken = default)
+    public static IServiceCollection AddNpOnRabbitMqEdgeAuthInvalidation(this IServiceCollection services)
     {
-        return catalogClient.Count > 0
-            ? ValueTask.FromResult(ReadinessCheckResult.Ready(Name, $"CatalogQueries={catalogClient.Count}"))
-            : ValueTask.FromResult(ReadinessCheckResult.Unready(Name, "LocalQueryCatalog is empty."));
+        ArgumentNullException.ThrowIfNull(services);
+        services.TryAddSingleton<IEdgeAuthInvalidationTransport, RabbitMqEdgeAuthInvalidationTransport>();
+        return services;
     }
 }

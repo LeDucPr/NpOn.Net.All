@@ -147,8 +147,17 @@ public sealed class PostgresConcurrentOccTests(ITestOutputHelper output)
 
         var insertId = Guid.NewGuid();
         const int workers = 6;
+
+        // Pre-warm pooled connections so all workers hit PostgreSQL simultaneously rather than
+        // serializing behind cold Npgsql TCP handshakes.
+        await Task.WhenAll(Enumerable.Range(0, workers).Select(async _ =>
+        {
+            using var warm = await pg.ExecuteAsync("SELECT 1;", []).ConfigureAwait(false);
+        }));
+
         var insGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         int insWinners = 0;
+        int insLateUpdates = 0;
         var insConflicts = new ConcurrentBag<SagaAdapterConflictException>();
         var insUnexpected = new ConcurrentBag<Exception>();
 
@@ -185,6 +194,8 @@ public sealed class PostgresConcurrentOccTests(ITestOutputHelper output)
                 var r = await adapter.ExecuteSagaMergeAsync(req).ConfigureAwait(false);
                 if (r.InsertedCount == 1)
                     Interlocked.Increment(ref insWinners);
+                else if (r.UpdatedCount == 1)
+                    Interlocked.Increment(ref insLateUpdates);
             }
             catch (SagaAdapterConflictException ex)
             {
@@ -201,13 +212,27 @@ public sealed class PostgresConcurrentOccTests(ITestOutputHelper output)
 
         Assert.Empty(insUnexpected);
         Assert.Equal(1, insWinners);
-        Assert.Equal(workers - 1, insConflicts.Count);
-        Assert.Equal(1L, await pg.ReadVersionAsync("public.saga_t5_pg_concurrent_occ", "id", insertId, "version_id"));
+        if (initialVersion == 0L)
+        {
+            // Genesis ExpectedVersion=0 can never match a committed v1 row, even if a worker is preempted.
+            Assert.Equal(0, insLateUpdates);
+            Assert.Equal(workers - 1, insConflicts.Count);
+        }
+        else
+        {
+            // When initialVersion=1, a worker preempted strictly past v1 commit legally matches
+            // target.version_id=1 and performs at most one OCC-protected v1->v2 update; all remaining workers conflict.
+            Assert.InRange(insLateUpdates, 0, 1);
+            Assert.Equal(workers - 1 - insLateUpdates, insConflicts.Count);
+        }
+
+        long versionAfterInsertPhase = 1L + insLateUpdates;
+        Assert.Equal(versionAfterInsertPhase, await pg.ReadVersionAsync("public.saga_t5_pg_concurrent_occ", "id", insertId, "version_id"));
 
         using (var outboxRes = await pg.ExecuteAsync(
             $"SELECT COUNT(*) FROM public.saga_outbox WHERE entity_type = 'saga_t5_pg_concurrent_occ' AND entity_key = '{insertId:D}';", []))
         {
-            Assert.Equal(1L, Convert.ToInt64(((INpOnTableWrapper)outboxRes!).RawData![0][0]));
+            Assert.Equal(versionAfterInsertPhase, Convert.ToInt64(((INpOnTableWrapper)outboxRes!).RawData![0][0]));
         }
 
         var updGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -237,8 +262,8 @@ public sealed class PostgresConcurrentOccTests(ITestOutputHelper output)
                         SagaAdapterHelpers.Hash64(insertId.ToString("D").AsSpan()),
                         Guid.CreateVersion7(),
                         insertId,
-                        1L,
-                        [insertId, 1L, 50L, $"upd_{i}"])
+                        versionAfterInsertPhase,
+                        [insertId, versionAfterInsertPhase, 50L, $"upd_{i}"])
                 ]
             };
 
@@ -265,12 +290,12 @@ public sealed class PostgresConcurrentOccTests(ITestOutputHelper output)
         Assert.Empty(updUnexpected);
         Assert.Equal(1, updWinners);
         Assert.Equal(workers - 1, updConflicts.Count);
-        Assert.Equal(2L, await pg.ReadVersionAsync("public.saga_t5_pg_concurrent_occ", "id", insertId, "version_id"));
+        Assert.Equal(versionAfterInsertPhase + 1L, await pg.ReadVersionAsync("public.saga_t5_pg_concurrent_occ", "id", insertId, "version_id"));
 
         using (var outboxRes2 = await pg.ExecuteAsync(
             $"SELECT COUNT(*) FROM public.saga_outbox WHERE entity_type = 'saga_t5_pg_concurrent_occ' AND entity_key = '{insertId:D}';", []))
         {
-            Assert.Equal(2L, Convert.ToInt64(((INpOnTableWrapper)outboxRes2!).RawData![0][0]));
+            Assert.Equal(versionAfterInsertPhase + 1L, Convert.ToInt64(((INpOnTableWrapper)outboxRes2!).RawData![0][0]));
         }
     }
 

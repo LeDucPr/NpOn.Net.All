@@ -417,7 +417,7 @@ public sealed class EdgeSecurityJwksAndRevocationTests
             ctx.SetEndpoint(new Endpoint(
                 _ => Task.CompletedTask,
                 new EndpointMetadataCollection(
-                    new PermissionControllerAttribute("Billing", controllerMask),
+                    new PermissionControllerAttribute(controllerMask),
                     new PermissionRequiredAttribute("Approve", actionMask),
                     cad),
                 "Billing.Approve"));
@@ -527,7 +527,7 @@ public sealed class EdgeSecurityJwksAndRevocationTests
             ctx.SetEndpoint(new Endpoint(
                 _ => Task.CompletedTask,
                 new EndpointMetadataCollection(
-                    new PermissionControllerAttribute("Billing", controllerMask),
+                    new PermissionControllerAttribute(controllerMask),
                     new PermissionRequiredAttribute("Approve", actionMask),
                     cad),
                 "Billing.Approve"));

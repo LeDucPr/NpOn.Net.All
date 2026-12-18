@@ -17,6 +17,7 @@ using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Events;
 using MicroServices.Account.Contracts.NpOn.AccountServiceDomain.Domains;
 using MicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModels;
 using MicroServices.Account.Definitions.NpOn.AccountEnum;
+using MicroServices.Account.Definitions.NpOn.ShareAccountConstant;
 using MicroServices.Account.Service.NpOn.AccountService.Security;
 using MicroServices.Account.Service.NpOn.AccountService.Services;
 using MicroServices.Account.StorageAdapter.NpOn.AccountStorageAdapter;
@@ -27,8 +28,12 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
+using NpOn.Grpc.Auth;
 using NpOn.Grpc.Contracts;
 using NpOn.Integration.Tests.Infrastructure;
+using NpOn.Security.EdgeSync;
+using NpOn.Security.EdgeSync.Services;
+using NpOn.Security.Grpc;
 using NpOn.Security.Jwt;
 using NpOn.Security.Jwt.Attributes;
 using NpOn.Security.Jwt.Options;
@@ -386,27 +391,48 @@ public sealed class M4SecurityAndCatalogSyncTests
     {
         var syncService = new PermissionCatalogSyncService();
 
-        // 1. NpOn.SSO discovery (thin gateway only)
+        // 1. NpOn.SSO discovery (thin gateway only — explicit host-agnostic logical capability codes)
         PermissionCatalogSyncBatch ssoBatch = syncService.BuildCatalogBatch(typeof(AccountController).Assembly);
         Assert.Equal("NpOn.SSO", ssoBatch.HostCode);
-        Assert.Contains(ssoBatch.Entries, e => e.Code == "NpOn.SSO.Account.ChangeAccountStatus" && e.Permission == (long)(EPermission.SystemAdministrator | EPermission.Administrator));
-        Assert.Contains(ssoBatch.Entries, e => e.Code == "NpOn.SSO.Account.ChangePassword" && e.Permission == (long)(EPermission.SystemAdministrator | EPermission.Administrator));
-        Assert.Contains(ssoBatch.Entries, e => e.Code == "NpOn.SSO.Account.ChangePermission" && e.Permission == (long)(EPermission.SystemAdministrator | EPermission.Administrator));
-        Assert.Contains(ssoBatch.Entries, e => e.Code == "NpOn.SSO.Account.ChangePermissionMany" && e.Permission == (long)(EPermission.SystemAdministrator | EPermission.Administrator));
-        Assert.Contains(ssoBatch.Entries, e => e.Code == "NpOn.SSO.AccountInfo.GetAccountInfo" && e.Permission == (long)(EPermission.SystemAdministrator | EPermission.Administrator | EPermission.User));
-        Assert.Contains(ssoBatch.Entries, e => e.Code == "NpOn.SSO.AccountGroup.AddOrChangeGroupAndMember" && e.Permission == (long)(EPermission.SystemAdministrator | EPermission.Administrator | EPermission.User));
+        Assert.Contains(ssoBatch.Entries, e => e.Code == AccountPermissionCodes.AccountStatusChange && e.Permission == (long)(EPermission.SystemAdministrator | EPermission.Administrator));
+        Assert.Contains(ssoBatch.Entries, e => e.Code == AccountPermissionCodes.AccountPasswordChange && e.Permission == (long)(EPermission.SystemAdministrator | EPermission.Administrator));
+        Assert.Contains(ssoBatch.Entries, e => e.Code == AccountPermissionCodes.AccountPermissionManage && e.Permission == (long)(EPermission.SystemAdministrator | EPermission.Administrator));
+        Assert.Contains(ssoBatch.Entries, e => e.Code == AccountPermissionCodes.AccountPermissionManageMany && e.Permission == (long)(EPermission.SystemAdministrator | EPermission.Administrator));
+        Assert.Contains(ssoBatch.Entries, e => e.Code == AccountPermissionCodes.AccountInfoRead && e.Permission == (long)(EPermission.SystemAdministrator | EPermission.Administrator | EPermission.User));
+        Assert.Contains(ssoBatch.Entries, e => e.Code == AccountPermissionCodes.AccountInfoManage && e.Permission == (long)(EPermission.SystemAdministrator | EPermission.Administrator | EPermission.User));
+        Assert.Contains(ssoBatch.Entries, e => e.Code == AccountPermissionCodes.AccountAddressManage && e.Permission == (long)(EPermission.SystemAdministrator | EPermission.Administrator | EPermission.User));
+        Assert.Contains(ssoBatch.Entries, e => e.Code == AccountPermissionCodes.AccountGroupManage && e.Permission == (long)(EPermission.SystemAdministrator | EPermission.Administrator | EPermission.User));
+        Assert.Contains(ssoBatch.Entries, e => e.Code == AccountPermissionCodes.AccountGroupCopy && e.Permission == (long)(EPermission.SystemAdministrator | EPermission.Administrator | EPermission.User));
+        Assert.Contains(ssoBatch.Entries, e => e.Code == AccountPermissionCodes.AccountGroupDelete && e.Permission == (long)(EPermission.SystemAdministrator | EPermission.Administrator | EPermission.User));
         Assert.DoesNotContain(ssoBatch.Entries, e => e.Code.Contains(".Login", StringComparison.Ordinal) || e.Code.Contains(".Signup", StringComparison.Ordinal) || e.Code.Contains(".RefreshToken", StringComparison.Ordinal) || e.Code.Contains(".Logout", StringComparison.Ordinal));
 
-        // 2. AccountService discovery
+        // 2. AccountService discovery — MUST publish IDENTICAL logical capability codes for every matching SSO capability!
         PermissionCatalogSyncBatch acctBatch = syncService.BuildCatalogBatch(typeof(AuthenticationService).Assembly);
         Assert.Equal("NpOn.AccountService", acctBatch.HostCode);
-        Assert.Contains(acctBatch.Entries, e => e.Code == "NpOn.AccountService.AuthenticationService.ChangeAccountStatus" && e.Permission == (long)(EPermission.SystemAdministrator | EPermission.Administrator));
-        Assert.Contains(acctBatch.Entries, e => e.Code == "NpOn.AccountService.AuthenticationService.ChangeAccountPassword" && e.Permission == (long)(EPermission.SystemAdministrator | EPermission.Administrator));
-        Assert.Contains(acctBatch.Entries, e => e.Code == "NpOn.AccountService.AccountPermissionService.AddOrChangeAccountPermissionException" && e.Permission == (long)(EPermission.SystemAdministrator | EPermission.Administrator));
-        Assert.Contains(acctBatch.Entries, e => e.Code == "NpOn.AccountService.AccountPermissionService.AddOrChangeManyAccountPermissionException" && e.Permission == (long)(EPermission.SystemAdministrator | EPermission.Administrator));
-        Assert.Contains(acctBatch.Entries, e => e.Code == "NpOn.AccountService.AccountPermissionService.AccountPermissionExceptionQuickGetByAccountId" && e.Permission == (long)(EPermission.SystemAdministrator | EPermission.Administrator));
-        Assert.Contains(acctBatch.Entries, e => e.Code == "NpOn.AccountService.AccountInfoService.AccountInfoGetByAccountId" && e.Permission == (long)(EPermission.SystemAdministrator | EPermission.Administrator | EPermission.User));
-        Assert.Contains(acctBatch.Entries, e => e.Code == "NpOn.AccountService.AccountGroupService.GroupAddOrChange" && e.Permission == (long)(EPermission.SystemAdministrator | EPermission.Administrator | EPermission.User));
+        Assert.Contains(acctBatch.Entries, e => e.Code == AccountPermissionCodes.AccountStatusChange && e.Permission == (long)(EPermission.SystemAdministrator | EPermission.Administrator));
+        Assert.Contains(acctBatch.Entries, e => e.Code == AccountPermissionCodes.AccountPasswordChange && e.Permission == (long)(EPermission.SystemAdministrator | EPermission.Administrator));
+        Assert.Contains(acctBatch.Entries, e => e.Code == AccountPermissionCodes.AccountPermissionManage && e.Permission == (long)(EPermission.SystemAdministrator | EPermission.Administrator));
+        Assert.Contains(acctBatch.Entries, e => e.Code == AccountPermissionCodes.AccountPermissionManageMany && e.Permission == (long)(EPermission.SystemAdministrator | EPermission.Administrator));
+        Assert.Contains(acctBatch.Entries, e => e.Code == AccountPermissionCodes.AccountPermissionRead && e.Permission == (long)(EPermission.SystemAdministrator | EPermission.Administrator));
+        Assert.Contains(acctBatch.Entries, e => e.Code == AccountPermissionCodes.AccountInfoRead && e.Permission == (long)(EPermission.SystemAdministrator | EPermission.Administrator | EPermission.User));
+        Assert.Contains(acctBatch.Entries, e => e.Code == AccountPermissionCodes.AccountInfoReadMany && e.Permission == (long)(EPermission.SystemAdministrator | EPermission.Administrator | EPermission.User));
+        Assert.Contains(acctBatch.Entries, e => e.Code == AccountPermissionCodes.AccountInfoManage && e.Permission == (long)(EPermission.SystemAdministrator | EPermission.Administrator | EPermission.User));
+        Assert.Contains(acctBatch.Entries, e => e.Code == AccountPermissionCodes.AccountAddressManage && e.Permission == (long)(EPermission.SystemAdministrator | EPermission.Administrator | EPermission.User));
+        Assert.Contains(acctBatch.Entries, e => e.Code == AccountPermissionCodes.AccountGroupManage && e.Permission == (long)(EPermission.SystemAdministrator | EPermission.Administrator | EPermission.User));
+        Assert.Contains(acctBatch.Entries, e => e.Code == AccountPermissionCodes.AccountGroupCopy && e.Permission == (long)(EPermission.SystemAdministrator | EPermission.Administrator | EPermission.User));
+        Assert.Contains(acctBatch.Entries, e => e.Code == AccountPermissionCodes.AccountGroupDelete && e.Permission == (long)(EPermission.SystemAdministrator | EPermission.Administrator | EPermission.User));
+        Assert.Contains(acctBatch.Entries, e => e.Code == AccountPermissionCodes.AccountGroupSearch && e.Permission == (long)(EPermission.SystemAdministrator | EPermission.Administrator | EPermission.User));
+
+        // Every SSO catalog entry must exist with matching code & mask on AccountService (zero dual-layer mismatch).
+        var acctByCode = acctBatch.Entries.ToDictionary(e => e.Code, StringComparer.OrdinalIgnoreCase);
+        foreach (PermissionCatalogEntry ssoEntry in ssoBatch.Entries)
+        {
+            Assert.True(acctByCode.TryGetValue(ssoEntry.Code, out PermissionCatalogEntry? acctEntry),
+                $"SSO logical capability '{ssoEntry.Code}' has no matching entry in AccountService.");
+            Assert.Equal(ssoEntry.Permission, acctEntry!.Permission);
+            Assert.Equal(ssoEntry.RequiredPermission, acctEntry.RequiredPermission);
+        }
+
         // InterServiceOnly & AllowAnonymous & Logout MUST be excluded from permission catalog
         Assert.DoesNotContain(acctBatch.Entries, e => e.Code.Contains("GetEdgeAuthSnapshotAsync", StringComparison.Ordinal));
         Assert.DoesNotContain(acctBatch.Entries, e => e.Code.Contains("SyncPermissionWithController", StringComparison.Ordinal));

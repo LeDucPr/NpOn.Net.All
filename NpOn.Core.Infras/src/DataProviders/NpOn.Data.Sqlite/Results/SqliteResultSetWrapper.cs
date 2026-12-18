@@ -194,7 +194,13 @@ public class SqliteResultSetWrapper : NpOnWrapperResult, INpOnTableWrapper
     public IReadOnlyList<object[]> Rows => _data;
     IReadOnlyList<object[]>? INpOnTableWrapper.RawData => null; // Route through Dynamic IL Emit RowWrapper + NpOnTypeConverter for SQLite affinity widening (Int64/Double/Text)
     public IReadOnlyList<string>? PrimaryKeyColumns => _primaryKeyColumns;
-    public Action<SqliteResultSetWrapper>? ReturnToPool { get; set; }
+    private Action<SqliteResultSetWrapper>? _returnToPool;
+
+    public Action<SqliteResultSetWrapper>? ReturnToPool
+    {
+        get => Volatile.Read(ref _returnToPool);
+        set => Volatile.Write(ref _returnToPool, value);
+    }
     public int ActiveRowCount => _activeRowCount;
     public int RecordsAffected { get; private set; }
 
@@ -296,6 +302,8 @@ public class SqliteResultSetWrapper : NpOnWrapperResult, INpOnTableWrapper
 
     public override void Dispose()
     {
-        ReturnToPool?.Invoke(this);
+        var returnToPool = Interlocked.Exchange(ref _returnToPool, null);
+        Reset();
+        returnToPool?.Invoke(this);
     }
 }

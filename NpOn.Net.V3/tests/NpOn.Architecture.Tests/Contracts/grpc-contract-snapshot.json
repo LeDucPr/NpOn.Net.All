@@ -1,0 +1,3091 @@
+{
+  "ServiceOperations": [
+    {
+      "ServiceName": "Controllers.NpOn.SSO.InterfaceGrpcControllers.IAccountGrpcController",
+      "OperationName": "Login",
+      "RequestTypeName": "Controllers.NpOn.SSO.Requests.AccountLoginRequest",
+      "ResponseTypeName": "System.Threading.Tasks.Task\u003CNpOn.Grpc.Contracts.CommonApiResponse\u003CControllers.NpOn.SSO.OutputModels.AccountLoginResponseWrapper\u003E\u003E"
+    },
+    {
+      "ServiceName": "MicroServices.Account.Service.NpOn.IAccountService.IAccountGroupService",
+      "OperationName": "GroupAddOrChange",
+      "RequestTypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands.AccountGroupAddOrChangeCommand",
+      "ResponseTypeName": "System.Threading.Tasks.Task\u003CNpOn.Grpc.Contracts.CommonResponse\u003E"
+    },
+    {
+      "ServiceName": "MicroServices.Account.Service.NpOn.IAccountService.IAccountGroupService",
+      "OperationName": "GroupCopy",
+      "RequestTypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands.AccountGroupCopyCommand",
+      "ResponseTypeName": "System.Threading.Tasks.Task\u003CNpOn.Grpc.Contracts.CommonResponse\u003E"
+    },
+    {
+      "ServiceName": "MicroServices.Account.Service.NpOn.IAccountService.IAccountGroupService",
+      "OperationName": "GroupOrMemberDelete",
+      "RequestTypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands.AccountGroupDeleteCommand",
+      "ResponseTypeName": "System.Threading.Tasks.Task\u003CNpOn.Grpc.Contracts.CommonResponse\u003E"
+    },
+    {
+      "ServiceName": "MicroServices.Account.Service.NpOn.IAccountService.IAccountGroupService",
+      "OperationName": "Search",
+      "RequestTypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Queries.AccountGroupSearchQuery",
+      "ResponseTypeName": "System.Threading.Tasks.Task\u003CNpOn.Grpc.Contracts.CommonResponse\u003E"
+    },
+    {
+      "ServiceName": "MicroServices.Account.Service.NpOn.IAccountService.IAccountInfoService",
+      "OperationName": "AccountAddressesAddOrChange",
+      "RequestTypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands.AccountAddressAddOrChangeCommand[]",
+      "ResponseTypeName": "System.Threading.Tasks.Task\u003CNpOn.Grpc.Contracts.CommonResponse\u003E"
+    },
+    {
+      "ServiceName": "MicroServices.Account.Service.NpOn.IAccountService.IAccountInfoService",
+      "OperationName": "AccountInfoAddOrChange",
+      "RequestTypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands.AccountInfoAddOrChangeCommand",
+      "ResponseTypeName": "System.Threading.Tasks.Task\u003CNpOn.Grpc.Contracts.CommonResponse\u003E"
+    },
+    {
+      "ServiceName": "MicroServices.Account.Service.NpOn.IAccountService.IAccountInfoService",
+      "OperationName": "AccountInfoGetByAccountId",
+      "RequestTypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Queries.AccountInfoGetByAccountIdQuery",
+      "ResponseTypeName": "System.Threading.Tasks.Task\u003CNpOn.Grpc.Contracts.CommonResponse\u003CMicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModels.AccountInfoRModel\u003E\u003E"
+    },
+    {
+      "ServiceName": "MicroServices.Account.Service.NpOn.IAccountService.IAccountInfoService",
+      "OperationName": "AccountInfoGetByAccountIds",
+      "RequestTypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Queries.AccountInfoGetByAccountIdsQuery",
+      "ResponseTypeName": "System.Threading.Tasks.Task\u003CNpOn.Grpc.Contracts.CommonResponse\u003CMicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModels.AccountInfoRModel[]\u003E\u003E"
+    },
+    {
+      "ServiceName": "MicroServices.Account.Service.NpOn.IAccountService.IAccountPermissionService",
+      "OperationName": "AccountPermissionExceptionQuickGetByAccountId",
+      "RequestTypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Queries.AccountPermissionExceptionGetByAccountIdQuery",
+      "ResponseTypeName": "System.Threading.Tasks.Task\u003CNpOn.Grpc.Contracts.CommonResponse\u003CMicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModels.AccountPermissionExceptionRModel[]\u003E\u003E"
+    },
+    {
+      "ServiceName": "MicroServices.Account.Service.NpOn.IAccountService.IAccountPermissionService",
+      "OperationName": "AddOrChangeAccountPermissionException",
+      "RequestTypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands.AccountPermissionExceptionAddOrChangeCommand[]",
+      "ResponseTypeName": "System.Threading.Tasks.Task\u003CNpOn.Grpc.Contracts.CommonResponse\u003CSystem.Boolean\u003E\u003E"
+    },
+    {
+      "ServiceName": "MicroServices.Account.Service.NpOn.IAccountService.IAccountPermissionService",
+      "OperationName": "AddOrChangeManyAccountPermissionException",
+      "RequestTypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands.AccountPermissionExceptionAddOrChangeManyCommand",
+      "ResponseTypeName": "System.Threading.Tasks.Task\u003CNpOn.Grpc.Contracts.CommonResponse\u003CSystem.Boolean\u003E\u003E"
+    },
+    {
+      "ServiceName": "MicroServices.Account.Service.NpOn.IAccountService.IAccountPermissionService",
+      "OperationName": "ClearOldControllersVersion",
+      "RequestTypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands.AccountPermissionControllerDeleteByHostCodeAndVersionIdCommand",
+      "ResponseTypeName": "System.Threading.Tasks.Task\u003CNpOn.Grpc.Contracts.CommonResponse\u003CSystem.Boolean\u003E\u003E"
+    },
+    {
+      "ServiceName": "MicroServices.Account.Service.NpOn.IAccountService.IAccountPermissionService",
+      "OperationName": "SyncPermissionWithController",
+      "RequestTypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands.AccountPermissionControllerAddOrChangeCommand[]",
+      "ResponseTypeName": "System.Threading.Tasks.Task\u003CNpOn.Grpc.Contracts.CommonResponse\u003CSystem.Boolean\u003E\u003E"
+    },
+    {
+      "ServiceName": "MicroServices.Account.Service.NpOn.IAccountService.IAuthenticationService",
+      "OperationName": "ChangeAccountPassword",
+      "RequestTypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands.AccountChangePasswordCommand",
+      "ResponseTypeName": "System.Threading.Tasks.Task\u003CNpOn.Grpc.Contracts.CommonResponse\u003CSystem.Boolean\u003E\u003E"
+    },
+    {
+      "ServiceName": "MicroServices.Account.Service.NpOn.IAccountService.IAuthenticationService",
+      "OperationName": "ChangeAccountStatus",
+      "RequestTypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands.AccountSetStatusCommand",
+      "ResponseTypeName": "System.Threading.Tasks.Task\u003CNpOn.Grpc.Contracts.CommonResponse\u003CSystem.Boolean\u003E\u003E"
+    },
+    {
+      "ServiceName": "MicroServices.Account.Service.NpOn.IAccountService.IAuthenticationService",
+      "OperationName": "GetEdgeAuthSnapshot",
+      "RequestTypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Queries.EdgeAuthSnapshotRequest",
+      "ResponseTypeName": "System.Threading.Tasks.Task\u003CNpOn.Grpc.Contracts.CommonResponse\u003CMicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModels.EdgeAuthSnapshotRModel\u003E\u003E"
+    },
+    {
+      "ServiceName": "MicroServices.Account.Service.NpOn.IAccountService.IAuthenticationService",
+      "OperationName": "GetLogonTokenBySessionId",
+      "RequestTypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Queries.AccountGetLogonInfoBySessionIdQuery",
+      "ResponseTypeName": "System.Threading.Tasks.Task\u003CNpOn.Grpc.Contracts.CommonResponse\u003CMicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModels.AccountLoginRModel\u003E\u003E"
+    },
+    {
+      "ServiceName": "MicroServices.Account.Service.NpOn.IAccountService.IAuthenticationService",
+      "OperationName": "IsValidLogonPermissionExceptionControllers",
+      "RequestTypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Queries.AccountPermissionExceptionCachingCheckValidQuery",
+      "ResponseTypeName": "System.Threading.Tasks.Task\u003CNpOn.Grpc.Contracts.CommonResponse\u003CSystem.Boolean\u003E\u003E"
+    },
+    {
+      "ServiceName": "MicroServices.Account.Service.NpOn.IAccountService.IAuthenticationService",
+      "OperationName": "LogOut",
+      "RequestTypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Queries.AccountLogoutQuery",
+      "ResponseTypeName": "System.Threading.Tasks.Task\u003CNpOn.Grpc.Contracts.CommonResponse\u003CSystem.String\u003E\u003E"
+    },
+    {
+      "ServiceName": "MicroServices.Account.Service.NpOn.IAccountService.IAuthenticationService",
+      "OperationName": "Login",
+      "RequestTypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Queries.AccountLoginQuery",
+      "ResponseTypeName": "System.Threading.Tasks.Task\u003CNpOn.Grpc.Contracts.CommonResponse\u003CMicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModels.AccountLoginRModel\u003E\u003E"
+    },
+    {
+      "ServiceName": "MicroServices.Account.Service.NpOn.IAccountService.IAuthenticationService",
+      "OperationName": "RefreshToken",
+      "RequestTypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Queries.AccountRefreshTokenQuery",
+      "ResponseTypeName": "System.Threading.Tasks.Task\u003CNpOn.Grpc.Contracts.CommonResponse\u003CMicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModels.AccountLoginRModel\u003E\u003E"
+    },
+    {
+      "ServiceName": "MicroServices.Account.Service.NpOn.IAccountService.IAuthenticationService",
+      "OperationName": "Signup",
+      "RequestTypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands.AccountSignupCommand",
+      "ResponseTypeName": "System.Threading.Tasks.Task\u003CNpOn.Grpc.Contracts.CommonResponse\u003CMicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModels.AccountLoginRModel\u003E\u003E"
+    },
+    {
+      "ServiceName": "MicroServices.Tracker.Service.NpOn.ITrackerService.ITrackerLogService",
+      "OperationName": "PushLogs",
+      "RequestTypeName": "MicroServices.Tracker.Contract.NpOn.TrackerServiceCommand.Commands.TrackerLogAddCommand[]",
+      "ResponseTypeName": "System.Threading.Tasks.Task\u003CNpOn.Grpc.Contracts.CommonResponse\u003E"
+    }
+  ],
+  "Contracts": [
+    {
+      "TypeName": "Controllers.NpOn.SSO.OutputModels.AccountLoginOutputModel",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "AccountId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "AuthType",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 3,
+          "MemberName": "LoginType",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 4,
+          "MemberName": "FullName",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 5,
+          "MemberName": "PhoneNumber",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 6,
+          "MemberName": "Token",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 7,
+          "MemberName": "RefreshToken",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 8,
+          "MemberName": "CreatedAt",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 9,
+          "MemberName": "SessionId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 10,
+          "MemberName": "MinuteExpire",
+          "WireCategory": "Varint"
+        }
+      ]
+    },
+    {
+      "TypeName": "Controllers.NpOn.SSO.OutputModels.AccountLoginResponseWrapper",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "Model",
+          "WireCategory": "Message"
+        }
+      ]
+    },
+    {
+      "TypeName": "Controllers.NpOn.SSO.Requests.AccountLoginRequest",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "Email",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "PhoneNumber",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 3,
+          "MemberName": "UserName",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 4,
+          "MemberName": "Password",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 5,
+          "MemberName": "DeviceInfo",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 6,
+          "MemberName": "LoginType",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 7,
+          "MemberName": "AuthType",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 8,
+          "MemberName": "AppId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 9,
+          "MemberName": "IsOldSystemAccount",
+          "WireCategory": "Varint"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.BaseAccountCommand",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "Status",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 2,
+          "MemberName": "ErrorCode",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 3,
+          "MemberName": "Object",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 4,
+          "MemberName": "QueryUtcTime",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 5,
+          "MemberName": "ProcessUId",
+          "WireCategory": "LengthDelimited"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.BaseAccountCommonEvent",
+      "Members": []
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands.AccountAddressAddOrChangeCommand",
+      "Members": [
+        {
+          "Order": 2,
+          "MemberName": "AccountId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 3,
+          "MemberName": "CountryId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 4,
+          "MemberName": "ProvinceId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 5,
+          "MemberName": "DistrictId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 6,
+          "MemberName": "WardId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 7,
+          "MemberName": "AddressLine",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 8,
+          "MemberName": "AddressType",
+          "WireCategory": "Varint"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands.AccountChangePasswordCommand",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "AccountId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 3,
+          "MemberName": "NewPassword",
+          "WireCategory": "LengthDelimited"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands.AccountGroupAddOrChangeCommand",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "GroupId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "Leader",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 3,
+          "MemberName": "Members",
+          "WireCategory": "Repeated"
+        },
+        {
+          "Order": 4,
+          "MemberName": "GroupName",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 5,
+          "MemberName": "GroupTypes",
+          "WireCategory": "Repeated"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands.AccountGroupCopyCommand",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "GroupIdNeedCopy",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "Components",
+          "WireCategory": "Repeated"
+        },
+        {
+          "Order": 3,
+          "MemberName": "RequesterLeader",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 4,
+          "MemberName": "IsAdmin",
+          "WireCategory": "Varint"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands.AccountGroupCopyComponentCommand",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "Leader",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "GroupName",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 3,
+          "MemberName": "MemberExcludes",
+          "WireCategory": "Repeated"
+        },
+        {
+          "Order": 4,
+          "MemberName": "MemberAdds",
+          "WireCategory": "Repeated"
+        },
+        {
+          "Order": 5,
+          "MemberName": "GroupTypes",
+          "WireCategory": "Repeated"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands.AccountGroupDeleteCommand",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "GroupId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "Leader",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 3,
+          "MemberName": "Members",
+          "WireCategory": "Repeated"
+        },
+        {
+          "Order": 4,
+          "MemberName": "GroupName",
+          "WireCategory": "LengthDelimited"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands.AccountInfoAddOrChangeCommand",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "AccountId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 6,
+          "MemberName": "FullName",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 7,
+          "MemberName": "DateOfBirth",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 8,
+          "MemberName": "Gender",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 10,
+          "MemberName": "Occupation",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 11,
+          "MemberName": "MaritalStatus",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 12,
+          "MemberName": "Bio",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 13,
+          "MemberName": "Website",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 14,
+          "MemberName": "SocialLinks",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 15,
+          "MemberName": "IdentificationNumber",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 16,
+          "MemberName": "PassportNumber",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 17,
+          "MemberName": "TaxCode",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 18,
+          "MemberName": "CompanyName",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 19,
+          "MemberName": "CompanyAddress",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 21,
+          "MemberName": "CountryId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 22,
+          "MemberName": "ProvinceId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 23,
+          "MemberName": "DistrictId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 24,
+          "MemberName": "WardId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 25,
+          "MemberName": "AddressLine",
+          "WireCategory": "LengthDelimited"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands.AccountPermissionControllerAddOrChangeCommand",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "HostCode",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "VersionId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 3,
+          "MemberName": "ControllerName",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 4,
+          "MemberName": "Permission",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 5,
+          "MemberName": "Description",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 6,
+          "MemberName": "RequiredPermission",
+          "WireCategory": "Varint"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands.AccountPermissionControllerDeleteByHostCodeAndVersionIdCommand",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "HostCode",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "VersionId",
+          "WireCategory": "LengthDelimited"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands.AccountPermissionExceptionAddOrChangeCommand",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "AccountId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "ControllerCode",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 3,
+          "MemberName": "AccessPermission",
+          "WireCategory": "Varint"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands.AccountPermissionExceptionAddOrChangeManyCommand",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "AccountIds",
+          "WireCategory": "Repeated"
+        },
+        {
+          "Order": 2,
+          "MemberName": "GroupIds",
+          "WireCategory": "Repeated"
+        },
+        {
+          "Order": 3,
+          "MemberName": "ControllerComponents",
+          "WireCategory": "Repeated"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands.AccountPermissionExceptionAddOrChangeManyControllerCodeCommand",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "ControllerCode",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "AccessPermission",
+          "WireCategory": "Varint"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands.AccountSetStatusCommand",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "AccountId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "AccountStatus",
+          "WireCategory": "Varint"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands.AccountSignupCommand",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "Email",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "PhoneNumber",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 3,
+          "MemberName": "UserName",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 4,
+          "MemberName": "Password",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 5,
+          "MemberName": "LoginType",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 6,
+          "MemberName": "AuthType",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 7,
+          "MemberName": "ClientId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 8,
+          "MemberName": "SignupIp",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 9,
+          "MemberName": "DeviceSignupInfo",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 10,
+          "MemberName": "AuthenApplicationId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 11,
+          "MemberName": "FullName",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 12,
+          "MemberName": "AvatarUrl",
+          "WireCategory": "LengthDelimited"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands.AccountSyncFromOldSystemCommand",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "AccountId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "UserName",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 3,
+          "MemberName": "HashPassword",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 4,
+          "MemberName": "FullName",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 5,
+          "MemberName": "PhoneNumber",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 6,
+          "MemberName": "CreatedAt",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 7,
+          "MemberName": "AvatarUrl",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 8,
+          "MemberName": "Permission",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 9,
+          "MemberName": "Email",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 10,
+          "MemberName": "AccountStatus",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 11,
+          "MemberName": "CountryId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 12,
+          "MemberName": "ProvinceId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 13,
+          "MemberName": "DistrictId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 14,
+          "MemberName": "WardId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 15,
+          "MemberName": "AddressLine",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 16,
+          "MemberName": "AddressType",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 17,
+          "MemberName": "Gender",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 18,
+          "MemberName": "Occupation",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 19,
+          "MemberName": "Marital",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 20,
+          "MemberName": "Bio",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 21,
+          "MemberName": "Website",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 22,
+          "MemberName": "SocialLinks",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 23,
+          "MemberName": "IdentificationNumber",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 24,
+          "MemberName": "PassportNumber",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 25,
+          "MemberName": "TaxCode",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 26,
+          "MemberName": "CompanyName",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 27,
+          "MemberName": "CompanyAddress",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 28,
+          "MemberName": "DateOfBirth",
+          "WireCategory": "LengthDelimited"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Events.AccountDisabledEvent",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "EventId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "AccountId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 3,
+          "MemberName": "Status",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 4,
+          "MemberName": "IsDisabled",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 5,
+          "MemberName": "OccurredUtc",
+          "WireCategory": "LengthDelimited"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Events.AccountSaveLoginEvent",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "Id",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "AccountId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 3,
+          "MemberName": "UserName",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 4,
+          "MemberName": "Password",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 5,
+          "MemberName": "AuthType",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 6,
+          "MemberName": "LoginType",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 7,
+          "MemberName": "Permission",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 8,
+          "MemberName": "FullName",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 9,
+          "MemberName": "PhoneNumber",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 10,
+          "MemberName": "DeviceId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 11,
+          "MemberName": "Token",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 12,
+          "MemberName": "RefreshToken",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 13,
+          "MemberName": "CreatedAt",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 14,
+          "MemberName": "UpdatedAt",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 15,
+          "MemberName": "SessionId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 16,
+          "MemberName": "MinuteExpire",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 17,
+          "MemberName": "TokenStatus",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 18,
+          "MemberName": "Email",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 19,
+          "MemberName": "AvatarUrl",
+          "WireCategory": "LengthDelimited"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Events.AccountSaveLogoutEvent",
+      "Members": []
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Events.PermissionUpdatedEvent",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "EventId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "AccountId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 3,
+          "MemberName": "PermissionVersion",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 4,
+          "MemberName": "CatalogVersion",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 5,
+          "MemberName": "PermissionOverrides",
+          "WireCategory": "Map"
+        },
+        {
+          "Order": 6,
+          "MemberName": "IsCatalogBump",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 7,
+          "MemberName": "OccurredUtc",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 8,
+          "MemberName": "IsFullAccountOverrideMap",
+          "WireCategory": "Varint"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Events.SessionRevokedEvent",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "EventId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "AccountId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 3,
+          "MemberName": "SessionId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 4,
+          "MemberName": "JwtId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 5,
+          "MemberName": "ExpiresUtc",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 6,
+          "MemberName": "Reason",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 7,
+          "MemberName": "OccurredUtc",
+          "WireCategory": "LengthDelimited"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Queries.AccountGetLogonInfoBySessionIdQuery",
+      "Members": []
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Queries.AccountGroupSearchQuery",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "Keyword",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "Leader",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 3,
+          "MemberName": "PageSize",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 4,
+          "MemberName": "PageIndex",
+          "WireCategory": "Varint"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Queries.AccountInfoGetByAccountIdQuery",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "AccountId",
+          "WireCategory": "LengthDelimited"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Queries.AccountInfoGetByAccountIdsQuery",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "AccountIds",
+          "WireCategory": "Repeated"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Queries.AccountLoginQuery",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "Email",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "PhoneNumber",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 3,
+          "MemberName": "UserName",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 4,
+          "MemberName": "Password",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 5,
+          "MemberName": "LoginType",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 6,
+          "MemberName": "AuthType",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 7,
+          "MemberName": "ClientId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 8,
+          "MemberName": "Ip",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 9,
+          "MemberName": "DeviceLoginInfo",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 10,
+          "MemberName": "AuthenApplicationId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 12,
+          "MemberName": "IsEnableMultiDevice",
+          "WireCategory": "Varint"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Queries.AccountLogoutQuery",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "SessionId",
+          "WireCategory": "LengthDelimited"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Queries.AccountPermissionExceptionCachingCheckValidQuery",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "AccountId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "ControllerCode",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 3,
+          "MemberName": "IsHasBasePermission",
+          "WireCategory": "Varint"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Queries.AccountPermissionExceptionGetByAccountIdQuery",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "AccountId",
+          "WireCategory": "LengthDelimited"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Queries.AccountRefreshTokenQuery",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "RefreshToken",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "DeviceInfo",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 3,
+          "MemberName": "LoginType",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 4,
+          "MemberName": "AuthType",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 5,
+          "MemberName": "SessionId",
+          "WireCategory": "LengthDelimited"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Queries.EdgeAuthSnapshotRequest",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "KnownCatalogVersion",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 2,
+          "MemberName": "SinceUtc",
+          "WireCategory": "LengthDelimited"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceDomain.BaseAccountDomain",
+      "Members": []
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceDomain.Domains.Account",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "Id",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "UserName",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 3,
+          "MemberName": "Password",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 4,
+          "MemberName": "FullName",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 5,
+          "MemberName": "PhoneNumber",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 6,
+          "MemberName": "AvatarUrl",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 7,
+          "MemberName": "Permission",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 8,
+          "MemberName": "Email",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 9,
+          "MemberName": "CreatedAt",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 10,
+          "MemberName": "UpdatedAt",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 11,
+          "MemberName": "Status",
+          "WireCategory": "Varint"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceDomain.Domains.AccountAddress",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "Id",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "AccountId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 3,
+          "MemberName": "CountryId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 4,
+          "MemberName": "ProvinceId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 5,
+          "MemberName": "DistrictId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 6,
+          "MemberName": "WardId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 7,
+          "MemberName": "AddressLine",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 8,
+          "MemberName": "AddressType",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 9,
+          "MemberName": "CreatedAt",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 10,
+          "MemberName": "UpdatedAt",
+          "WireCategory": "LengthDelimited"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceDomain.Domains.AccountGroup",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "GroupId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "Leader",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 3,
+          "MemberName": "Member",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 4,
+          "MemberName": "GroupName",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 5,
+          "MemberName": "GroupType",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 9,
+          "MemberName": "CreatedAt",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 10,
+          "MemberName": "UpdatedAt",
+          "WireCategory": "LengthDelimited"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceDomain.Domains.AccountInfo",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "Id",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "AccountId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 3,
+          "MemberName": "FullName",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 4,
+          "MemberName": "DateOfBirth",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 5,
+          "MemberName": "Gender",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 6,
+          "MemberName": "Occupation",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 7,
+          "MemberName": "MaritalStatus",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 8,
+          "MemberName": "Bio",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 9,
+          "MemberName": "Website",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 10,
+          "MemberName": "SocialLinks",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 11,
+          "MemberName": "IdentificationNumber",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 12,
+          "MemberName": "PassportNumber",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 13,
+          "MemberName": "TaxCode",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 14,
+          "MemberName": "CompanyName",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 15,
+          "MemberName": "CompanyAddress",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 16,
+          "MemberName": "Status",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 17,
+          "MemberName": "CreatedAt",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 18,
+          "MemberName": "UpdatedAt",
+          "WireCategory": "LengthDelimited"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceDomain.Domains.AccountLogin",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "Id",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "AccountId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 3,
+          "MemberName": "UserName",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 4,
+          "MemberName": "Password",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 5,
+          "MemberName": "AuthType",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 6,
+          "MemberName": "LoginType",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 7,
+          "MemberName": "Permission",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 8,
+          "MemberName": "FullName",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 9,
+          "MemberName": "PhoneNumber",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 10,
+          "MemberName": "DeviceId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 11,
+          "MemberName": "Token",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 12,
+          "MemberName": "RefreshToken",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 13,
+          "MemberName": "CreatedAt",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 14,
+          "MemberName": "UpdatedAt",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 15,
+          "MemberName": "SessionId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 16,
+          "MemberName": "MinuteExpire",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 17,
+          "MemberName": "TokenStatus",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 18,
+          "MemberName": "Email",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 19,
+          "MemberName": "AvatarUrl",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 20,
+          "MemberName": "RefreshTokenDate",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 21,
+          "MemberName": "LastSyncDate",
+          "WireCategory": "LengthDelimited"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceDomain.Domains.AccountLoginHist",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "Id",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "AccountId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 3,
+          "MemberName": "UserName",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 4,
+          "MemberName": "Password",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 5,
+          "MemberName": "AuthType",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 6,
+          "MemberName": "LoginType",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 7,
+          "MemberName": "Permission",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 8,
+          "MemberName": "FullName",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 9,
+          "MemberName": "PhoneNumber",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 10,
+          "MemberName": "DeviceId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 11,
+          "MemberName": "Token",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 12,
+          "MemberName": "RefreshToken",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 13,
+          "MemberName": "CreatedAt",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 14,
+          "MemberName": "UpdatedAt",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 15,
+          "MemberName": "SessionId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 16,
+          "MemberName": "MinuteExpire",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 17,
+          "MemberName": "TokenStatus",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 18,
+          "MemberName": "Email",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 19,
+          "MemberName": "AvatarUrl",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 20,
+          "MemberName": "RefreshTokenDate",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 21,
+          "MemberName": "LastSyncDate",
+          "WireCategory": "LengthDelimited"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceDomain.Domains.AccountPermissionController",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "HostCode",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "VersionId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 3,
+          "MemberName": "Code",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 4,
+          "MemberName": "Description",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 5,
+          "MemberName": "Permission",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 6,
+          "MemberName": "CreatedAt",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 7,
+          "MemberName": "UpdatedAt",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 8,
+          "MemberName": "RequiredPermission",
+          "WireCategory": "Varint"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceDomain.Domains.AccountPermissionException",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "AccountId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "ControllerCode",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 3,
+          "MemberName": "AccessPermission",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 4,
+          "MemberName": "CreatedAt",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 5,
+          "MemberName": "UpdatedAt",
+          "WireCategory": "LengthDelimited"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceReadModel.BaseAccountRModelFromGrpcTable",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "CreatedAt",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "UpdatedAt",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 3,
+          "MemberName": "ProcessUId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 4,
+          "MemberName": "TotalRow",
+          "WireCategory": "Varint"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModels.AccountAddressRModel",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "Id",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "AccountId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 3,
+          "MemberName": "CountryId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 4,
+          "MemberName": "ProvinceId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 5,
+          "MemberName": "DistrictId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 6,
+          "MemberName": "WardId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 7,
+          "MemberName": "AddressLine",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 8,
+          "MemberName": "AddressType",
+          "WireCategory": "Varint"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModels.AccountGroupRModel",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "GroupId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "Leader",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 3,
+          "MemberName": "Member",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 4,
+          "MemberName": "GroupName",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 5,
+          "MemberName": "GroupType",
+          "WireCategory": "Varint"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModels.AccountInfoRModel",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "AccountId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "CountryId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 3,
+          "MemberName": "ProvinceId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 4,
+          "MemberName": "DistrictId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 5,
+          "MemberName": "WardId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 6,
+          "MemberName": "FullName",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 7,
+          "MemberName": "DateOfBirth",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 8,
+          "MemberName": "Gender",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 9,
+          "MemberName": "Address",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 10,
+          "MemberName": "Occupation",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 11,
+          "MemberName": "MaritalStatus",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 12,
+          "MemberName": "Bio",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 13,
+          "MemberName": "Website",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 14,
+          "MemberName": "SocialLinks",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 15,
+          "MemberName": "IdentificationNumber",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 16,
+          "MemberName": "PassportNumber",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 17,
+          "MemberName": "TaxCode",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 18,
+          "MemberName": "CompanyName",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 19,
+          "MemberName": "CompanyAddress",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 20,
+          "MemberName": "Status",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 21,
+          "MemberName": "Id",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 22,
+          "MemberName": "Addresses",
+          "WireCategory": "Repeated"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModels.AccountLoginRModel",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "Id",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "AccountId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 3,
+          "MemberName": "UserName",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 4,
+          "MemberName": "Password",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 5,
+          "MemberName": "AuthType",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 6,
+          "MemberName": "LoginType",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 7,
+          "MemberName": "Permission",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 8,
+          "MemberName": "FullName",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 9,
+          "MemberName": "PhoneNumber",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 10,
+          "MemberName": "DeviceId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 11,
+          "MemberName": "Token",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 12,
+          "MemberName": "RefreshToken",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 15,
+          "MemberName": "SessionId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 16,
+          "MemberName": "MinuteExpire",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 17,
+          "MemberName": "TokenStatus",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 18,
+          "MemberName": "Email",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 19,
+          "MemberName": "AvatarUrl",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 20,
+          "MemberName": "JwtId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 21,
+          "MemberName": "PermissionVersion",
+          "WireCategory": "Varint"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModels.AccountMenuRModel",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "Id",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "Type",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 3,
+          "MemberName": "TitleKey",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 4,
+          "MemberName": "Icon",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 5,
+          "MemberName": "Path",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 6,
+          "MemberName": "ParentId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 7,
+          "MemberName": "DisplayOrder",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 8,
+          "MemberName": "Disabled",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 9,
+          "MemberName": "Scope",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 10,
+          "MemberName": "Module",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 11,
+          "MemberName": "MenuStatus",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 14,
+          "MemberName": "Children",
+          "WireCategory": "Repeated"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModels.AccountPermissionControllerRModel",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "HostCode",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "VersionId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 3,
+          "MemberName": "Code",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 4,
+          "MemberName": "Permission",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 5,
+          "MemberName": "Description",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 6,
+          "MemberName": "RequiredPermission",
+          "WireCategory": "Varint"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModels.AccountPermissionExceptionCacheItem",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "ControllerCode",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "AccessPermission",
+          "WireCategory": "Varint"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModels.AccountPermissionExceptionCacheState",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "CatalogVersion",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 2,
+          "MemberName": "BasePermissionMask",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 3,
+          "MemberName": "IsAccountActive",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 4,
+          "MemberName": "Exceptions",
+          "WireCategory": "Repeated"
+        },
+        {
+          "Order": 5,
+          "MemberName": "PermissionVersion",
+          "WireCategory": "Varint"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModels.AccountPermissionExceptionRModel",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "AccountId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "ControllerCode",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 3,
+          "MemberName": "AccessPermission",
+          "WireCategory": "Varint"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModels.AccountRModel",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "Id",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "UserName",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 3,
+          "MemberName": "Password",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 4,
+          "MemberName": "FullName",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 5,
+          "MemberName": "PhoneNumber",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 8,
+          "MemberName": "AvatarUrl",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 9,
+          "MemberName": "Permission",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 10,
+          "MemberName": "Email",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 11,
+          "MemberName": "Status",
+          "WireCategory": "Varint"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModels.EdgeAuthPermissionOverrideRModel",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "AccountId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "PermissionVersion",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 3,
+          "MemberName": "Overrides",
+          "WireCategory": "Map"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModels.EdgeAuthRevokedTokenRModel",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "SessionOrJwtId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "ExpiresUtc",
+          "WireCategory": "LengthDelimited"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModels.EdgeAuthSnapshotRModel",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "RevokedTokens",
+          "WireCategory": "Repeated"
+        },
+        {
+          "Order": 2,
+          "MemberName": "DisabledAccountIds",
+          "WireCategory": "Repeated"
+        },
+        {
+          "Order": 3,
+          "MemberName": "CatalogVersion",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 4,
+          "MemberName": "PermissionOverrides",
+          "WireCategory": "Repeated"
+        },
+        {
+          "Order": 5,
+          "MemberName": "GeneratedUtc",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 6,
+          "MemberName": "SnapshotSequence",
+          "WireCategory": "Varint"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Tracker.Contract.NpOn.TrackerServiceCommand.BaseTrackerCommand",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "Status",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 2,
+          "MemberName": "ErrorCode",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 3,
+          "MemberName": "Object",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 4,
+          "MemberName": "QueryUtcTime",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 5,
+          "MemberName": "ProcessUId",
+          "WireCategory": "LengthDelimited"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Tracker.Contract.NpOn.TrackerServiceCommand.Commands.TrackerLogAddCommand",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "EventDate",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "Level",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 3,
+          "MemberName": "Source",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 4,
+          "MemberName": "Message",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 5,
+          "MemberName": "TrackerLogTypes",
+          "WireCategory": "Repeated"
+        },
+        {
+          "Order": 6,
+          "MemberName": "Attributes",
+          "WireCategory": "Map"
+        },
+        {
+          "Order": 7,
+          "MemberName": "TraceId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 8,
+          "MemberName": "CorrelationId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 9,
+          "MemberName": "ServiceName",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 10,
+          "MemberName": "ActionName",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 11,
+          "MemberName": "Category",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 12,
+          "MemberName": "SeverityBucket",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 13,
+          "MemberName": "IsSuccess",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 14,
+          "MemberName": "HasWarning",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 15,
+          "MemberName": "StatusCode",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 16,
+          "MemberName": "DurationMs",
+          "WireCategory": "Fixed64"
+        },
+        {
+          "Order": 17,
+          "MemberName": "QueryCode",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 18,
+          "MemberName": "TelemetryErrorCode",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 19,
+          "MemberName": "ErrorMessage",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 20,
+          "MemberName": "InputPayload",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 21,
+          "MemberName": "OutputSummary",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 22,
+          "MemberName": "ClientIp",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 23,
+          "MemberName": "AccountId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 25,
+          "MemberName": "SpanId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 26,
+          "MemberName": "ParentSpanId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 27,
+          "MemberName": "TargetService",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 28,
+          "MemberName": "TargetEndpoint",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 29,
+          "MemberName": "AttributesJson",
+          "WireCategory": "LengthDelimited"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Tracker.Contract.NpOn.TrackerServiceReadModel.BaseTrackerRModelFromGrpcTable",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "CreatedAt",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "UpdatedAt",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 3,
+          "MemberName": "ProcessUId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 4,
+          "MemberName": "TotalRow",
+          "WireCategory": "Varint"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Tracker.Contract.NpOn.TrackerServiceReadModel.ReadModels.SystemLogMinuteStatsRModel",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "BucketMinute",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "SeverityBucket",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 3,
+          "MemberName": "ServiceName",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 4,
+          "MemberName": "Category",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 5,
+          "MemberName": "TotalCount",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 6,
+          "MemberName": "ErrorCount",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 7,
+          "MemberName": "WarningCount",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 8,
+          "MemberName": "TotalDurationMs",
+          "WireCategory": "Fixed64"
+        }
+      ]
+    },
+    {
+      "TypeName": "MicroServices.Tracker.Contract.NpOn.TrackerServiceReadModel.ReadModels.SystemLogRModel",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "Id",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 2,
+          "MemberName": "EventDate",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 3,
+          "MemberName": "Level",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 4,
+          "MemberName": "Source",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 5,
+          "MemberName": "Message",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 6,
+          "MemberName": "TrackerLogType",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 8,
+          "MemberName": "TraceId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 9,
+          "MemberName": "CorrelationId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 10,
+          "MemberName": "ServiceName",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 11,
+          "MemberName": "ActionName",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 12,
+          "MemberName": "Category",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 13,
+          "MemberName": "SeverityBucket",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 14,
+          "MemberName": "IsSuccess",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 15,
+          "MemberName": "HasWarning",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 16,
+          "MemberName": "StatusCode",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 17,
+          "MemberName": "DurationMs",
+          "WireCategory": "Fixed64"
+        },
+        {
+          "Order": 18,
+          "MemberName": "QueryCode",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 19,
+          "MemberName": "ErrorCode",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 20,
+          "MemberName": "ErrorMessage",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 21,
+          "MemberName": "InputPayload",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 22,
+          "MemberName": "OutputSummary",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 23,
+          "MemberName": "ClientIp",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 24,
+          "MemberName": "AccountId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 25,
+          "MemberName": "SpanId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 26,
+          "MemberName": "ParentSpanId",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 27,
+          "MemberName": "TargetService",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 28,
+          "MemberName": "TargetEndpoint",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 29,
+          "MemberName": "AttributesJson",
+          "WireCategory": "LengthDelimited"
+        }
+      ]
+    },
+    {
+      "TypeName": "NpOn.Grpc.Contracts.CommonAbsQuery",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "Status",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 2,
+          "MemberName": "ErrorCode",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 3,
+          "MemberName": "Object",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 4,
+          "MemberName": "QueryUtcTime",
+          "WireCategory": "LengthDelimited"
+        }
+      ]
+    },
+    {
+      "TypeName": "NpOn.Grpc.Contracts.CommonApiResponse",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "Status",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 2,
+          "MemberName": "ErrorCode",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 3,
+          "MemberName": "ErrorMessages",
+          "WireCategory": "Repeated"
+        },
+        {
+          "Order": 4,
+          "MemberName": "Version",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 5,
+          "MemberName": "ServerTime",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 7,
+          "MemberName": "ServerTimeUtc",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 8,
+          "MemberName": "TotalRow",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 9,
+          "MemberName": "TraceId",
+          "WireCategory": "LengthDelimited"
+        }
+      ]
+    },
+    {
+      "TypeName": "NpOn.Grpc.Contracts.CommonApiResponse\u00601",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "Status",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 2,
+          "MemberName": "ErrorCode",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 3,
+          "MemberName": "ErrorMessages",
+          "WireCategory": "Repeated"
+        },
+        {
+          "Order": 4,
+          "MemberName": "Version",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 5,
+          "MemberName": "ServerTime",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 6,
+          "MemberName": "Data",
+          "WireCategory": "Message"
+        },
+        {
+          "Order": 7,
+          "MemberName": "ServerTimeUtc",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 8,
+          "MemberName": "DataEncrypt",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 9,
+          "MemberName": "KeyEncrypt",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 10,
+          "MemberName": "TotalRow",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 11,
+          "MemberName": "TraceId",
+          "WireCategory": "LengthDelimited"
+        }
+      ]
+    },
+    {
+      "TypeName": "NpOn.Grpc.Contracts.CommonQuery",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "Status",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 2,
+          "MemberName": "ErrorCode",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 3,
+          "MemberName": "Object",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 4,
+          "MemberName": "QueryUtcTime",
+          "WireCategory": "LengthDelimited"
+        }
+      ]
+    },
+    {
+      "TypeName": "NpOn.Grpc.Contracts.CommonResponse",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "Status",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 2,
+          "MemberName": "ErrorCode",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 3,
+          "MemberName": "ErrorMessages",
+          "WireCategory": "Repeated"
+        },
+        {
+          "Order": 4,
+          "MemberName": "Version",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 5,
+          "MemberName": "ServerTime",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 6,
+          "MemberName": "TotalRow",
+          "WireCategory": "Varint"
+        }
+      ]
+    },
+    {
+      "TypeName": "NpOn.Grpc.Contracts.CommonResponse\u00601",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "Status",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 2,
+          "MemberName": "ErrorCode",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 3,
+          "MemberName": "ErrorMessages",
+          "WireCategory": "Repeated"
+        },
+        {
+          "Order": 4,
+          "MemberName": "Version",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 5,
+          "MemberName": "ServerTime",
+          "WireCategory": "LengthDelimited"
+        },
+        {
+          "Order": 6,
+          "MemberName": "TotalRow",
+          "WireCategory": "Varint"
+        },
+        {
+          "Order": 7,
+          "MemberName": "Data",
+          "WireCategory": "Message"
+        }
+      ]
+    },
+    {
+      "TypeName": "NpOn.Grpc.Contracts.GrpcQuery",
+      "Members": [
+        {
+          "Order": 1,
+          "MemberName": "QueryUtcTime",
+          "WireCategory": "LengthDelimited"
+        }
+      ]
+    },
+    {
+      "TypeName": "NpOn.Grpc.Contracts.NpOnBaseGrpcObject",
+      "Members": []
+    }
+  ],
+  "StructuralErrors": []
+}

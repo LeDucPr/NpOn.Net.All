@@ -49,6 +49,14 @@ JwtIssuer:
   RefreshTokenExpiresMinutes: 10080
   AllowEphemeralDevKey: true
 
+# EdgeSecurity inherits Issuer/Audience from JwtIssuer automatically unless explicitly overridden here.
+EdgeSecurity:
+  RequireHttpsMetadata: false
+  FailClosedOnStoreOutage: true
+  MaxStaleWindowSeconds: 300
+  MaxRevokedEntries: 100000
+  ClockSkewSeconds: 5
+
 Databases:
   Postgres:
     Enabled: true

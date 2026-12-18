@@ -14,11 +14,19 @@ Kỹ năng này chuẩn hóa cơ chế đóng gói, phân giải phụ thuộc v
 1. **Central Package Management (`Directory.Packages.props`)**:
    - Mỗi repository sở hữu một file `Directory.Packages.props` độc lập với `<ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>` và `<CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>`.
    - **Cấm tuyệt đối** khai báo `Version="..."` bên trong `<PackageReference>` của bất kỳ file `.csproj` nào.
-2. **Phân Phối Qua NuGet (`.nupkg` + `.snupkg`)**:
-   - Mọi gói `NpOn.*` được đóng gói thành NuGet package chuẩn kèm debug symbols (`.snupkg`) và SourceLink, bảo toàn đồ thị phụ thuộc chuyển tiếp qua `project.assets.json`.
+2. **Tách Bạch Output Version vs Upstream Consumption Version (`Version Decoupling`)**:
+   - `<Version>` / `<PackageVersion>` trong `Directory.Build.props` **chỉ dành riêng cho đầu ra của repo hiện tại** (`$(NpOnPackageVersion)`, mặc định `3.0.0`); **cấm** để marker `.npon-feed-version` của monorepo làm đột biến `<Version>` đầu ra của repo hạ nguồn.
+   - Các phiên bản tiêu thụ thượng nguồn được tách thành 3 thuộc tính độc lập trong `Directory.Packages.props` và CI workflows: **`NpOnCoreVersion`**, **`NpOnCoreInfrasVersion`**, **`NpOnPlatformVersion`** (hỗ trợ `NpOnUpstreamVersion` hoặc `.npon-feed-version` chỉ cho tiêu thụ nội bộ local).
+   - CI (`ci-reusable-dotnet.yml`, `NpOn.Net.V3/.github/workflows/ci.yml`) truyền `-p:Version=${VERSION} -p:PackageVersion=${VERSION}` thẳng vào `dotnet build`, giữ 4 repo phát hành theo vòng đời độc lập.
+3. **Standalone Per-Repo `NuGet.Config` & `<packageSourceMapping>` Invariant**:
+   - Chạy `(cd NpOn.Net.V3 && dotnet restore NpOn.Net.V3.slnx)` (hoặc trong `NpOn.Core.Infras`, `NpOn.Platform`) **KHÔNG cần `--configfile ../NuGet.Config`** phải thành công (`exit 0`) ở cả hai bối cảnh:
+     - **Standalone CI**: per-repo `NuGet.Config` không trỏ tới thư mục local không tồn tại (tránh `NU1301`), đồng thời bật `<packageSourceMapping>` khóa `NpOn.*` về `npon-github` / `npon-local` (chống dependency confusion — không rơi về `nuget.org`, trả `NU1100` nếu thiếu feed nội bộ). CI tạo file tạm `${RUNNER_TEMP}/npon-ci-nuget.config` đọc biến môi trường `%NPON_NUGET_USER%` / `%NPON_NUGET_TOKEN%`, **tuyệt đối cấm** ghi token plaintext vào `NuGet.Config` theo dõi bởi Git.
+     - **Monorepo / Local Feed**: `Directory.Build.targets` tự định tuyến `<RestoreConfigFile>` tới `nuget.feed.config` (do `pack-feed.*` phát sinh kèm `<packageSourceMapping>`) hoặc `../NuGet.Config` khi tồn tại local feed và `UseLocalProjectReferences != true`.
+4. **Phân Phối Qua NuGet (`.nupkg` + `.snupkg`) & Immutable SemVer**:
+   - Mọi gói `NpOn.*` (5 `Core` + 21 `Core.Infras` + 6 `Platform`) được đóng gói chuẩn kèm `.snupkg` và SourceLink.
    - **Immutable SemVer (Phiên bản bất biến)**:
-     - Phát triển cục bộ: dùng suffix định danh duy nhất như `3.0.0-local.<timestamp>` hoặc `3.0.0-dev.<sha8>` để không bao giờ phải xóa thủ công `~/.nuget/packages`.
-     - CI / GitHub Packages: dùng tag SemVer (`3.0.0`, `3.0.1-alpha.N`) phát hành lên `https://nuget.pkg.github.com/<ORG>/index.json` với `GITHUB_TOKEN` (qua biến môi trường `NPON_NUGET_USER` / `NPON_NUGET_TOKEN`, không commit secret).
+     - Phát triển cục bộ (`pack-feed.{sh,ps1}` & `dev-up.{sh,ps1}`): hàm `compute_content_hash8` / `Get-ContentHash8` băm cả `configuration:<Debug|Release>` + `README.md` và **loại trừ `*/tests/*`** để bản `Debug` và `Release` không bao giờ đụng nhau trong `~/.nuget/packages` và sửa test không làm tăng version thừa.
+     - Dockerfiles (`NpOn.SSO`, `NpOn.AccountService`, `NpOn.TrackerService`) chạy độc lập với BuildKit secret `npon_nuget_token`, layer caching theo `.csproj` và 3 build args `NPON_CORE_VERSION`, `NPON_INFRAS_VERSION`, `NPON_PLATFORM_VERSION`; `compose.yaml` giữ độc lập hoàn toàn (local feed monorepo tách riêng sang `compose.local-feed.yaml`).
 
 ---
 
@@ -60,11 +68,16 @@ Kỹ năng này chuẩn hóa cơ chế đóng gói, phân giải phụ thuộc v
 # 2. Kiểm chứng toàn bộ workspace ở cả 2 chế độ (NuGet Feed + UseLocalProjectReferences=true)
 ./scripts/verify-workspace.sh
 
-# 3. Build/Test thủ công từng chế độ
+# 3. Kiểm chứng standalone per-repo restore (không cần --configfile ../NuGet.Config)
+(cd NpOn.Net.V3 && dotnet restore NpOn.Net.V3.slnx)
+(cd NpOn.Platform && dotnet restore NpOn.Platform.slnx)
+(cd NpOn.Core.Infras && dotnet restore NpOn.Core.Infras.slnx)
+
+# 4. Build/Test thủ công từng chế độ
 dotnet test NpOn.Core/NpOn.Core.slnx -c Release
 dotnet build NpOn.Net.V3/NpOn.Net.V3.slnx -p:UseLocalProjectReferences=true
 
-# 4. Kiểm tra không có Version= trong .csproj
+# 5. Kiểm tra không có Version= trong .csproj
 grep -rn '<PackageReference[^>]*Version=' NpOn.Core NpOn.Core.Infras NpOn.Platform NpOn.Net.V3 || echo "OK: CPM clean"
 ```
 
@@ -72,6 +85,7 @@ grep -rn '<PackageReference[^>]*Version=' NpOn.Core NpOn.Core.Infras NpOn.Platfo
 # PowerShell (tương thích PS 5.1 và pwsh 7+)
 ./scripts/pack-feed.ps1
 ./scripts/verify-workspace.ps1
+Push-Location NpOn.Net.V3; try { dotnet restore NpOn.Net.V3.slnx } finally { Pop-Location }
 dotnet test NpOn.Core/NpOn.Core.slnx -c Release
 dotnet build NpOn.Net.V3/NpOn.Net.V3.slnx -p:UseLocalProjectReferences=true
 
@@ -88,8 +102,11 @@ Get-ChildItem -Path NpOn.Core, NpOn.Core.Infras, NpOn.Platform, NpOn.Net.V3 -Rec
 | :--- | :--- | :--- |
 | **Central Package Management (CPM)** | Quản lý gói NuGet tập trung | Kiểm soát toàn bộ phiên bản gói tại `Directory.Packages.props`, cấm ghi `Version=` trong `.csproj`. |
 | **Cross-Platform Parity** | Tính tương thích đa nền tảng | Kịch bản build, pack và test chạy đồng nhất trên Linux, macOS, Windows và GitHub Actions CI. |
+| **Dependency Confusion Guard** | Hàng rào chống nhầm lẫn gói phụ thuộc | Khóa `NpOn.*` qua `<packageSourceMapping>` vào feed nội bộ (`npon-github`/`npon-local`), chặn rơi về `nuget.org`. |
 | **Dual-Compatible PowerShell** | Mã PowerShell tương thích kép | Script `.ps1` chạy sạch trên cả Windows PowerShell 5.1 lẫn `pwsh` 7+ đa nền tảng. |
-| **Immutable SemVer** | Phiên bản ngữ nghĩa bất biến | Phiên bản gói duy nhất (local suffix hoặc tag CI) giúp không phải xóa thủ công global NuGet cache. |
+| **Immutable SemVer** | Phiên bản ngữ nghĩa bất biến | Phiên bản gói duy nhất (gồm cả hash cấu hình Debug/Release) giúp không phải xóa thủ công global NuGet cache. |
 | **LF Line Endings** | Ký tự xuống dòng chuẩn POSIX | Chuẩn `\n` bắt buộc cho `*.sh` và `.githooks/*` qua `.gitattributes` để tránh lỗi trên Linux/WSL. |
 | **Package Source Mapping** | Ánh xạ nguồn gói NuGet | Quy tắc trong `NuGet.Config` định tuyến `NpOn.*` về local/GitHub feed và gói thứ ba về `nuget.org`. |
+| **Standalone Per-Repo Restore** | Khôi phục gói độc lập theo từng kho | Khả năng chạy `cd <Repo> && dotnet restore` sạch mà không cần `--configfile ../NuGet.Config` từ monorepo. |
 | **Transitive Consistency** | Tính nhất quán đồ thị chuyển tiếp | Bảo đảm mọi tầng repo đồng loạt dùng NuGet hoặc đồng loạt dùng `ProjectReference` để tránh xung đột `NU1105`. |
+| **Version Decoupling** | Tách bạch phiên bản đầu ra và thượng nguồn | Tách `<Version>` xuất bản của repo khỏi 3 biến tiêu thụ `NpOnCoreVersion`, `NpOnCoreInfrasVersion`, `NpOnPlatformVersion`. |

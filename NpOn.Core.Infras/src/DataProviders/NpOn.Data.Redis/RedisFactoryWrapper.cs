@@ -278,11 +278,18 @@ public class RedisFactoryWrapper : BaseDbFactoryWrapper, IRedisFactoryWrapper
         return result as RedisValueWrapper;
     }
 
-    public async Task<RedisValueWrapper?> StringIncrementAsync(string key, long value = 1, TimeSpan? expiry = null)
+    public Task<RedisValueWrapper?> StringIncrementAsync(string key, long value = 1, TimeSpan? expiry = null)
+        => StringIncrementAsync(key, value, expiry, ERedisExpiryMode.WhenNoExpiry);
+
+    public async Task<RedisValueWrapper?> StringIncrementAsync(
+        string key,
+        long value,
+        TimeSpan? expiry,
+        ERedisExpiryMode expiryMode)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
 
-        RedisDbCommand command = RedisDbCommand.CreateStringIncrement(key, value, expiry);
+        RedisDbCommand command = RedisDbCommand.CreateStringIncrement(key, value, expiry, expiryMode);
         var result = await ExecuteRedisFastFailAsync(command).ConfigureAwait(false);
         return result as RedisValueWrapper;
     }
@@ -302,25 +309,64 @@ public class RedisFactoryWrapper : BaseDbFactoryWrapper, IRedisFactoryWrapper
         return result as RedisValueWrapper;
     }
 
-    public async Task<RedisValueWrapper?> HashSetEntryAsync(
+    public Task<RedisValueWrapper?> HashSetEntryAsync(
         string key,
         string field,
         string value,
         TimeSpan? expiry = null)
+        => HashSetEntryAsync(key, field, value, expiry, ERedisExpiryMode.Always);
+
+    public async Task<RedisValueWrapper?> HashSetEntryAsync(
+        string key,
+        string field,
+        string value,
+        TimeSpan? expiry,
+        ERedisExpiryMode expiryMode)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         ArgumentException.ThrowIfNullOrWhiteSpace(field);
         ArgumentNullException.ThrowIfNull(value);
 
-        var command = new RedisDbCommand(key, [new HashEntry(field, value)], expiry);
+        var command = new RedisDbCommand(key, [new HashEntry(field, value)], expiry).WithExpiryMode(expiryMode);
         var result = await ExecuteRedisFastFailAsync(command).ConfigureAwait(false);
         return result as RedisValueWrapper;
     }
 
-    public async Task<RedisValueWrapper?> HashSetAsync(
+    public Task<RedisValueWrapper?> HashSetAsync(
         string key,
         HashEntry[] entries,
         TimeSpan? expiry = null)
+        => HashSetInternalAsync(key, entries, expiry, ERedisExpiryMode.Always);
+
+    public Task<RedisValueWrapper?> HashSetAsync(
+        string key,
+        IReadOnlyDictionary<string, string> entries,
+        TimeSpan? expiry = null,
+        ERedisExpiryMode expiryMode = ERedisExpiryMode.Always)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        ArgumentNullException.ThrowIfNull(entries);
+
+        if (entries.Count == 0)
+        {
+            return Task.FromResult<RedisValueWrapper?>(new RedisValueWrapper(new RedisValueContainer(true)));
+        }
+
+        var hashEntries = new HashEntry[entries.Count];
+        int index = 0;
+        foreach (KeyValuePair<string, string> kvp in entries)
+        {
+            hashEntries[index++] = new HashEntry(kvp.Key, kvp.Value);
+        }
+
+        return HashSetInternalAsync(key, hashEntries, expiry, expiryMode);
+    }
+
+    private async Task<RedisValueWrapper?> HashSetInternalAsync(
+        string key,
+        HashEntry[] entries,
+        TimeSpan? expiry,
+        ERedisExpiryMode expiryMode)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         ArgumentNullException.ThrowIfNull(entries);
@@ -330,7 +376,7 @@ public class RedisFactoryWrapper : BaseDbFactoryWrapper, IRedisFactoryWrapper
             return new RedisValueWrapper(new RedisValueContainer(true));
         }
 
-        var command = new RedisDbCommand(key, entries, expiry);
+        var command = new RedisDbCommand(key, entries, expiry).WithExpiryMode(expiryMode);
         var result = await ExecuteRedisFastFailAsync(command).ConfigureAwait(false);
         return result as RedisValueWrapper;
     }
@@ -374,17 +420,32 @@ public class RedisFactoryWrapper : BaseDbFactoryWrapper, IRedisFactoryWrapper
 
     #region Set Operations
 
-    public async Task<RedisValueWrapper?> SetAddAsync(string key, string member, TimeSpan? expiry = null)
+    public Task<RedisValueWrapper?> SetAddAsync(string key, string member, TimeSpan? expiry = null)
+        => SetAddAsync(key, member, expiry, ERedisExpiryMode.Always);
+
+    public async Task<RedisValueWrapper?> SetAddAsync(
+        string key,
+        string member,
+        TimeSpan? expiry,
+        ERedisExpiryMode expiryMode)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         ArgumentException.ThrowIfNullOrWhiteSpace(member);
 
-        var command = new RedisDbCommand(key, ERedisCommand.SetAdd, (RedisValue)member, expiry);
+        var command = new RedisDbCommand(key, ERedisCommand.SetAdd, (RedisValue)member, expiry)
+            .WithExpiryMode(expiryMode);
         var result = await ExecuteRedisFastFailAsync(command).ConfigureAwait(false);
         return result as RedisValueWrapper;
     }
 
-    public async Task<RedisValueWrapper?> SetAddAsync(string key, string[] members, TimeSpan? expiry = null)
+    public Task<RedisValueWrapper?> SetAddAsync(string key, string[] members, TimeSpan? expiry = null)
+        => SetAddAsync(key, members, expiry, ERedisExpiryMode.Always);
+
+    public async Task<RedisValueWrapper?> SetAddAsync(
+        string key,
+        string[] members,
+        TimeSpan? expiry,
+        ERedisExpiryMode expiryMode)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         ArgumentNullException.ThrowIfNull(members);
@@ -398,7 +459,8 @@ public class RedisFactoryWrapper : BaseDbFactoryWrapper, IRedisFactoryWrapper
         for (int i = 0; i < members.Length; i++)
             redisValues[i] = members[i];
 
-        var command = new RedisDbCommand(key, ERedisCommand.SetAdd, redisValues).WithExpiry(expiry);
+        var command = new RedisDbCommand(key, ERedisCommand.SetAdd, redisValues)
+            .WithExpiry(expiry, expiryMode);
         var result = await ExecuteRedisFastFailAsync(command).ConfigureAwait(false);
         return result as RedisValueWrapper;
     }
@@ -446,16 +508,25 @@ public class RedisFactoryWrapper : BaseDbFactoryWrapper, IRedisFactoryWrapper
 
     #region Sorted Set Operations
 
-    public async Task<RedisValueWrapper?> SortedSetAddAsync(
+    public Task<RedisValueWrapper?> SortedSetAddAsync(
         string key,
         string member,
         double score,
         TimeSpan? expiry = null)
+        => SortedSetAddAsync(key, member, score, expiry, ERedisExpiryMode.Always);
+
+    public async Task<RedisValueWrapper?> SortedSetAddAsync(
+        string key,
+        string member,
+        double score,
+        TimeSpan? expiry,
+        ERedisExpiryMode expiryMode)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         ArgumentException.ThrowIfNullOrWhiteSpace(member);
 
-        RedisDbCommand command = RedisDbCommand.CreateSortedSetAdd(key, member, score, expiry);
+        RedisDbCommand command = RedisDbCommand.CreateSortedSetAdd(key, member, score, expiry)
+            .WithExpiryMode(expiryMode);
         var result = await ExecuteRedisFastFailAsync(command).ConfigureAwait(false);
         return result as RedisValueWrapper;
     }
@@ -502,6 +573,23 @@ public class RedisFactoryWrapper : BaseDbFactoryWrapper, IRedisFactoryWrapper
         return result as RedisValueWrapper;
     }
 
+    public Task<RedisValueWrapper?> SortedSetRangeByScoreAsync(
+        string key,
+        double minScore,
+        double maxScore,
+        ERedisScoreExclude exclude,
+        ERedisSortOrder order = ERedisSortOrder.Ascending,
+        long skip = 0,
+        long take = -1)
+        => SortedSetRangeByScoreAsync(
+            key,
+            minScore,
+            maxScore,
+            exclude.ToStackExchangeExclude(),
+            order.ToStackExchangeOrder(),
+            skip,
+            take);
+
     public async Task<RedisValueWrapper?> SortedSetRemoveRangeByScoreAsync(
         string key,
         double minScore = double.NegativeInfinity,
@@ -515,6 +603,13 @@ public class RedisFactoryWrapper : BaseDbFactoryWrapper, IRedisFactoryWrapper
         var result = await ExecuteRedisFastFailAsync(command).ConfigureAwait(false);
         return result as RedisValueWrapper;
     }
+
+    public Task<RedisValueWrapper?> SortedSetRemoveRangeByScoreAsync(
+        string key,
+        double minScore,
+        double maxScore,
+        ERedisScoreExclude exclude)
+        => SortedSetRemoveRangeByScoreAsync(key, minScore, maxScore, exclude.ToStackExchangeExclude());
 
     #endregion Sorted Set Operations
 }

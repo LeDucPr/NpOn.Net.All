@@ -451,98 +451,107 @@ public static class PostgresSagaOccExtensions
             guardList.Add(guard);
         }
 
-        foreach (var kvp in results)
+        bool ownershipTransferred = false;
+        try
         {
-            if (kvp.Value.Status)
-                continue;
-
-            string? errDetail = kvp.Value.ErrorMessage ?? kvp.Value.LastException?.Message;
-            bool isSentinelError = errDetail != null &&
-                errDetail.Contains(SagaOptimisticConcurrencyExecutor.OccConflictSentinel, StringComparison.Ordinal);
-
-            if (guardByCommand.TryGetValue(kvp.Key, out var commandGuards) && commandGuards.Count > 0)
+            foreach (var kvp in results)
             {
-                int? sentinelOrdinal = isSentinelError
-                    ? SagaOptimisticConcurrencyExecutor.TryParseOccConflictOrdinal(errDetail)
-                    : null;
-                SagaOccGuardDescriptor? sentinelCandidate = null;
-                if (sentinelOrdinal.HasValue)
+                if (kvp.Value.Status)
+                    continue;
+
+                string? errDetail = kvp.Value.ErrorMessage ?? kvp.Value.LastException?.Message;
+                bool isSentinelError = errDetail != null &&
+                    errDetail.Contains(SagaOptimisticConcurrencyExecutor.OccConflictSentinel, StringComparison.Ordinal);
+
+                if (guardByCommand.TryGetValue(kvp.Key, out var commandGuards) && commandGuards.Count > 0)
                 {
-                    sentinelCandidate = commandGuards.FirstOrDefault(g => g.RowOrdinal == sentinelOrdinal.Value);
-                    if (sentinelCandidate == null && sentinelOrdinal.Value >= 0 && sentinelOrdinal.Value < commandGuards.Count)
+                    int? sentinelOrdinal = isSentinelError
+                        ? SagaOptimisticConcurrencyExecutor.TryParseOccConflictOrdinal(errDetail)
+                        : null;
+                    SagaOccGuardDescriptor? sentinelCandidate = null;
+                    if (sentinelOrdinal.HasValue)
                     {
-                        sentinelCandidate = commandGuards[sentinelOrdinal.Value];
-                    }
-                }
-
-                SagaOccGuardDescriptor? matchedGuard = null;
-                long? matchedActualLong = null;
-                long? sentinelProbedActualLong = null;
-                bool anyVersionMismatch = false;
-
-                if (sentinelCandidate != null)
-                {
-                    var (isMismatch, actualLong, _) = await ProbeActualVersionAsync(repository, sentinelCandidate).ConfigureAwait(false);
-                    sentinelProbedActualLong = actualLong;
-                    if (isMismatch)
-                    {
-                        matchedGuard = sentinelCandidate;
-                        matchedActualLong = actualLong;
-                        anyVersionMismatch = true;
-                    }
-                }
-
-                if (!anyVersionMismatch)
-                {
-                    for (int i = 0; i < commandGuards.Count; i++)
-                    {
-                        var candidate = commandGuards[i];
-                        if (ReferenceEquals(candidate, sentinelCandidate))
-                            continue;
-
-                        var (isMismatch, actualLong, _) = await ProbeActualVersionAsync(repository, candidate).ConfigureAwait(false);
-                        if (isMismatch)
+                        sentinelCandidate = commandGuards.FirstOrDefault(g => g.RowOrdinal == sentinelOrdinal.Value);
+                        if (sentinelCandidate == null && sentinelOrdinal.Value >= 0 && sentinelOrdinal.Value < commandGuards.Count)
                         {
-                            matchedGuard = candidate;
-                            matchedActualLong = actualLong;
-                            anyVersionMismatch = true;
-                            break;
+                            sentinelCandidate = commandGuards[sentinelOrdinal.Value];
                         }
                     }
-                }
 
-                SagaOccGuardDescriptor failedGuard = matchedGuard ?? sentinelCandidate ?? commandGuards[0];
-                long? reportedActualLong = matchedActualLong ?? sentinelProbedActualLong;
+                    SagaOccGuardDescriptor? matchedGuard = null;
+                    long? matchedActualLong = null;
+                    long? sentinelProbedActualLong = null;
+                    bool anyVersionMismatch = false;
 
-                SagaOptimisticConcurrencyExecutor.DisposeResults(results);
-
-                if (anyVersionMismatch || isSentinelError)
-                {
-                    if (failedGuard.ExpectedVersionGuid.HasValue)
+                    if (sentinelCandidate != null)
                     {
+                        var (isMismatch, actualLong, _) = await ProbeActualVersionAsync(repository, sentinelCandidate).ConfigureAwait(false);
+                        sentinelProbedActualLong = actualLong;
+                        if (isMismatch)
+                        {
+                            matchedGuard = sentinelCandidate;
+                            matchedActualLong = actualLong;
+                            anyVersionMismatch = true;
+                        }
+                    }
+
+                    if (!anyVersionMismatch)
+                    {
+                        for (int i = 0; i < commandGuards.Count; i++)
+                        {
+                            var candidate = commandGuards[i];
+                            if (ReferenceEquals(candidate, sentinelCandidate))
+                                continue;
+
+                            var (isMismatch, actualLong, _) = await ProbeActualVersionAsync(repository, candidate).ConfigureAwait(false);
+                            if (isMismatch)
+                            {
+                                matchedGuard = candidate;
+                                matchedActualLong = actualLong;
+                                anyVersionMismatch = true;
+                                break;
+                            }
+                        }
+                    }
+
+                    SagaOccGuardDescriptor failedGuard = matchedGuard ?? sentinelCandidate ?? commandGuards[0];
+                    long? reportedActualLong = matchedActualLong ?? sentinelProbedActualLong;
+
+                    if (anyVersionMismatch || isSentinelError)
+                    {
+                        if (failedGuard.ExpectedVersionGuid.HasValue)
+                        {
+                            throw new SagaConcurrencyConflictException(
+                                failedGuard.EntityType,
+                                failedGuard.EntityKey,
+                                failedGuard.ExpectedVersionGuid.Value);
+                        }
+
                         throw new SagaConcurrencyConflictException(
                             failedGuard.EntityType,
                             failedGuard.EntityKey,
-                            failedGuard.ExpectedVersionGuid.Value);
+                            failedGuard.ExpectedVersion ?? 0L,
+                            reportedActualLong);
                     }
 
-                    throw new SagaConcurrencyConflictException(
-                        failedGuard.EntityType,
-                        failedGuard.EntityKey,
-                        failedGuard.ExpectedVersion ?? 0L,
-                        reportedActualLong);
+                    throw new InvalidOperationException(
+                        $"Transactional OCC guard on '{failedGuard.TableName}' for key '{failedGuard.EntityKey}' failed: {errDetail ?? "unknown database error"}");
                 }
 
                 throw new InvalidOperationException(
-                    $"Transactional OCC guard on '{failedGuard.TableName}' for key '{failedGuard.EntityKey}' failed: {errDetail ?? "unknown database error"}");
+                    $"PostgreSQL transaction rolled back due to a failed statement: {errDetail ?? "unknown database error"}");
             }
 
-            SagaOptimisticConcurrencyExecutor.DisposeResults(results);
-            throw new InvalidOperationException(
-                $"PostgreSQL transaction rolled back due to a failed statement: {errDetail ?? "unknown database error"}");
+            ownershipTransferred = true;
+            return results;
         }
-
-        return results;
+        finally
+        {
+            if (!ownershipTransferred)
+            {
+                SagaOptimisticConcurrencyExecutor.DisposeResults(results);
+            }
+        }
     }
 
     internal static async Task<(bool Mismatch, long? ActualLong, Guid? ActualGuid)> ProbeActualVersionAsync(

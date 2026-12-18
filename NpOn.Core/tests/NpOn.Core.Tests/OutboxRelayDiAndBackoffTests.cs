@@ -19,6 +19,19 @@ public sealed class OutboxRelayDiAndBackoffTests
         public string Tag { get; } = "AccountEdgeAuthPublisher";
     }
 
+    private sealed class CustomRelayValidator(string forbiddenExchange) : IValidateOptions<SagaOutboxRelayOptions>
+    {
+        public int InvocationCount { get; private set; }
+
+        public ValidateOptionsResult Validate(string? name, SagaOutboxRelayOptions options)
+        {
+            InvocationCount++;
+            return string.Equals(options.ExchangeName, forbiddenExchange, StringComparison.Ordinal)
+                ? ValidateOptionsResult.Fail($"Exchange '{forbiddenExchange}' is forbidden by custom validator.")
+                : ValidateOptionsResult.Success;
+        }
+    }
+
     private sealed class InMemoryOutboxStore : ISagaOutboxStore
     {
         private readonly Queue<SagaOutboxRecord> _pending = new();
@@ -163,7 +176,7 @@ public sealed class OutboxRelayDiAndBackoffTests
     }
 
     [Fact]
-    public async Task EnsureOutboxRelayWorkerRegistered_WithAddOptionsConfigureIServiceProvider_ShouldShareSameSingletonAndInvokeCustomPublisher()
+    public async Task EnsureOutboxRelayWorkerRegistered_WithAddOptionsConfigureIServiceProvider_ShouldSharePerContainerSingletonAndInvokeCustomPublisher()
     {
         var store = new InMemoryOutboxStore();
         var transport = new RecordingOutboxTransport();
@@ -191,15 +204,15 @@ public sealed class OutboxRelayDiAndBackoffTests
         services.AddSingleton<ISagaOutboxTransport>(transport);
 
         var builder = services.AddNpOnSaga();
-        // Simulate two fluent calls (e.g. AddSagaRabbitMq + UseRabbitMqOutboxRelay)
-        var syncOptionsFirst = builder.EnsureOutboxRelayWorkerRegistered(opt => opt.BatchSize = 50);
-        var syncOptionsSecond = builder.EnsureOutboxRelayWorkerRegistered(opt =>
+        // Simulate two fluent calls (e.g. AddNpOnSagaRabbitMq + UseRabbitMqOutboxRelay)
+        var placeholderFirst = builder.EnsureOutboxRelayWorkerRegistered(opt => opt.BatchSize = 50);
+        var placeholderSecond = builder.EnsureOutboxRelayWorkerRegistered(opt =>
         {
             opt.Enabled = true;
             opt.PollIntervalMs = 200;
         });
 
-        Assert.Same(syncOptionsFirst, syncOptionsSecond);
+        Assert.NotSame(placeholderFirst, placeholderSecond);
 
         services.AddOptions<SagaOutboxRelayOptions>()
             .Configure<IServiceProvider>((opts, sp) =>
@@ -225,7 +238,7 @@ public sealed class OutboxRelayDiAndBackoffTests
         var resolvedOptions = sp.GetRequiredService<SagaOutboxRelayOptions>();
         var resolvedIOptions = sp.GetRequiredService<IOptions<SagaOutboxRelayOptions>>();
 
-        Assert.Same(syncOptionsFirst, resolvedOptions);
+        Assert.NotSame(placeholderFirst, resolvedOptions);
         Assert.Same(resolvedOptions, resolvedIOptions.Value);
         Assert.Equal(50, resolvedOptions.BatchSize);
         Assert.Equal(200, resolvedOptions.PollIntervalMs);
@@ -248,19 +261,76 @@ public sealed class OutboxRelayDiAndBackoffTests
     }
 
     [Fact]
-    public void EnsureOutboxRelayWorkerRegistered_WhenDirectInstanceRegisteredEarlier_ShouldReplaceWithFactoryAndRunConfigureOptions()
+    public void EnsureOutboxRelayWorkerRegistered_AcrossTwoBuildServiceProviderCalls_ShouldIsolateMutableOptionsState()
     {
-        var preRegistered = new SagaOutboxRelayOptions { BatchSize = 77 };
+        int configureInvocations = 0;
+
         var services = new ServiceCollection();
         services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
         services.AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance);
-        services.AddSingleton(preRegistered);
 
-        var builder = services.AddNpOnSaga();
-        var returned = builder.EnsureOutboxRelayWorkerRegistered(opt => opt.PollIntervalMs = 150);
+        services.AddNpOnSaga()
+            .EnsureOutboxRelayWorkerRegistered(opt =>
+            {
+                configureInvocations++;
+                opt.BatchSize = 64;
+                opt.PollIntervalMs = 150;
+            });
 
-        services.AddOptions<SagaOutboxRelayOptions>()
-            .Configure(opt => opt.MaxRetryCount = 19);
+        using var sp1 = services.BuildServiceProvider(new ServiceProviderOptions
+        {
+            ValidateScopes = true,
+            ValidateOnBuild = true
+        });
+        using var sp2 = services.BuildServiceProvider(new ServiceProviderOptions
+        {
+            ValidateScopes = true,
+            ValidateOnBuild = true
+        });
+
+        var opts1 = sp1.GetRequiredService<SagaOutboxRelayOptions>();
+        var opts2 = sp2.GetRequiredService<SagaOutboxRelayOptions>();
+
+        Assert.NotSame(opts1, opts2);
+        Assert.Same(opts1, sp1.GetRequiredService<IOptions<SagaOutboxRelayOptions>>().Value);
+        Assert.Same(opts2, sp2.GetRequiredService<IOptions<SagaOutboxRelayOptions>>().Value);
+        Assert.Equal(2, configureInvocations);
+
+        // Mutating container 1's options must never leak into container 2.
+        opts1.BatchSize = 999;
+        opts1.RegisterCustomPublisher("OnlyInSp1", static (_, _, _) => Task.CompletedTask);
+
+        Assert.Equal(64, opts2.BatchSize);
+        Assert.False(opts2.TryGetCustomPublisher("OnlyInSp1", out _));
+    }
+
+    [Theory]
+    [InlineData(0, 100, 5, 120, "npon.saga.events")]
+    [InlineData(10, 0, 5, 120, "npon.saga.events")]
+    [InlineData(10, 100, 0, 120, "npon.saga.events")]
+    [InlineData(10, 100, 5, 0, "npon.saga.events")]
+    [InlineData(10, 100, 5, 120, "   ")]
+    public void EnsureOutboxRelayWorkerRegistered_ValidateOnStart_ShouldRejectInvalidOptions(
+        int batchSize,
+        int pollIntervalMs,
+        int maxRetryCount,
+        int staleSeconds,
+        string exchangeName)
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
+        services.AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance);
+
+        services.AddNpOnSaga()
+            .EnsureOutboxRelayWorkerRegistered(opt =>
+            {
+                opt.Enabled = true;
+                opt.BatchSize = batchSize;
+                opt.PollIntervalMs = pollIntervalMs;
+                opt.MaxRetryCount = maxRetryCount;
+                opt.StaleProcessingRecoverySeconds = staleSeconds;
+                opt.ExchangeName = exchangeName;
+            });
 
         using var sp = services.BuildServiceProvider(new ServiceProviderOptions
         {
@@ -268,15 +338,103 @@ public sealed class OutboxRelayDiAndBackoffTests
             ValidateOnBuild = true
         });
 
-        var resolvedOptions = sp.GetRequiredService<SagaOutboxRelayOptions>();
-        var resolvedIOptions = sp.GetRequiredService<IOptions<SagaOutboxRelayOptions>>();
+        IStartupValidator startupValidator = sp.GetRequiredService<IStartupValidator>();
+        Assert.Throws<OptionsValidationException>(() => startupValidator.Validate());
+        Assert.Throws<OptionsValidationException>(() => sp.GetRequiredService<IOptions<SagaOutboxRelayOptions>>().Value);
+    }
 
-        Assert.Same(preRegistered, returned);
-        Assert.Same(preRegistered, resolvedOptions);
-        Assert.Same(preRegistered, resolvedIOptions.Value);
-        Assert.Equal(77, resolvedOptions.BatchSize);
-        Assert.Equal(150, resolvedOptions.PollIntervalMs);
-        Assert.Equal(19, resolvedOptions.MaxRetryCount);
+    [Fact]
+    public void EnsureOutboxRelayWorkerRegistered_CustomIValidateOptions_ShouldExecuteViaOptionsFactoryAndValidateOnStart()
+    {
+        var customValidator = new CustomRelayValidator("forbidden.exchange");
+
+        var services = new ServiceCollection();
+        services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
+        services.AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance);
+        services.AddSingleton<IValidateOptions<SagaOutboxRelayOptions>>(customValidator);
+
+        services.AddNpOnSaga()
+            .EnsureOutboxRelayWorkerRegistered(opt => opt.ExchangeName = "forbidden.exchange");
+
+        using var sp = services.BuildServiceProvider(new ServiceProviderOptions
+        {
+            ValidateScopes = true,
+            ValidateOnBuild = true
+        });
+
+        IStartupValidator startupValidator = sp.GetRequiredService<IStartupValidator>();
+        OptionsValidationException ex = Assert.Throws<OptionsValidationException>(() => startupValidator.Validate());
+        Assert.Contains("forbidden.exchange", ex.Message, StringComparison.Ordinal);
+        Assert.True(customValidator.InvocationCount >= 1);
+    }
+
+    [Fact]
+    public void EnsureOutboxRelayWorkerRegistered_WhenDirectInstanceRegisteredEarlier_ShouldNotRemoveExistingDescriptor()
+    {
+        var preRegistered = new SagaOutboxRelayOptions { BatchSize = 77 };
+        var services = new ServiceCollection();
+        services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
+        services.AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance);
+        services.AddSingleton(preRegistered);
+
+        services.AddNpOnSaga()
+            .EnsureOutboxRelayWorkerRegistered(opt => opt.PollIntervalMs = 150);
+
+        services.AddOptions<SagaOutboxRelayOptions>()
+            .Configure(opt => opt.MaxRetryCount = 19);
+
+        // Must preserve caller's explicit descriptor without destructive RemoveAt mutation.
+        Assert.Contains(services, d =>
+            d.ServiceType == typeof(SagaOutboxRelayOptions) && ReferenceEquals(d.ImplementationInstance, preRegistered));
+
+        using var sp = services.BuildServiceProvider(new ServiceProviderOptions
+        {
+            ValidateScopes = true,
+            ValidateOnBuild = true
+        });
+
+        // Direct resolution respects the caller's explicit singleton; IOptions<T> runs full OptionsFactory pipeline.
+        Assert.Same(preRegistered, sp.GetRequiredService<SagaOutboxRelayOptions>());
+        SagaOutboxRelayOptions optionsValue = sp.GetRequiredService<IOptions<SagaOutboxRelayOptions>>().Value;
+        Assert.NotSame(preRegistered, optionsValue);
+        Assert.Equal(150, optionsValue.PollIntervalMs);
+        Assert.Equal(19, optionsValue.MaxRetryCount);
+    }
+
+    [Fact]
+    public void EnsureAuditFlushWorkerRegistered_ShouldIsolateServiceProvidersAndValidateOnStart()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
+        services.AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance);
+
+        services.AddNpOnSaga()
+            .EnsureAuditFlushWorkerRegistered(opt => opt.FlushIntervalMs = 40);
+
+        using var sp1 = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
+        using var sp2 = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
+
+        var opts1 = sp1.GetRequiredService<SagaAuditFlushOptions>();
+        var opts2 = sp2.GetRequiredService<SagaAuditFlushOptions>();
+        Assert.NotSame(opts1, opts2);
+        Assert.Same(opts1, sp1.GetRequiredService<IOptions<SagaAuditFlushOptions>>().Value);
+
+        opts1.FlushIntervalMs = 999;
+        Assert.Equal(40, opts2.FlushIntervalMs);
+
+        // Invalid audit options fail ValidateOnStart via IStartupValidator
+        var invalidServices = new ServiceCollection();
+        invalidServices.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
+        invalidServices.AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance);
+        invalidServices.AddNpOnSaga()
+            .EnsureAuditFlushWorkerRegistered(opt =>
+            {
+                opt.FlushIntervalMs = 0;
+                opt.AuditTableName = "bad; DROP TABLE x--";
+            });
+
+        using var invalidSp = invalidServices.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
+        Assert.Throws<OptionsValidationException>(() => invalidSp.GetRequiredService<IStartupValidator>().Validate());
     }
 
     [Fact]
@@ -296,7 +454,11 @@ public sealed class OutboxRelayDiAndBackoffTests
             outboxStore: store,
             transport: transport,
             options: options,
-            logger: NullLogger<SagaOutboxRelayWorker>.Instance);
+            logger: NullLogger<SagaOutboxRelayWorker>.Instance)
+        {
+            // Keep nominal jitter deterministic for CI wall-clock stability while jitter bounds are tested separately.
+            JitterSampleProvider = static () => 0.5d
+        };
 
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         await worker.StartAsync(cts.Token);
@@ -323,6 +485,53 @@ public sealed class OutboxRelayDiAndBackoffTests
             $"Expected 3rd failure backoff >= 300ms (nominal 480ms), actual {delayAfterFail3}ms");
         Assert.True(delayAfterRecovery4 < delayAfterFail3,
             $"Expected backoff reset after recovery (< {delayAfterFail3}ms), actual {delayAfterRecovery4}ms");
+    }
+
+    [Fact]
+    public void ComputeBackoffDelayMs_ShouldApplyBoundedPlusMinus20PercentJitterAndCap()
+    {
+        // Zero failures returns base poll (clamped to >= 50ms) without jitter
+        Assert.Equal(50, SagaOutboxRelayWorker.ComputeBackoffDelayMs(10, 0, 0.0d));
+        Assert.Equal(100, SagaOutboxRelayWorker.ComputeBackoffDelayMs(100, 0, 1.0d));
+
+        // Failure 1 with poll=100 -> nominal 200ms, ±20% = [160, 240]
+        Assert.Equal(160, SagaOutboxRelayWorker.ComputeBackoffDelayMs(100, 1, 0.0d));
+        Assert.Equal(200, SagaOutboxRelayWorker.ComputeBackoffDelayMs(100, 1, 0.5d));
+        Assert.Equal(240, SagaOutboxRelayWorker.ComputeBackoffDelayMs(100, 1, 1.0d));
+
+        // Failure 3 with poll=100 -> nominal 800ms, ±20% = [640, 960]
+        Assert.Equal(640, SagaOutboxRelayWorker.ComputeBackoffDelayMs(100, 3, 0.0d));
+        Assert.Equal(800, SagaOutboxRelayWorker.ComputeBackoffDelayMs(100, 3, 0.5d));
+        Assert.Equal(960, SagaOutboxRelayWorker.ComputeBackoffDelayMs(100, 3, 1.0d));
+
+        // At cap (10,000ms), -20% drops to 8,000ms while +20% stays strictly capped at 10,000ms
+        Assert.Equal(8_000, SagaOutboxRelayWorker.ComputeBackoffDelayMs(250, 20, 0.0d));
+        Assert.Equal(10_000, SagaOutboxRelayWorker.ComputeBackoffDelayMs(250, 20, 0.5d));
+        Assert.Equal(10_000, SagaOutboxRelayWorker.ComputeBackoffDelayMs(250, 20, 1.0d));
+
+        // Default Random.Shared overload stays strictly inside ±20% bounds and spreads values across replicas
+        var samples = new HashSet<int>();
+        for (int i = 0; i < 64; i++)
+        {
+            int delay = SagaOutboxRelayWorker.ComputeBackoffDelayMs(250, 3); // nominal 2000ms -> [1600, 2400]
+            Assert.InRange(delay, 1_600, 2_400);
+            samples.Add(delay);
+        }
+
+        Assert.True(samples.Count > 1, "Expected randomized jitter to spread delays across retries.");
+    }
+
+    [Fact]
+    public void ISagaTelemetryObserver_ShouldResideInNpOnCoreWithTypeForwardingFromNpOnSaga()
+    {
+        Assert.Equal("NpOn.Core", typeof(ISagaTelemetryObserver).Assembly.GetName().Name);
+        Assert.Equal("NpOn.Core", typeof(SagaTelemetryEvent).Assembly.GetName().Name);
+        Assert.Equal("NpOn.Core", typeof(ESagaTelemetryStage).Assembly.GetName().Name);
+
+        Type[] forwarded = typeof(SagaOutboxRelayWorker).Assembly.GetForwardedTypes();
+        Assert.Contains(typeof(ISagaTelemetryObserver), forwarded);
+        Assert.Contains(typeof(SagaTelemetryEvent), forwarded);
+        Assert.Contains(typeof(ESagaTelemetryStage), forwarded);
     }
 
     [Fact]

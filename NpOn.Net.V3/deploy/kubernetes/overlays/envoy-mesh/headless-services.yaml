@@ -1,0 +1,74 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: sso-controller-headless
+  namespace: npon-apps
+  labels:
+    app: sso-controller
+    app.kubernetes.io/part-of: npon-v3
+    npon.tier: apps
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: false
+  selector:
+    app: sso-controller
+  ports:
+    - name: http-rest-grpc
+      port: 14023
+      targetPort: 14023
+    - name: public-grpc
+      port: 15023
+      targetPort: 15023
+    - name: mesh-grpc
+      port: 15443
+      targetPort: 15443
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: account-service-headless
+  namespace: npon-apps
+  labels:
+    app: account-service
+    app.kubernetes.io/part-of: npon-v3
+    npon.tier: apps
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: false
+  selector:
+    app: account-service
+  ports:
+    - name: grpc
+      port: 40004
+      targetPort: 40004
+    - name: http
+      port: 40104
+      targetPort: 40104
+    - name: mesh-grpc
+      port: 15443
+      targetPort: 15443
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tracker-service-headless
+  namespace: npon-apps
+  labels:
+    app: tracker-service
+    app.kubernetes.io/part-of: npon-v3
+    npon.tier: apps
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: false
+  selector:
+    app: tracker-service
+  ports:
+    - name: grpc
+      port: 40003
+      targetPort: 40003
+    - name: http
+      port: 40013
+      targetPort: 40013
+    - name: mesh-grpc
+      port: 15443
+      targetPort: 15443

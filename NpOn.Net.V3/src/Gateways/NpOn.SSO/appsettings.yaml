@@ -64,7 +64,18 @@ EdgeSecurity:
     - "/.well-known/jwks.json"
     - "/healthz"
     - "/metrics"
+    - "/v1/GatewayHealth/ping"
+    - "/api/v1/GatewayHealth/ping"
     - "/api/v3/GatewayHealth/ping"
+    - "/api/Account/Login"
+    - "/api/v1/Account/Login"
+    - "/v1/Account/Login"
+    - "/api/Account/Signup"
+    - "/api/v1/Account/Signup"
+    - "/v1/Account/Signup"
+    - "/api/Account/RefreshToken"
+    - "/api/v1/Account/RefreshToken"
+    - "/v1/Account/RefreshToken"
 
 Auth:
   DataProtection:

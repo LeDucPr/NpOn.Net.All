@@ -9,6 +9,7 @@ using Controllers.NpOn.SSO.Validators;
 using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands;
 using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Queries;
 using MicroServices.Account.Definitions.NpOn.AccountEnum;
+using MicroServices.Account.Definitions.NpOn.ShareAccountConstant;
 using MicroServices.Account.Service.NpOn.IAccountService;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -82,7 +83,7 @@ public sealed class AccountController(
         }).ConfigureAwait(false);
     }
 
-    [PermissionController(EPermission.SystemAdministrator, EPermission.Administrator)]
+    [PermissionController(AccountPermissionCodes.AccountStatusChange, EPermission.SystemAdministrator, EPermission.Administrator)]
     [PermissionRequired]
     [HttpPost]
     public async Task<CommonApiResponse<string>> ChangeAccountStatus([FromBody] AccountChangeStatusRequest request)
@@ -108,7 +109,7 @@ public sealed class AccountController(
         }).ConfigureAwait(false);
     }
 
-    [PermissionController(EPermission.SystemAdministrator, EPermission.Administrator)]
+    [PermissionController(AccountPermissionCodes.AccountPasswordChange, EPermission.SystemAdministrator, EPermission.Administrator)]
     [PermissionRequired]
     [HttpPost]
     public async Task<CommonApiResponse<object>> ChangePassword([FromBody] ChangeAccountPasswordRequest request)
@@ -321,7 +322,7 @@ public sealed class AccountController(
         }).ConfigureAwait(false);
     }
 
-    [PermissionController(EPermission.SystemAdministrator, EPermission.Administrator)]
+    [PermissionController(AccountPermissionCodes.AccountPermissionManage, EPermission.SystemAdministrator, EPermission.Administrator)]
     [PermissionRequired("Add/Change Permission for user (API)", EPermission.SystemAdministrator, EPermission.Administrator)]
     [HttpPost]
     public async Task<CommonApiResponse<string>> ChangePermission(
@@ -361,7 +362,7 @@ public sealed class AccountController(
         }).ConfigureAwait(false);
     }
 
-    [PermissionController(EPermission.SystemAdministrator, EPermission.Administrator)]
+    [PermissionController(AccountPermissionCodes.AccountPermissionManageMany, EPermission.SystemAdministrator, EPermission.Administrator)]
     [PermissionRequired]
     [HttpPost]
     public async Task<CommonApiResponse<string>> ChangePermissionMany(

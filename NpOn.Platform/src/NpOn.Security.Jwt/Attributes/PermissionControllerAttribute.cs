@@ -3,7 +3,8 @@ using System.Collections;
 namespace NpOn.Security.Jwt.Attributes;
 
 /// <summary>
-/// Declares the bitwise permission mask (and optional permission codes) authorized to invoke a controller action.
+/// Declares the bitwise permission mask and optional explicit host-agnostic logical capability <see cref="Code"/>
+/// authorized to invoke a controller action or gRPC service operation.
 /// Accepts integral masks or enum values without coupling to service-specific enum types.
 /// </summary>
 [AttributeUsage(AttributeTargets.Interface | AttributeTargets.Class | AttributeTargets.Method | AttributeTargets.Property)]
@@ -11,6 +12,13 @@ public sealed class PermissionControllerAttribute : Attribute
 {
     private readonly long _permissionMask;
     private readonly string[] _permissionCodes = [];
+
+    /// <summary>
+    /// Optional explicit host-agnostic logical capability code (e.g., <c>"account.status.change"</c>).
+    /// When set, <see cref="Services.PermissionControllerCodeFormatter"/> returns it verbatim across
+    /// Edge Gateway and microservice layers so per-account overrides apply consistently at both layers.
+    /// </summary>
+    public string? Code { get; set; }
 
     public PermissionControllerAttribute()
     {
@@ -54,17 +62,31 @@ public sealed class PermissionControllerAttribute : Attribute
         ArgumentNullException.ThrowIfNull(permissionCodes);
         _permissionMask = ExtractPermissionMask(permission);
         _permissionCodes = permissionCodes.ToArray();
+        if (_permissionCodes.Length == 1 && !string.IsNullOrWhiteSpace(_permissionCodes[0]))
+        {
+            Code = _permissionCodes[0].Trim();
+        }
     }
 
     public PermissionControllerAttribute(string permissionCode) : this(0L)
     {
-        _permissionCodes = string.IsNullOrWhiteSpace(permissionCode) ? [] : [permissionCode];
+        if (!string.IsNullOrWhiteSpace(permissionCode))
+        {
+            string normalized = permissionCode.Trim();
+            Code = normalized;
+            _permissionCodes = [normalized];
+        }
     }
 
     public PermissionControllerAttribute(string permissionCode, params object[] permissions)
     {
         _permissionMask = ExtractPermissionMask(permissions);
-        _permissionCodes = string.IsNullOrWhiteSpace(permissionCode) ? [] : [permissionCode];
+        if (!string.IsNullOrWhiteSpace(permissionCode))
+        {
+            string normalized = permissionCode.Trim();
+            Code = normalized;
+            _permissionCodes = [normalized];
+        }
     }
 
     public PermissionControllerAttribute(string permissionCode, params long[] permissions)
@@ -79,7 +101,12 @@ public sealed class PermissionControllerAttribute : Attribute
         }
 
         _permissionMask = combined;
-        _permissionCodes = string.IsNullOrWhiteSpace(permissionCode) ? [] : [permissionCode];
+        if (!string.IsNullOrWhiteSpace(permissionCode))
+        {
+            string normalized = permissionCode.Trim();
+            Code = normalized;
+            _permissionCodes = [normalized];
+        }
     }
 
     public bool IsHasPermission(long permissionMask, string? permissionCode = null)

@@ -10,6 +10,8 @@ namespace Common.Infrastructures.NpOn.Neo4JExtCm.Connections;
 
 public class Neo4JDriver : NpOnDbDriver
 {
+    private readonly SemaphoreSlim _connectLock = new(1, 1);
+    private int _driverDisposed;
     private IDriver? _driver;
     private readonly string _databaseName = "neo4j";
 
@@ -30,57 +32,76 @@ public class Neo4JDriver : NpOnDbDriver
 
     public override async Task ConnectAsync(CancellationToken cancellationToken)
     {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _driverDisposed) != 0, this);
         if (IsValidSession) return;
 
-        LastConnectionException = null;
-        IDriver? createdDriver = null;
+        await _connectLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            createdDriver = GraphDatabase.Driver(
-                Option.ConnectionString,
-                AuthTokens.None
-            );
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _driverDisposed) != 0, this);
+            if (IsValidSession) return;
 
-            await createdDriver.VerifyConnectivityAsync().ConfigureAwait(false);
-
-            var session = createdDriver.AsyncSession(o => o.WithDatabase(_databaseName));
+            LastConnectionException = null;
+            IDriver? createdDriver = null;
             try
             {
-                var result = await session.RunAsync("CALL dbms.components() YIELD name, versions RETURN name, versions").ConfigureAwait(false);
-                var record = await result.SingleAsync().ConfigureAwait(false);
-                Name = record["name"].As<string>();
-                var versions = record["versions"].As<List<object>>();
-                Version = versions.Count > 0 ? versions[0]?.ToString() ?? "Unknown" : "Unknown";
-            }
-            catch
-            {
-                Name = "Neo4j/openCypher";
-                Version = "Unknown";
-            }
-            finally
-            {
-                await session.CloseAsync().ConfigureAwait(false);
-            }
+                createdDriver = GraphDatabase.Driver(
+                    Option.ConnectionString,
+                    AuthTokens.None
+                );
 
-            _driver = createdDriver;
-        }
-        catch (Exception ex)
-        {
-            LastConnectionException = ex;
-            _driver = null;
-            if (createdDriver != null)
-            {
+                await createdDriver.VerifyConnectivityAsync().ConfigureAwait(false);
+
+                var session = createdDriver.AsyncSession(o => o.WithDatabase(_databaseName));
                 try
                 {
-                    await createdDriver.DisposeAsync().ConfigureAwait(false);
+                    var result = await session.RunAsync("CALL dbms.components() YIELD name, versions RETURN name, versions").ConfigureAwait(false);
+                    var record = await result.SingleAsync().ConfigureAwait(false);
+                    Name = record["name"].As<string>();
+                    var versions = record["versions"].As<List<object>>();
+                    Version = versions.Count > 0 ? versions[0]?.ToString() ?? "Unknown" : "Unknown";
                 }
                 catch
                 {
-                    // Ignore dispose errors on failed connect.
+                    Name = "Neo4j/openCypher";
+                    Version = "Unknown";
                 }
+                finally
+                {
+                    await session.CloseAsync().ConfigureAwait(false);
+                }
+
+                Volatile.Write(ref _driver, createdDriver);
             }
-            throw;
+            catch (Exception ex)
+            {
+                LastConnectionException = ex;
+                Volatile.Write(ref _driver, null);
+                if (createdDriver != null)
+                {
+                    try
+                    {
+                        await createdDriver.DisposeAsync().ConfigureAwait(false);
+                    }
+                    catch
+                    {
+                        // Ignore dispose errors on failed connect.
+                    }
+                }
+                throw;
+            }
         }
+        finally
+        {
+            try { _connectLock.Release(); } catch (ObjectDisposedException) { }
+        }
+    }
+
+    protected override async ValueTask DisposeAsyncCore()
+    {
+        Volatile.Write(ref _driverDisposed, 1);
+        await base.DisposeAsyncCore().ConfigureAwait(false);
+        try { _connectLock.Dispose(); } catch { }
     }
 
     public override async Task DisconnectAsync()
@@ -101,7 +122,8 @@ public class Neo4JDriver : NpOnDbDriver
 
     public override async Task<INpOnWrapperResult> Execute(IBaseNpOnDbCommand? command)
     {
-        if (!IsValidSession || _driver == null)
+        var driver = Volatile.Read(ref _driver);
+        if (driver == null)
             return LastConnectionException != null
                 ? new Neo4JResultSetWrapper().SetFail(LastConnectionException)
                 : new Neo4JResultSetWrapper().SetFail(EDbError.Session);
@@ -110,7 +132,7 @@ public class Neo4JDriver : NpOnDbDriver
             return new Neo4JResultSetWrapper().SetFail(EDbError.Command);
 
         bool useReadReplica = execCommand.AccessMode == EDbAccessMode.Read;
-        var session = _driver.AsyncSession(o =>
+        var session = driver.AsyncSession(o =>
         {
             o.WithDatabase(_databaseName);
             if (useReadReplica)
@@ -138,20 +160,22 @@ public class Neo4JDriver : NpOnDbDriver
         IEnumerable<IBaseNpOnDbCommand> commands,
         CancellationToken cancellationToken = default)
     {
-        if (!IsValidSession || _driver == null)
+        var driver = Volatile.Read(ref _driver);
+        if (driver == null)
             throw new InvalidOperationException("Neo4j driver is not connected.");
 
-        var session = _driver.AsyncSession(o => o.WithDatabase(_databaseName));
+        var session = driver.AsyncSession(o => o.WithDatabase(_databaseName));
         var results = new Dictionary<IBaseNpOnDbCommand, INpOnWrapperResult>();
 
         IBaseNpOnDbCommand[] baseNpOnDbCommands = commands as IBaseNpOnDbCommand[] ?? commands.ToArray();
         try
         {
-            var tx = await session.BeginTransactionAsync();
+            await using var tx = await session.BeginTransactionAsync();
             try
             {
                 foreach (var command in baseNpOnDbCommands)
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     if (command is not INpOnDbCommand execCommand || string.IsNullOrWhiteSpace(execCommand.CommandText))
                     {
                         var failResult = new Neo4JResultSetWrapper().SetFail(EDbError.Command);
@@ -175,7 +199,14 @@ public class Neo4JDriver : NpOnDbDriver
             }
             catch
             {
-                await tx.RollbackAsync();
+                try
+                {
+                    await tx.RollbackAsync();
+                }
+                catch
+                {
+                    // Preserve the original transaction failure if rollback also fails.
+                }
                 throw;
             }
         }

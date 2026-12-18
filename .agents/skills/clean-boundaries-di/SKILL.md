@@ -18,10 +18,10 @@ Kỹ năng này chuẩn hóa ranh giới kiến trúc phân tầng và cách t�
   - `Program.cs` (**Composition Root** — *Gốc lắp ghép*) $\rightarrow$ điểm duy nhất nối Adapters vào Ports.
 - **Các đường ranh giới TUYỆT ĐỐI CẤM vi phạm:**
   1. **Cấm `NpOn.Core` $\rightarrow$ `Core.Infras` / `Platform` / `Net.V3`.**
-  2. **Cấm `NpOn.Platform` $\rightarrow$ `NpOn.Core.Infras` / `NpOn.Net.V3`:** `NpOn.Observability.Tracker`, `NpOn.Grpc`, `NpOn.Hosting.AspNetCore`, `NpOn.Security.Jwt` chỉ dùng Ports trung lập (`ITokenRevocationCache`, `IEdgePermissionEvaluator`, `ITelemetryLogPublisher`), **không** tham chiếu `NpOn.Data.*` hay `NpOn.IAccountService` / `NpOn.AccountEnum`!
-  3. **Tách biệt Web Host vs gRPC Worker Host:** `HttpEdgeProgram` (`AddControllers()`, CORS, Rate Limiter, ForwardedHeaders, `tusdotnet`, JWKS validation) chỉ dùng cho Gateway/BFF (`NpOn.SSO`); các gRPC Microservice nội bộ (`AccountService`, `TrackerService`) dùng `GrpcWorkerProgram` / `CommonProgram` gọn nhẹ, không kéo MVC hay `tusdotnet`.
-  4. **Cấm DB Driver trong Gateway (`NpOn.SSO`) & Tách Messaging khỏi `NpOn.Data`:** `NpOn.SSO` không chứa `Npgsql`, `ClickHouse`, `Cassandra`, `StackExchange.Redis` hoặc `NpOn.Data.*`. Các Messaging Providers (`Kafka`, `RabbitMq`, `ZeroMq`, `Mqtt`, `Nats`) không kéo `NpOn.Data`.
-  5. **Cấm `Microsoft.NET.Sdk.Web` trên thư viện lớp:** Toàn bộ class library (`NpOn.Core`, `NpOn.Core.Infras`, `NpOn.Platform`, shared contracts) bắt buộc dùng `<Project Sdk="Microsoft.NET.Sdk">` (chỉ `NpOn.Platform` thêm `<FrameworkReference Include="Microsoft.AspNetCore.App" />` khi cần).
+  2. **Cấm `NpOn.Platform` $\rightarrow$ `NpOn.Core.Infras` / `NpOn.Net.V3` / `NpOn.Data*`:** Toàn bộ 6 gói trong `NpOn.Platform` (`NpOn.Grpc`, `NpOn.Hosting.AspNetCore`, `NpOn.Security.Jwt`, `NpOn.Security.Grpc`, `NpOn.Security.EdgeSync`, `NpOn.Observability.Tracker`) chỉ dùng Ports trung lập (`ITokenRevocationCache`, `IEdgePermissionEvaluator`, `IEdgeAuthSnapshotClient`, `IEdgeAuthInvalidationTransport`, `ITrackerLogPublisher`, `ISagaTelemetryObserver`), **không** tham chiếu `NpOn.Data*`, `NpOn.Saga`, `NpOn.IAccountService` hay `NpOn.AccountEnum`. `NpOn.Security.Jwt` và `NpOn.Security.EdgeSync` **không** phụ thuộc `NpOn.Grpc`.
+  3. **Tách biệt Web Host vs gRPC Worker Host:** `HttpEdgeProgram` (`AddControllers()`, CORS, Rate Limiter, ForwardedHeaders, JWKS validation) chỉ dùng cho Gateway/BFF (`NpOn.SSO`); các gRPC Microservice nội bộ (`AccountService`, `TrackerService`) dùng `GrpcWorkerProgram` gọn nhẹ. Chuẩn readiness probe (`/healthz/ready`) nối `IReadinessCheck` lên `Microsoft.Extensions.Diagnostics.HealthChecks.IHealthCheck` (`NpOnReadinessHealthCheck`), chạy song song có timeout bounded (`PerCheckTimeoutSeconds = 5`) và **tuyệt đối không rò rỉ `ex.Message`** ra response ẩn danh (`"check_failed"` / `"check_timed_out"`).
+  4. **Cấm DB Driver trực tiếp & chuyển tiếp trong Gateway (`NpOn.SSO`) & Tách Messaging khỏi `NpOn.Data`:** `NpOn.SSO` và `NpOn.EdgeAuth.RabbitMq` không chứa `Npgsql`, `ClickHouse`, `Cassandra`, `StackExchange.Redis` hoặc `NpOn.Data*` (kể cả chuyển tiếp). Các Messaging Providers (`Kafka`, `RabbitMq`, `ZeroMq`, `Mqtt`, `Nats`) không kéo `NpOn.Data`. `TrackerService` chỉ dùng `NpOn.Grpc` (`[InterServiceOnly]`) — **zero** phụ thuộc `NpOn.Security.Jwt` hay RabbitMQ.
+  5. **Cấm `Microsoft.NET.Sdk.Web` trên thư viện lớp:** Toàn bộ class library (`NpOn.Core`, `NpOn.Core.Infras`, `NpOn.Platform`, shared contracts/adapters) bắt buộc dùng `<Project Sdk="Microsoft.NET.Sdk">` (chỉ `NpOn.Platform` thêm `<FrameworkReference Include="Microsoft.AspNetCore.App" />` khi cần).
 
 ---
 
@@ -30,12 +30,15 @@ Kỹ năng này chuẩn hóa ranh giới kiến trúc phân tầng và cách t�
 - **Một quy ước mở rộng `IServiceCollection` thống nhất:**
   - `AddNpOn{Feature}(this IServiceCollection services, IConfiguration config, Action<TOptions>? configure = null)`: Chỉ đăng ký DI đồng bộ, nhanh, **không** gọi `.GetAwaiter().GetResult()` hay `BuildServiceProvider()`.
   - `UseNpOn{Feature}(this IApplicationBuilder app)`: Chỉ gắn middleware vào pipeline khi bật cấu hình.
-- **Options Pattern có kiểm định lúc khởi động:**
-  - Dùng `IOptions<TOptions>` / `IOptionsMonitor<TOptions>` kết hợp `ValidateDataAnnotations()` + `ValidateOnStart()`.
+- **Options Pattern chuẩn & Cấm Xóa Sửa `ServiceDescriptor` (`OptionsFactory` Integrity):**
+  - Luôn dùng `services.AddOptions<TOptions>().Configure(...)` + `ValidateDataAnnotations()` / `IValidateOptions<TOptions>` + `ValidateOnStart()` (như `NpOnSagaServiceCollectionExtensions` đã chuẩn hóa).
+  - **Cấm** tự xóa `ServiceDescriptor` (`services.RemoveAt(...)`) hay giữ mutable holder dùng chung giữa nhiều `BuildServiceProvider()`, vốn vô hiệu hóa `IValidateOptions<T>` và gây rò rỉ trạng thái giữa các test host.
+  - **Background Lifecycle**: Dịch vụ chạy nền dài hạn (như `EdgeAuthSyncHostedService`) kế thừa `BackgroundService` dùng `IHostApplicationLifetime.ApplicationStopping`, **cấm** liên kết vòng lặp nền vào `cancellationToken` khởi động ngắn hạn của `IHostedService.StartAsync`.
 - **Single-Registration Rule (*Quy tắc đăng ký duy nhất*):**
-  - Ưu tiên `TryAddSingleton` / `TryAddScoped` trong extension dùng chung.
+  - Ưu tiên `TryAddSingleton` / `TryAddScoped` / `TryAddEnumerable` (kể cả khi đăng ký `IReadinessCheck` bằng factory) để mọi lời gọi `AddNpOn*` đều idempotent.
   - Chỉ đăng ký `IObjectPoolStore` đúng 1 lần với giá trị `PreAllocate` mặc định $\ge 1$.
-  - Không gọi `services.AddControllers()` hai lần; tiêm đúng `ILogger<ConcreteService>` tại lớp cuối cùng.
+  - Không gọi `services.AddControllers()` hai lần; tiêm đúng `ILogger<ConcreteService>` tại lớp cuối cùng; dùng hằng số định kiểu (`GrpcAuthHttpContextKeys`) thay cho magic string trong `HttpContext.Items`.
+  - Mọi `DelegatingHandler` S2S (`InterServiceHttpDelegatingHandler`) phải **Fail-Closed** (ném `InvalidOperationException` khi `AuthMode == Jwt` mà thiếu `IInterServiceTokenService`, không âm thầm gửi request không xác thực).
 
 ---
 
@@ -80,6 +83,7 @@ dotnet test NpOn.Net.V3/NpOn.Net.V3.slnx -c Release --filter "FullyQualifiedName
 | **Dual Container Bug** | Lỗi hai container DI song song | Lỗi phát sinh khi gọi `services.BuildServiceProvider()` trong bước đăng ký, tạo các bản sao `Singleton` tách biệt. |
 | **Global Mutable State** | Trạng thái tĩnh thay đổi toàn cục | Biến `static` bị ghi đè khi chạy, phá hủy tính cô lập giữa các host và bài test song song. |
 | **Inward Dependency Rule** | Quy tắc phụ thuộc hướng tâm | Nguyên tắc các tầng hạ tầng và ứng dụng hướng phụ thuộc vào hợp đồng cốt lõi, không bao giờ đảo chiều ra ngoài. |
+| **Readiness HealthCheck Bridge** | Cầu nối probe sẵn sàng chuẩn .NET | Ánh xạ `IReadinessCheck` lên `IHealthCheck` (`NpOnReadinessHealthCheck`) chạy song song, có timeout và ẩn chi tiết ngoại lệ. |
 | **Service Locator Anti-Pattern** | Phản mẫu Bộ định vị dịch vụ | Truyền `IServiceProvider` vào logic nghiệp vụ để tự resolve service, làm ẩn hợp đồng constructor. |
 | **Single-Registration Rule** | Quy tắc đăng ký duy nhất | Chỉ đăng ký mỗi thành phần hạ tầng (`IObjectPoolStore`, `AddControllers()`) đúng 1 lần qua `TryAdd*`. |
 | **`ValidateOnBuild` / `ValidateScopes`** | Kiểm định đồ thị DI lúc dựng host | Cờ của .NET Host giúp phát hiện sớm thiếu đăng ký hoặc sai phạm vi vòng đời trước khi nhận traffic. |

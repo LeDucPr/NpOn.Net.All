@@ -15,7 +15,6 @@
     <PackageReference Include="Grpc.Core.Api" />
     <PackageReference Include="Grpc.Net.ClientFactory" />
     <PackageReference Include="NpOn.Core" />
-    <PackageReference Include="NpOn.Saga" />
   </ItemGroup>
 
   <ItemGroup>

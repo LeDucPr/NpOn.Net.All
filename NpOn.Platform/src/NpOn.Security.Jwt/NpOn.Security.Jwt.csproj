@@ -16,11 +16,8 @@
     <PackageReference Include="Microsoft.IdentityModel.Protocols" />
     <PackageReference Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" />
     <PackageReference Include="Microsoft.IdentityModel.Tokens" />
+    <PackageReference Include="protobuf-net" />
     <PackageReference Include="NpOn.Core" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <ProjectReference Include="../NpOn.Grpc/NpOn.Grpc.csproj" />
   </ItemGroup>
 
 </Project>

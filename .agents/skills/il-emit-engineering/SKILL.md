@@ -37,15 +37,18 @@ Tầng lõi dữ liệu trong `NpOn.Core` (`NpOn.Data.Abstractions`, `NpOn.Saga`
 
 ## 2. Quy Tắc Bộ Nhớ Zero-Allocation, Caching & Driver Parity
 
-- **Tuyệt đối không biên dịch lại Delegate (Zero Recompilation)**:
-  - Mọi `DynamicMethod` sau khi gọi `.CreateDelegate()` phải được lưu vĩnh viễn trong `WrapperCacheStore` (`ConcurrentDictionary`).
-  - Khóa cache là tổ hợp `(Type targetType, string schemaSignature)`.
-- **Tái sử dụng qua `ObjectPoolStore` & `ArrayPool<T>`**:
-  - Mọi wrapper kết quả (`NpOnWrapperResult`, row/cell containers) và buffer dữ liệu phẳng được mượn từ `IObjectPoolStore.Get()` hoặc `ArrayPool<object?>.Shared.Rent()` và hoàn trả (`Return()`) trong khối `finally`.
+- **Tuyệt đối không biên dịch lại Delegate (Zero Recompilation) & Không Cấp Phát Closure Trên Hot-Path**:
+  - Mọi `DynamicMethod` sau khi gọi `.CreateDelegate()` phải được lưu vĩnh viễn trong `WrapperCacheStore` (`ConcurrentDictionary`) kết hợp khe L1 MRU (`WeakReference` — **0 B** khi cache hit).
+  - Khóa cache dùng chữ ký schema **có tiền tố độ dài chống va chạm (length-prefixed schema key)** (tránh đụng `["a|b","c"]` với `["a","b|c"]`).
+  - **Cấm hoisting closure trên đường nóng tra cứu mapper**: Tách nhánh biên dịch sang hàm `[NoInlining]` slow-path và truyền state tường minh qua `static` lambda của `ConcurrentDictionary.GetOrAdd(key, static (k, arg) => ..., arg)` để triệt tiêu 24–32 B/call closure allocation.
+  - Dùng `propInfo.SetMethod!` + `BuildWritablePropertyMap` (hỗ trợ cả `private`/`internal` setter và thuộc tính ẩn lớp cha bằng `new`, tránh crash từ `GetSetMethod()`), kết hợp đường nhanh `Isinst` + `Dup` + `Brtrue_S` cho kiểu `string` trong Flat/Direct IL mappers.
+- **Tái sử dụng an toàn qua `ObjectPoolStore` & `ArrayPool<T>`**:
+  - Mọi wrapper kết quả (`NpOnWrapperResult`, `INpOnBlock`, `NpOnDataPage`) và mảng thuê từ `ArrayPool<object?>.Shared.Rent()` phải được hoàn trả trong `finally` với **`clearArray: true`** đối với mảng chứa tham chiếu managed (tránh giữ sống đối tượng trên heap).
+  - Bảo vệ chống double-return / hỏng pool bằng nguyên tử **`Interlocked.Exchange(ref _disposed, 1)`** / **`Interlocked.Exchange(ref _returnToPool, ...)`** trên mọi block, page và pooled wrapper (kèm `Reset()` trong `Dispose()` và trả lại pool nếu `Init` ném ngoại lệ).
   - Trên vòng lặp 10,000 queries, bắt buộc đạt **Throughput > 10,000 ops/sec** và **GC Gen2 = 0** (Zero GC Leak).
 - **Bảo toàn Null-Safety & Driver Parity (`NpOn.Data.Postgres` $\leftrightarrow$ `NpOn.Data.Cassandra`)**:
   - Kiểm tra `row.IsNull(c)` trước `row.GetValue(Type, c)` để không ném `NullReferenceException` khi đọc Tombstone.
-  - Hỗ trợ đối xứng toàn bộ **22 kiểu dữ liệu CQL** qua `NpOnTypeConverter` (`NpOn.Data.Abstractions`), static `DbType` caching và `PrimaryKeyCache`.
+  - Hỗ trợ đối xứng toàn bộ **22 kiểu dữ liệu CQL** (bao gồm `TimeSpan` $\rightarrow$ `LocalTime` và `string` $\rightarrow$ `Duration`) qua `NpOnTypeConverter` (`NpOn.Data.Abstractions`), static `DbType` caching và `PrimaryKeyCache`.
 
 ### Kiểm Chứng IL Emit Đa Nền Tảng
 
@@ -67,8 +70,10 @@ dotnet test NpOn.Core.Infras/NpOn.Core.Infras.slnx -c Release
 
 | Thuật ngữ Tiếng Anh | Dịch sang Tiếng Việt | Mô tả Tiếng Việt |
 | :--- | :--- | :--- |
-| **ArrayPool** | Kho tái sử dụng mảng | `ArrayPool<object?>.Shared` cấp và thu hồi mảng dữ liệu phẳng mà không tạo rác trên Managed Heap. |
+| **ArrayPool** | Kho tái sử dụng mảng | `ArrayPool<object?>.Shared` cấp và thu hồi mảng dữ liệu phẳng với `clearArray: true` để tránh giữ rác trên Managed Heap. |
+| **Atomic Pool Return** | Hoàn trả về hồ tài nguyên nguyên tử | Dùng `Interlocked.Exchange` đảm bảo mỗi block/page/wrapper chỉ được trả về pool duy nhất một lần. |
 | **Boxing / Unboxing** | Đóng gói / Mở gói kiểu giá trị | Chuyển đổi qua lại giữa Value Type trên stack và `object` trên heap bằng `OpCodes.Box` / `OpCodes.Unbox_Any`. |
+| **Closure-Free Hot-Path** | Đường nóng không cấp phát closure | Dùng nhánh `[NoInlining]` slow-path + `static` lambda cho `GetOrAdd` để triệt tiêu 24–32 B/call closure trên mỗi tra cứu. |
 | **Dynamic IL Emit** | Sinh mã trung gian IL động lúc chạy | Dùng `DynamicMethod` tạo mã ánh xạ dữ liệu tốc độ native C# thay thế hoàn toàn Reflection. |
 | **IL Evaluation Stack** | Ngăn xếp đánh giá lệnh IL | Ngăn xếp thực thi của CLR yêu cầu cân bằng push/pop tuyệt đối để tránh `InvalidProgramException`. |
 | **ObjectPoolStore** | Kho tái sử dụng đối tượng wrapper | Lưu trữ và tái cấp phát các wrapper kết quả truy vấn trong `finally` để giữ `GC Gen2 = 0`. |

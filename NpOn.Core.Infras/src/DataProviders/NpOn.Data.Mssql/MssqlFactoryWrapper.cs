@@ -75,7 +75,7 @@ public class MssqlFactoryWrapper : BaseDbFactoryWrapper, IMssqlFactoryWrapper, I
         (string commandText, List<SqlParameter> parameters) =
             GetParams(list, ERepositoryAction.Add, isUseDefaultWhenNull);
 
-        INpOnDbCommand dbCommand = new NpOnDbCommand(DbType, commandText, parameters.Cast<INpOnDbCommandParam>().ToList());
+        INpOnDbCommand dbCommand = new NpOnDbCommand(DbType, commandText, ConvertSqlParameters(parameters));
         return await ExecuteAsync(dbCommand);
     }
 
@@ -85,7 +85,7 @@ public class MssqlFactoryWrapper : BaseDbFactoryWrapper, IMssqlFactoryWrapper, I
         (string commandText, List<SqlParameter> parameters) =
             GetParams(domains, ERepositoryAction.Update, isUseDefaultWhenNull);
 
-        INpOnDbCommand dbCommand = new NpOnDbCommand(DbType, commandText, parameters.Cast<INpOnDbCommandParam>().ToList());
+        INpOnDbCommand dbCommand = new NpOnDbCommand(DbType, commandText, ConvertSqlParameters(parameters));
         return await ExecuteAsync(dbCommand);
     }
 
@@ -105,7 +105,7 @@ public class MssqlFactoryWrapper : BaseDbFactoryWrapper, IMssqlFactoryWrapper, I
         (string commandText, List<SqlParameter> parameters) =
             GetParams(list, ERepositoryAction.Merge, isUseDefaultWhenNull);
 
-        INpOnDbCommand dbCommand = new NpOnDbCommand(DbType, commandText, parameters.Cast<INpOnDbCommandParam>().ToList());
+        INpOnDbCommand dbCommand = new NpOnDbCommand(DbType, commandText, ConvertSqlParameters(parameters));
         return await ExecuteAsync(dbCommand);
     }
 
@@ -113,8 +113,21 @@ public class MssqlFactoryWrapper : BaseDbFactoryWrapper, IMssqlFactoryWrapper, I
     {
         (string commandText, List<SqlParameter> parameters) = GetParams(domains, ERepositoryAction.Delete);
 
-        INpOnDbCommand dbCommand = new NpOnDbCommand(DbType, commandText, parameters.Cast<INpOnDbCommandParam>().ToList());
+        INpOnDbCommand dbCommand = new NpOnDbCommand(DbType, commandText, ConvertSqlParameters(parameters));
         return await ExecuteAsync(dbCommand);
+    }
+
+    private static List<INpOnDbCommandParam> ConvertSqlParameters(List<SqlParameter> parameters)
+    {
+        var result = new List<INpOnDbCommandParam>(parameters.Count);
+        for (int i = 0; i < parameters.Count; i++)
+        {
+            var p = parameters[i];
+            object? value = p.Value == DBNull.Value ? null : p.Value;
+            result.Add(new NpOnDbCommandParam<SqlDbType>(p.ParameterName, value, p.SqlDbType));
+        }
+
+        return result;
     }
 
     private (string commandText, List<SqlParameter> parameters) GetParams<T>(
@@ -155,7 +168,7 @@ public class MssqlFactoryWrapper : BaseDbFactoryWrapper, IMssqlFactoryWrapper, I
     {
         (string commandText, List<SqlParameter> parameters) =
             GetParams(domains, actionType, isUseDefaultWhenNull);
-        return new NpOnDbCommand(DbType, commandText, parameters.Cast<INpOnDbCommandParam>().ToList());
+        return new NpOnDbCommand(DbType, commandText, ConvertSqlParameters(parameters));
     }
 
     public IBaseNpOnDbCommand TableActionCommand(INpOnWrapperResult table, ERepositoryAction action, string tableName)
@@ -172,7 +185,7 @@ public class MssqlFactoryWrapper : BaseDbFactoryWrapper, IMssqlFactoryWrapper, I
             _ => throw new ArgumentOutOfRangeException(nameof(action), action, null)
         };
 
-        return new NpOnDbCommand(DbType, commandText, parameters.Cast<INpOnDbCommandParam>().ToList());
+        return new NpOnDbCommand(DbType, commandText, ConvertSqlParameters(parameters));
     }
 
     public async Task<INpOnWrapperResult?> BulkCopy(INpOnTableWrapper table, string tableName)

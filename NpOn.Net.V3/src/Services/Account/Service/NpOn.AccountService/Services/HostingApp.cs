@@ -2,6 +2,7 @@ using System.Text;
 using Common.Extensions.NpOn.CommonDb.DbCommands;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
+using Common.Extensions.NpOn.Saga;
 using Common.Infrastructures.DbFactories.NpOn.PostgresDbFactory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -93,18 +94,18 @@ public sealed class HostingApp(
             logger.LogWarning("Account schema SQL script not found at '{Path}'.", schemaPath);
         }
 
-        if (File.Exists(sagaPath))
+        string? sagaDdl = File.Exists(sagaPath)
+            ? await File.ReadAllTextAsync(sagaPath, cancellationToken).ConfigureAwait(false)
+            : PostgresSagaMigrations.ReadCoreMigrationSql(AppContext.BaseDirectory);
+
+        if (!string.IsNullOrWhiteSpace(sagaDdl))
         {
-            string sagaDdl = await File.ReadAllTextAsync(sagaPath, cancellationToken).ConfigureAwait(false);
-            if (!string.IsNullOrWhiteSpace(sagaDdl))
-            {
-                ddlBuilder.AppendLine(sagaDdl);
-                hasScripts = true;
-            }
+            ddlBuilder.AppendLine(sagaDdl);
+            hasScripts = true;
         }
         else
         {
-            logger.LogWarning("Saga core migration SQL script not found at '{Path}'.", sagaPath);
+            logger.LogWarning("Saga core migration SQL script not found at '{Path}' or embedded resources.", sagaPath);
         }
 
         ddlBuilder.AppendLine("COMMIT;");

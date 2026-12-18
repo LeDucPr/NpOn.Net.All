@@ -1,11 +1,16 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Reflection;
+using Common.Extensions.NpOn.BaseDbFactory.Broadcasts;
+using Common.Extensions.NpOn.CommonBaseDomain;
 using Common.Extensions.NpOn.CommonDb.DbCommands;
+using Common.Extensions.NpOn.CommonEnums;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.ICommonDb.Connections;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
+using Common.Extensions.NpOn.Saga;
 using Common.Infrastructures.DbFactories.NpOn.RedisFactory;
 using Common.Infrastructures.NpOn.RedisExtCm.Commands;
 using Common.Infrastructures.NpOn.RedisExtCm.Connections;
@@ -31,7 +36,11 @@ public class RedisAtomicPrimitivesTests
         Assert.Equal(ERedisCommand.StringIncrement, incrCmd.CommandTypeTypeType);
         Assert.Equal(3L, incrCmd.IncrementBy);
         Assert.Equal(TimeSpan.FromMinutes(10), incrCmd.Expiry);
+        Assert.Equal(ERedisExpiryMode.WhenNoExpiry, incrCmd.ExpiryMode);
         Assert.Equal(EDbAccessMode.Write, incrCmd.AccessMode);
+
+        var incrSliding = RedisDbCommand.CreateStringIncrement("acc:ver", 1, TimeSpan.FromMinutes(5), ERedisExpiryMode.Always);
+        Assert.Equal(ERedisExpiryMode.Always, incrSliding.ExpiryMode);
 
         var hgetCmd = RedisDbCommand.CreateHashGet("acc:overrides", "user-1");
         Assert.Equal(ERedisCommand.HashGet, hgetCmd.CommandTypeTypeType);
@@ -49,6 +58,7 @@ public class RedisAtomicPrimitivesTests
         Assert.Equal("sid-1", zaddCmd.Value.ToString());
         Assert.Equal(1765000000d, zaddCmd.Score);
         Assert.Equal(TimeSpan.FromHours(1), zaddCmd.Expiry);
+        Assert.Equal(ERedisExpiryMode.Always, zaddCmd.ExpiryMode);
 
         var zremCmd = RedisDbCommand.CreateSortedSetRemove("revoked:zset", ["sid-1", "sid-2"]);
         Assert.Equal(ERedisCommand.SortedSetRemove, zremCmd.CommandTypeTypeType);
@@ -79,7 +89,7 @@ public class RedisAtomicPrimitivesTests
     }
 
     [Fact]
-    public void RedisDbCommand_FromExecuteCommand_ShouldParseNewJsonDescriptors()
+    public void RedisDbCommand_FromExecuteCommand_ShouldParseNewJsonDescriptorsAndPreserveSaddExpiry()
     {
         var batchExec = new NpOnDbExecuteCommand
         {
@@ -88,10 +98,11 @@ public class RedisAtomicPrimitivesTests
             {
               "ops": [
                 { "op": "setnx", "key": "cat:ver", "value": "100" },
-                { "op": "incrby", "key": "cat:seq", "by": 5 },
+                { "op": "incrby", "key": "cat:seq", "by": 5, "ttlSeconds": 120 },
+                { "op": "sadd", "key": "disabled:set", "members": ["u1", "u2"], "ttlSeconds": 300, "expiryMode": "nx" },
                 { "op": "hget", "key": "acc:hash", "field": "@accountId" },
                 { "op": "hdel", "key": "acc:hash", "fields": ["f1", "f2"] },
-                { "op": "zadd", "key": "rev:z", "member": "sid-1", "score": 1234.5 },
+                { "op": "zadd", "key": "rev:z", "member": "sid-1", "score": 1234.5, "ttlSeconds": 600, "expireWhen": "fixed" },
                 { "op": "zrem", "key": "rev:z", "members": ["sid-2", "sid-3"] },
                 { "op": "zremrangebyscore", "key": "rev:z", "minScore": 0, "maxScore": 1000 },
                 { "op": "zrangebyscore", "key": "rev:z", "minScore": 1000, "maxScore": 9999, "skip": 0, "take": 10 }
@@ -104,26 +115,40 @@ public class RedisAtomicPrimitivesTests
         RedisDbCommand parsed = RedisDbCommand.FromExecuteCommand(batchExec);
         Assert.Equal(ERedisCommand.Batch, parsed.CommandTypeTypeType);
         Assert.NotNull(parsed.BatchCommands);
-        Assert.Equal(8, parsed.BatchCommands!.Count);
+        Assert.Equal(9, parsed.BatchCommands!.Count);
 
         Assert.Equal(When.NotExists, parsed.BatchCommands[0].WhenCondition);
+
         Assert.Equal(ERedisCommand.StringIncrement, parsed.BatchCommands[1].CommandTypeTypeType);
         Assert.Equal(5L, parsed.BatchCommands[1].IncrementBy);
-        Assert.Equal(ERedisCommand.HashGet, parsed.BatchCommands[2].CommandTypeTypeType);
-        Assert.Equal("acc-42", parsed.BatchCommands[2].Value.ToString());
-        Assert.Equal(ERedisCommand.HashDelete, parsed.BatchCommands[3].CommandTypeTypeType);
-        Assert.Equal(2, parsed.BatchCommands[3].Values!.Length);
-        Assert.Equal(ERedisCommand.SortedSetAdd, parsed.BatchCommands[4].CommandTypeTypeType);
-        Assert.Equal(1234.5d, parsed.BatchCommands[4].Score);
-        Assert.Equal(ERedisCommand.SortedSetRemove, parsed.BatchCommands[5].CommandTypeTypeType);
-        Assert.Equal(2, parsed.BatchCommands[5].Values!.Length);
-        Assert.Equal(ERedisCommand.SortedSetRemoveRangeByScore, parsed.BatchCommands[6].CommandTypeTypeType);
-        Assert.Equal(ERedisCommand.SortedSetRangeByScore, parsed.BatchCommands[7].CommandTypeTypeType);
-        Assert.Equal(10L, parsed.BatchCommands[7].Take);
+        Assert.Equal(TimeSpan.FromSeconds(120), parsed.BatchCommands[1].Expiry);
+        Assert.Equal(ERedisExpiryMode.WhenNoExpiry, parsed.BatchCommands[1].ExpiryMode);
+
+        // Regression check: JSON "sadd" must preserve ttlSeconds expiry and expiryMode
+        Assert.Equal(ERedisCommand.SetAdd, parsed.BatchCommands[2].CommandTypeTypeType);
+        Assert.Equal(2, parsed.BatchCommands[2].Values!.Length);
+        Assert.Equal(TimeSpan.FromSeconds(300), parsed.BatchCommands[2].Expiry);
+        Assert.Equal(ERedisExpiryMode.WhenNoExpiry, parsed.BatchCommands[2].ExpiryMode);
+
+        Assert.Equal(ERedisCommand.HashGet, parsed.BatchCommands[3].CommandTypeTypeType);
+        Assert.Equal("acc-42", parsed.BatchCommands[3].Value.ToString());
+        Assert.Equal(ERedisCommand.HashDelete, parsed.BatchCommands[4].CommandTypeTypeType);
+        Assert.Equal(2, parsed.BatchCommands[4].Values!.Length);
+
+        Assert.Equal(ERedisCommand.SortedSetAdd, parsed.BatchCommands[5].CommandTypeTypeType);
+        Assert.Equal(1234.5d, parsed.BatchCommands[5].Score);
+        Assert.Equal(TimeSpan.FromSeconds(600), parsed.BatchCommands[5].Expiry);
+        Assert.Equal(ERedisExpiryMode.WhenNoExpiry, parsed.BatchCommands[5].ExpiryMode);
+
+        Assert.Equal(ERedisCommand.SortedSetRemove, parsed.BatchCommands[6].CommandTypeTypeType);
+        Assert.Equal(2, parsed.BatchCommands[6].Values!.Length);
+        Assert.Equal(ERedisCommand.SortedSetRemoveRangeByScore, parsed.BatchCommands[7].CommandTypeTypeType);
+        Assert.Equal(ERedisCommand.SortedSetRangeByScore, parsed.BatchCommands[8].CommandTypeTypeType);
+        Assert.Equal(10L, parsed.BatchCommands[8].Take);
     }
 
     [Fact]
-    public async Task RedisDriver_ExecuteOnDatabaseAsync_ShouldExecuteAllAtomicPrimitives()
+    public async Task RedisDriver_ExecuteOnDatabaseAsync_ShouldExecuteAllAtomicPrimitivesViaLuaWhenExpiring()
     {
         var store = new InMemoryRedisStore();
         IDatabase fakeDb = InMemoryRedisDatabaseProxy.Create(store);
@@ -144,23 +169,40 @@ public class RedisAtomicPrimitivesTests
             await driver.ExecuteOnDatabaseAsync(fakeDb, new RedisDbCommand("catalog:ver", ERedisCommand.Get)));
         Assert.Equal("1001", getVer.As<string>());
 
-        // 2. StringIncrement (INCRBY)
+        // 2. StringIncrement with expiry -> Atomic Lua script (default WhenNoExpiry fixed-window!)
         var incr1 = Assert.IsType<RedisValueWrapper>(
             await driver.ExecuteOnDatabaseAsync(fakeDb, RedisDbCommand.CreateStringIncrement("seq:ver", 1, TimeSpan.FromMinutes(5))));
         Assert.True(incr1.Status);
         Assert.Equal(1L, incr1.As<long>());
+        Assert.Equal(300_000L, store.KeyExpiriesMs["seq:ver"]);
 
-        var incr2 = Assert.IsType<RedisValueWrapper>(
-            await driver.ExecuteOnDatabaseAsync(fakeDb, RedisDbCommand.CreateStringIncrement("seq:ver", 4)));
-        Assert.Equal(5L, incr2.As<long>());
+        // Second increment with WhenNoExpiry must NOT reset existing TTL (fixed window)
+        var incrFixed = Assert.IsType<RedisValueWrapper>(
+            await driver.ExecuteOnDatabaseAsync(fakeDb, RedisDbCommand.CreateStringIncrement("seq:ver", 2, TimeSpan.FromMinutes(10), ERedisExpiryMode.WhenNoExpiry)));
+        Assert.Equal(3L, incrFixed.As<long>());
+        Assert.Equal(300_000L, store.KeyExpiriesMs["seq:ver"]);
 
-        // 3. Hash operations (HSET / HGET / HGETALL / HDEL)
+        // Third increment with Always MUST refresh TTL (sliding window)
+        var incrSliding = Assert.IsType<RedisValueWrapper>(
+            await driver.ExecuteOnDatabaseAsync(fakeDb, RedisDbCommand.CreateStringIncrement("seq:ver", 2, TimeSpan.FromMinutes(10), ERedisExpiryMode.Always)));
+        Assert.Equal(5L, incrSliding.As<long>());
+        Assert.Equal(600_000L, store.KeyExpiriesMs["seq:ver"]);
+
+        // 3. Hash operations (HSET with atomic Lua expiry / HGET / HGETALL / HDEL)
         var hsetRes = Assert.IsType<RedisValueWrapper>(
             await driver.ExecuteOnDatabaseAsync(
                 fakeDb,
-                new RedisDbCommand("perm:hash", [new HashEntry("acc-1", "v1"), new HashEntry("acc-2", "v2")])));
+                new RedisDbCommand("perm:hash", [new HashEntry("acc-1", "v1"), new HashEntry("acc-2", "v2")], TimeSpan.FromSeconds(90))));
         Assert.True(hsetRes.Status);
         Assert.True(hsetRes.As<bool>());
+        Assert.Equal(90_000L, store.KeyExpiriesMs["perm:hash"]);
+
+        // Fixed-window hash update keeps existing TTL
+        await driver.ExecuteOnDatabaseAsync(
+            fakeDb,
+            new RedisDbCommand("perm:hash", [new HashEntry("acc-3", "v3")], TimeSpan.FromSeconds(180))
+                .WithExpiryMode(ERedisExpiryMode.WhenNoExpiry));
+        Assert.Equal(90_000L, store.KeyExpiriesMs["perm:hash"]);
 
         var hgetHit = Assert.IsType<RedisValueWrapper>(
             await driver.ExecuteOnDatabaseAsync(fakeDb, RedisDbCommand.CreateHashGet("perm:hash", "acc-1")));
@@ -175,7 +217,7 @@ public class RedisAtomicPrimitivesTests
         var hgetAll = Assert.IsType<RedisHashWrapper>(
             await driver.ExecuteOnDatabaseAsync(fakeDb, new RedisDbCommand("perm:hash", ERedisCommand.HashGetAll)));
         Assert.True(hgetAll.Status);
-        Assert.Equal(2, hgetAll.Parent.Length);
+        Assert.Equal(3, hgetAll.Parent.Length);
         Assert.Equal("v2", hgetAll.Result["acc-2"].ValueAsObject);
 
         var hdelSingle = Assert.IsType<RedisValueWrapper>(
@@ -184,21 +226,22 @@ public class RedisAtomicPrimitivesTests
         Assert.Equal(1L, hdelSingle.As<long>());
 
         var hdelMulti = Assert.IsType<RedisValueWrapper>(
-            await driver.ExecuteOnDatabaseAsync(fakeDb, RedisDbCommand.CreateHashDelete("perm:hash", ["acc-2", "missing"])));
-        Assert.Equal(1L, hdelMulti.As<long>());
+            await driver.ExecuteOnDatabaseAsync(fakeDb, RedisDbCommand.CreateHashDelete("perm:hash", ["acc-2", "acc-3", "missing"])));
+        Assert.Equal(2L, hdelMulti.As<long>());
 
         var hgetAllEmpty = Assert.IsType<RedisHashWrapper>(
             await driver.ExecuteOnDatabaseAsync(fakeDb, new RedisDbCommand("perm:hash", ERedisCommand.HashGetAll)));
         Assert.False(hgetAllEmpty.Status);
         Assert.Equal(EDbError.RedisValueIsNull.GetDisplayName(), hgetAllEmpty.ErrorMessage);
 
-        // 4. Set operations (SADD / SMEMBERS / SREM)
+        // 4. Set operations (SADD with atomic Lua expiry / SMEMBERS / SREM)
         var saddRes = Assert.IsType<RedisValueWrapper>(
             await driver.ExecuteOnDatabaseAsync(
                 fakeDb,
                 new RedisDbCommand("disabled:set", ERedisCommand.SetAdd, [(RedisValue)"a1", (RedisValue)"a2"]).WithExpiry(TimeSpan.FromHours(1))));
         Assert.True(saddRes.Status);
         Assert.Equal(2L, saddRes.As<long>());
+        Assert.Equal(3_600_000L, store.KeyExpiriesMs["disabled:set"]);
 
         var smembersRes = Assert.IsType<RedisValueWrapper>(
             await driver.ExecuteOnDatabaseAsync(fakeDb, new RedisDbCommand("disabled:set", ERedisCommand.SetMembers)));
@@ -210,8 +253,19 @@ public class RedisAtomicPrimitivesTests
             await driver.ExecuteOnDatabaseAsync(fakeDb, new RedisDbCommand("disabled:set", ERedisCommand.SetRemove, (RedisValue)"a1")));
         Assert.Equal(1L, sremRes.As<long>());
 
-        // 5. Sorted Set operations (ZADD / ZRANGEBYSCORE / ZREM / ZREMRANGEBYSCORE)
-        await driver.ExecuteOnDatabaseAsync(fakeDb, RedisDbCommand.CreateSortedSetAdd("revoked:zset", "old-sid", 100d));
+        // 5. Sorted Set operations (ZADD with atomic Lua expiry + When.NotExists / ZRANGEBYSCORE / ZREM / ZREMRANGEBYSCORE)
+        var zadd1 = Assert.IsType<RedisValueWrapper>(
+            await driver.ExecuteOnDatabaseAsync(fakeDb, RedisDbCommand.CreateSortedSetAdd("revoked:zset", "old-sid", 100d, TimeSpan.FromMinutes(30))));
+        Assert.Equal(1L, zadd1.As<long>());
+        Assert.Equal(1_800_000L, store.KeyExpiriesMs["revoked:zset"]);
+
+        // ZADD NX with existing member does not overwrite score
+        var zaddNxDup = Assert.IsType<RedisValueWrapper>(
+            await driver.ExecuteOnDatabaseAsync(fakeDb, RedisDbCommand.CreateSortedSetAdd("revoked:zset", "old-sid", 999d, TimeSpan.FromMinutes(60), When.NotExists).WithExpiryMode(ERedisExpiryMode.WhenNoExpiry)));
+        Assert.Equal(0L, zaddNxDup.As<long>());
+        Assert.Equal(100d, store.SortedSets["revoked:zset"]["old-sid"]);
+        Assert.Equal(1_800_000L, store.KeyExpiriesMs["revoked:zset"]);
+
         await driver.ExecuteOnDatabaseAsync(fakeDb, RedisDbCommand.CreateSortedSetAdd("revoked:zset", "active-1", 200d));
         await driver.ExecuteOnDatabaseAsync(fakeDb, RedisDbCommand.CreateSortedSetAdd("revoked:zset", "active-2", 300d));
 
@@ -241,10 +295,17 @@ public class RedisAtomicPrimitivesTests
                 RedisDbCommand.CreateSortedSetRangeByScore("revoked:zset")));
         string[] remainingIds = zrangeRemaining.AsArray<string>()!.Select(x => x!).ToArray();
         Assert.Equal(["active-2"], remainingIds);
+
+        // CRITICAL INVARIANT: ZERO non-atomic 2-step KeyExpireAsync calls — all expiring mutations ran via Lua!
+        Assert.Equal(0, store.KeyExpireCallCount);
+        Assert.Contains(store.ScriptEvaluations, e => e.Script == RedisDriver.AtomicStringIncrementWithExpiryScript);
+        Assert.Contains(store.ScriptEvaluations, e => e.Script == RedisDriver.AtomicHashSetWithExpiryScript);
+        Assert.Contains(store.ScriptEvaluations, e => e.Script == RedisDriver.AtomicSetAddWithExpiryScript);
+        Assert.Contains(store.ScriptEvaluations, e => e.Script == RedisDriver.AtomicSortedSetAddWithExpiryScript);
     }
 
     [Fact]
-    public async Task RedisDriver_ExecuteOnDatabaseAsync_BatchAndTableWrapperSerialization_ShouldWork()
+    public async Task RedisDriver_ExecuteOnDatabaseAsync_BatchWithExpiries_ShouldUseAtomicLuaWithoutKeyExpire()
     {
         var store = new InMemoryRedisStore();
         IDatabase fakeDb = InMemoryRedisDatabaseProxy.Create(store);
@@ -256,8 +317,10 @@ public class RedisAtomicPrimitivesTests
             CommandText = """
             {
               "ops": [
-                { "op": "hset", "key": "u:1", "fields": { "name": "Alice" } },
-                { "op": "zadd", "key": "z:1", "member": "m1", "score": 50 },
+                { "op": "hset", "key": "u:1", "fields": { "name": "Alice" }, "ttlSeconds": 60 },
+                { "op": "sadd", "key": "s:1", "members": ["m1", "m2"], "ttlSeconds": 120 },
+                { "op": "incrby", "key": "c:1", "by": 3, "ttlSeconds": 90 },
+                { "op": "zadd", "key": "z:1", "member": "m1", "score": 50, "ttlSeconds": 180 },
                 { "op": "zadd", "key": "z:1", "member": "m2", "score": 100 },
                 { "op": "zrangebyscore", "key": "z:1", "minScore": 60, "maxScore": 200 }
               ]
@@ -272,6 +335,15 @@ public class RedisAtomicPrimitivesTests
         Assert.True(table.Status);
         Assert.Single(table.RowWrappers);
         Assert.Equal("m2", table.RowWrappers[0]!.GetRowWrapper()["value"].ValueAsObject);
+
+        // Verify batch expiring ops ran via atomic Lua scripts and preserved every TTL (including sadd!)
+        Assert.Equal(0, store.KeyExpireCallCount);
+        Assert.Equal(60_000L, store.KeyExpiriesMs["u:1"]);
+        Assert.Equal(120_000L, store.KeyExpiriesMs["s:1"]);
+        Assert.Equal(90_000L, store.KeyExpiriesMs["c:1"]);
+        Assert.Equal(180_000L, store.KeyExpiriesMs["z:1"]);
+        Assert.Equal("3", store.Strings["c:1"]);
+        Assert.Equal(2, store.Sets["s:1"].Count);
 
         // Empty HashGet / SortedSetRangeByScore convert to empty RedisJsonTableWrapper (Status=true, 0 rows)
         INpOnWrapperResult emptyHget = await driver.ExecuteOnDatabaseAsync(
@@ -298,6 +370,33 @@ public class RedisAtomicPrimitivesTests
     }
 
     [Fact]
+    public async Task IRedisFactoryWrapper_SemVer300Compatibility_LegacyImplementerCompilesAndUsesDimDefaults()
+    {
+        IRedisFactoryWrapper legacy = new LegacyV300RedisFactoryWrapper();
+        IRedisAtomicOperations atomicView = legacy;
+
+        // Original 3.0.0 methods work unchanged
+        RedisValueWrapper? getRes = await legacy.Get("k");
+        Assert.NotNull(getRes);
+        Assert.False(getRes!.Status);
+
+        // All new atomic primitives provide safe NotSupportedException DIMs without breaking 3.0.0 implementers
+        await Assert.ThrowsAsync<NotSupportedException>(() => atomicView.SetIfNotExistsAsync("k", "v"));
+        await Assert.ThrowsAsync<NotSupportedException>(() => atomicView.StringIncrementAsync("k", 1, TimeSpan.FromSeconds(5)));
+        await Assert.ThrowsAsync<NotSupportedException>(() => atomicView.StringIncrementAsync("k", 1, TimeSpan.FromSeconds(5), ERedisExpiryMode.Always));
+        await Assert.ThrowsAsync<NotSupportedException>(() => atomicView.HashGetAsync("k", "f"));
+        await Assert.ThrowsAsync<NotSupportedException>(() => atomicView.HashSetEntryAsync("k", "f", "v"));
+        await Assert.ThrowsAsync<NotSupportedException>(() => atomicView.HashSetAsync("k", new Dictionary<string, string> { ["f"] = "v" }));
+        await Assert.ThrowsAsync<NotSupportedException>(() => atomicView.HashGetAllAsync("k"));
+        await Assert.ThrowsAsync<NotSupportedException>(() => atomicView.HashDeleteAsync("k", "f"));
+        await Assert.ThrowsAsync<NotSupportedException>(() => atomicView.SetAddAsync("k", "m"));
+        await Assert.ThrowsAsync<NotSupportedException>(() => atomicView.SetMembersAsync("k"));
+        await Assert.ThrowsAsync<NotSupportedException>(() => atomicView.SortedSetAddAsync("k", "m", 1.0));
+        await Assert.ThrowsAsync<NotSupportedException>(() => atomicView.SortedSetRangeByScoreAsync("k", 0, 10, ERedisScoreExclude.Start, ERedisSortOrder.Descending));
+        await Assert.ThrowsAsync<NotSupportedException>(() => atomicView.SortedSetRemoveRangeByScoreAsync("k", 0, 10, ERedisScoreExclude.Both));
+    }
+
+    [Fact]
     public async Task RedisFactoryWrapper_ValidationEmptyArraysAndOutageFastFail_ShouldBeSafe()
     {
         // Unreachable local port with abortConnect so fast-fail triggers deterministically without live Redis
@@ -310,7 +409,12 @@ public class RedisAtomicPrimitivesTests
         await Assert.ThrowsAsync<ArgumentException>(() => wrapper.HashSetEntryAsync("", "f", "v"));
         await Assert.ThrowsAsync<ArgumentException>(() => wrapper.SortedSetAddAsync("z", "", 1.0));
 
-        // Empty array short-circuits without hitting network
+        // Empty array / dictionary short-circuits without hitting network
+        RedisValueWrapper? emptyHashDict = await wrapper.HashSetAsync("h", new Dictionary<string, string>());
+        Assert.NotNull(emptyHashDict);
+        Assert.True(emptyHashDict!.Status);
+        Assert.True(emptyHashDict.As<bool>());
+
         RedisValueWrapper? emptyHashDel = await wrapper.HashDeleteAsync("h", Array.Empty<string>());
         Assert.NotNull(emptyHashDel);
         Assert.True(emptyHashDel!.Status);
@@ -335,7 +439,7 @@ public class RedisAtomicPrimitivesTests
         Assert.False(nxOutage!.Status);
         Assert.Equal(EDbError.Connection.GetDisplayName(), nxOutage.ErrorMessage);
 
-        RedisValueWrapper? zrangeOutage = await wrapper.SortedSetRangeByScoreAsync("revoked:zset", 0, 100);
+        RedisValueWrapper? zrangeOutage = await wrapper.SortedSetRangeByScoreAsync("revoked:zset", 0, 100, ERedisScoreExclude.Start);
         Assert.NotNull(zrangeOutage);
         Assert.False(zrangeOutage!.Status);
         Assert.Equal(EDbError.Connection.GetDisplayName(), zrangeOutage.ErrorMessage);
@@ -357,12 +461,93 @@ public class RedisAtomicPrimitivesTests
         Assert.Equal(EDbError.Connection.GetDisplayName(), afterDispose.ErrorMessage);
     }
 
+    [Fact]
+    public void PostgresSagaMigrations_ShouldProvideEmbeddedFallbackWhenContentFileMissing()
+    {
+        string embeddedSql = PostgresSagaMigrations.ReadEmbeddedCoreMigrationSql();
+        Assert.Contains("CREATE TABLE IF NOT EXISTS", embeddedSql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("saga_outbox", embeddedSql, StringComparison.OrdinalIgnoreCase);
+
+        string emptyDir = Path.Combine(Path.GetTempPath(), $"npon-saga-mig-test-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(emptyDir);
+        try
+        {
+            string fallbackSql = PostgresSagaMigrations.ReadCoreMigrationSql(emptyDir);
+            Assert.Equal(embeddedSql, fallbackSql);
+        }
+        finally
+        {
+            Directory.Delete(emptyDir, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Simulates an external 3.0.0 consumer/mock that only implements the original 3.0.0 IRedisFactoryWrapper methods.
+    /// Must compile cleanly via IRedisAtomicOperations Default Interface Methods.
+    /// </summary>
+    private sealed class LegacyV300RedisFactoryWrapper : IRedisFactoryWrapper
+    {
+        public string? FactoryOptionCode => "legacy-v300";
+        public EDb GetDbType() => EDb.Redis;
+        public Task<INpOnWrapperResult?> GetAsBaseResult(string key) => Task.FromResult<INpOnWrapperResult?>(null);
+        public Task<INpOnWrapperResult?> SetAsBaseResult(string key, string value, TimeSpan? expiry = null) => Task.FromResult<INpOnWrapperResult?>(null);
+        public Task<INpOnWrapperResult?> DeleteAsBaseResult(string key) => Task.FromResult<INpOnWrapperResult?>(null);
+        public Task<RedisValueWrapper?> Get(string key) => Task.FromResult<RedisValueWrapper?>(new RedisValueWrapper(new RedisValueContainer(RedisValue.Null)));
+        public Task<RedisValueWrapper?> Set(string key, string value, TimeSpan? expiry = null) => Task.FromResult<RedisValueWrapper?>(null);
+        public Task<RedisValueWrapper?> Delete(string key) => Task.FromResult<RedisValueWrapper?>(null);
+        public Task<INpOnWrapperResult?> GetManyAsBaseResult(params string[] keys) => Task.FromResult<INpOnWrapperResult?>(null);
+        public Task<INpOnWrapperResult?> SetManyAsBaseResult(Dictionary<string, string> keyValues, TimeSpan? expiry = null) => Task.FromResult<INpOnWrapperResult?>(null);
+        public Task<INpOnWrapperResult?> DeleteManyAsBaseResult(params string[] keys) => Task.FromResult<INpOnWrapperResult?>(null);
+        public Task<RedisValueWrapper?> GetMany(params string[] keys) => Task.FromResult<RedisValueWrapper?>(null);
+        public Task<RedisValueWrapper?> SetMany(Dictionary<string, string> keyValues, TimeSpan? expiry = null) => Task.FromResult<RedisValueWrapper?>(null);
+        public Task<RedisValueWrapper?> DeleteMany(params string[] keys) => Task.FromResult<RedisValueWrapper?>(null);
+        public Task<RedisValueWrapper?> CustomizeString(string commandText) => Task.FromResult<RedisValueWrapper?>(null);
+        public Task<RedisValueWrapper?> CustomizeCommand(INpOnDbCommand command) => Task.FromResult<RedisValueWrapper?>(null);
+        public Task<INpOnWrapperResult?> CustomizeStringAsBaseResult(string commandText) => Task.FromResult<INpOnWrapperResult?>(null);
+        public Task<INpOnWrapperResult?> CustomizeCommandAsBaseResult(INpOnDbCommand command) => Task.FromResult<INpOnWrapperResult?>(null);
+        public Task<INpOnWrapperResult?> Publish(string channel) => Task.FromResult<INpOnWrapperResult?>(null);
+        public Task<INpOnWrapperResult?> Subscribe(BaseBroadcastMessage message) => Task.FromResult<INpOnWrapperResult?>(null);
+        public Task<INpOnWrapperResult?> Execute(NpOnDbExecuteCommand npOnExecuteCommand) => Task.FromResult<INpOnWrapperResult?>(null);
+        public Task<INpOnWrapperResult?> ExecuteAsync(IBaseNpOnDbCommand dbCommand) => Task.FromResult<INpOnWrapperResult?>(null);
+        public Task<INpOnWrapperResult?> ExecuteAsync(string queryString, List<INpOnDbCommandParam> parameters) => Task.FromResult<INpOnWrapperResult?>(null);
+        public Task<List<T>> QueryAsync<T>(IBaseNpOnDbCommand dbCommand) where T : class => Task.FromResult(new List<T>());
+        public Task<List<T>> QueryAsync<T>(string queryString, List<INpOnDbCommandParam>? parameters = null) where T : class => Task.FromResult(new List<T>());
+        public Task<INpOnWrapperResult?> ExecuteFuncParams(string funcName, List<INpOnDbCommandParam>? parameters) => Task.FromResult<INpOnWrapperResult?>(null);
+        public Task<Dictionary<IBaseNpOnDbCommand, INpOnWrapperResult>?> ExecuteWithTransaction(IEnumerable<IBaseNpOnDbCommand> commands) => Task.FromResult<Dictionary<IBaseNpOnDbCommand, INpOnWrapperResult>?>(null);
+        public IBaseNpOnDbCommand CommandBuilder<T>(IEnumerable<T> domains, ERepositoryAction actionType, bool isUseDefaultWhenNull = false) where T : BaseDomain => new NpOnDbCommand(EDb.Redis, string.Empty);
+        public Task<INpOnWrapperResult?> Add<T>(IEnumerable<T> domains, bool isUseDefaultWhenNull = false) where T : BaseDomain => Task.FromResult<INpOnWrapperResult?>(null);
+        public Task<INpOnWrapperResult?> Update<T>(IEnumerable<T> domains, bool isUseDefaultWhenNull = false) where T : BaseDomain => Task.FromResult<INpOnWrapperResult?>(null);
+        public Task<INpOnWrapperResult?> Merge<T>(IEnumerable<T> domains, bool isUseDefaultWhenNull = false) where T : BaseDomain => Task.FromResult<INpOnWrapperResult?>(null);
+        public Task<INpOnWrapperResult?> Delete<T>(IEnumerable<T> domains) where T : BaseDomain => Task.FromResult<INpOnWrapperResult?>(null);
+        public Task<INpOnWrapperResult?> BulkCopy(INpOnTableWrapper table, string tableName) => Task.FromResult<INpOnWrapperResult?>(null);
+        public Task<INpOnWrapperResult?> BulkCopy<T>(IEnumerable<T> domains, bool isUseDefaultWhenNull = false) where T : BaseDomain => Task.FromResult<INpOnWrapperResult?>(null);
+        public Task<INpOnWrapperResult?> BulkMerge<T>(IEnumerable<T> domains, bool isUseDefaultWhenNull = false) where T : BaseDomain => Task.FromResult<INpOnWrapperResult?>(null);
+    }
+
     private sealed class InMemoryRedisStore
     {
         public ConcurrentDictionary<string, string> Strings { get; } = new(StringComparer.Ordinal);
         public ConcurrentDictionary<string, ConcurrentDictionary<string, string>> Hashes { get; } = new(StringComparer.Ordinal);
         public ConcurrentDictionary<string, HashSet<string>> Sets { get; } = new(StringComparer.Ordinal);
         public ConcurrentDictionary<string, Dictionary<string, double>> SortedSets { get; } = new(StringComparer.Ordinal);
+        public ConcurrentDictionary<string, long> KeyExpiriesMs { get; } = new(StringComparer.Ordinal);
+        public ConcurrentQueue<(string Script, string[] Keys, RedisValue[] Args)> ScriptEvaluations { get; } = new();
+        public int KeyExpireCallCount;
+
+        public void ApplyAtomicExpiry(string key, long ttlMs, int expiryMode)
+        {
+            if (ttlMs <= 0)
+                return;
+
+            if (expiryMode == (int)ERedisExpiryMode.WhenNoExpiry)
+            {
+                KeyExpiriesMs.TryAdd(key, ttlMs);
+            }
+            else
+            {
+                KeyExpiriesMs[key] = ttlMs;
+            }
+        }
     }
 
     private class InMemoryRedisDatabaseProxy : DispatchProxy
@@ -393,6 +578,9 @@ public class RedisAtomicPrimitivesTests
         {
             switch (targetMethod.Name)
             {
+                case nameof(IDatabaseAsync.ScriptEvaluateAsync):
+                    return ExecuteLuaScript(store, (string)args[0]!, (RedisKey[]?)args[1] ?? [], (RedisValue[]?)args[2] ?? []);
+
                 case nameof(IDatabaseAsync.StringSetAsync):
                 {
                     string key = ((RedisKey)args[0]!).ToString();
@@ -424,12 +612,13 @@ public class RedisAtomicPrimitivesTests
                     long delta = (long)args[1]!;
                     string updated = store.Strings.AddOrUpdate(
                         key,
-                        _ => delta.ToString(),
-                        (_, existing) => (long.Parse(existing) + delta).ToString());
-                    return Task.FromResult(long.Parse(updated));
+                        _ => delta.ToString(CultureInfo.InvariantCulture),
+                        (_, existing) => (long.Parse(existing, CultureInfo.InvariantCulture) + delta).ToString(CultureInfo.InvariantCulture));
+                    return Task.FromResult(long.Parse(updated, CultureInfo.InvariantCulture));
                 }
 
                 case nameof(IDatabaseAsync.KeyExpireAsync):
+                    Interlocked.Increment(ref store.KeyExpireCallCount);
                     return Task.FromResult(true);
 
                 case nameof(IDatabaseAsync.HashSetAsync):
@@ -643,6 +832,93 @@ public class RedisAtomicPrimitivesTests
                     throw new NotSupportedException($"Unexpected Redis method in fake: {targetMethod.Name}");
             }
         }
+
+        private static Task<RedisResult> ExecuteLuaScript(
+            InMemoryRedisStore store,
+            string script,
+            RedisKey[] keys,
+            RedisValue[] argv)
+        {
+            store.ScriptEvaluations.Enqueue((script, keys.Select(k => k.ToString()).ToArray(), argv));
+            string key = keys[0].ToString();
+
+            if (script == RedisDriver.AtomicStringIncrementWithExpiryScript)
+            {
+                long delta = (long)argv[0];
+                long ttlMs = (long)argv[1];
+                int expiryMode = (int)argv[2];
+                string updated = store.Strings.AddOrUpdate(
+                    key,
+                    _ => delta.ToString(CultureInfo.InvariantCulture),
+                    (_, existing) => (long.Parse(existing, CultureInfo.InvariantCulture) + delta).ToString(CultureInfo.InvariantCulture));
+                store.ApplyAtomicExpiry(key, ttlMs, expiryMode);
+                return Task.FromResult(RedisResult.Create(long.Parse(updated, CultureInfo.InvariantCulture)));
+            }
+
+            if (script == RedisDriver.AtomicHashSetWithExpiryScript)
+            {
+                long ttlMs = (long)argv[0];
+                int expiryMode = (int)argv[1];
+                var map = store.Hashes.GetOrAdd(key, _ => new ConcurrentDictionary<string, string>(StringComparer.Ordinal));
+                for (int i = 2; i + 1 < argv.Length; i += 2)
+                {
+                    map[argv[i].ToString()] = argv[i + 1].ToString();
+                }
+                store.ApplyAtomicExpiry(key, ttlMs, expiryMode);
+                return Task.FromResult(RedisResult.Create(1L));
+            }
+
+            if (script == RedisDriver.AtomicSetAddWithExpiryScript)
+            {
+                long ttlMs = (long)argv[0];
+                int expiryMode = (int)argv[1];
+                var set = store.Sets.GetOrAdd(key, _ => new HashSet<string>(StringComparer.Ordinal));
+                long added = 0;
+                lock (set)
+                {
+                    for (int i = 2; i < argv.Length; i++)
+                    {
+                        if (set.Add(argv[i].ToString()))
+                            added++;
+                    }
+                }
+                store.ApplyAtomicExpiry(key, ttlMs, expiryMode);
+                return Task.FromResult(RedisResult.Create(added));
+            }
+
+            if (script == RedisDriver.AtomicSortedSetAddWithExpiryScript)
+            {
+                long ttlMs = (long)argv[0];
+                int expiryMode = (int)argv[1];
+                string whenFlag = argv[2].ToString();
+                var zset = store.SortedSets.GetOrAdd(key, _ => new Dictionary<string, double>(StringComparer.Ordinal));
+                long added = 0;
+                lock (zset)
+                {
+                    for (int i = 3; i + 1 < argv.Length; i += 2)
+                    {
+                        double score = ParseRedisScore(argv[i].ToString());
+                        string member = argv[i + 1].ToString();
+                        bool exists = zset.ContainsKey(member);
+                        if (whenFlag == "NX" && exists) continue;
+                        if (whenFlag == "XX" && !exists) continue;
+                        if (!exists) added++;
+                        zset[member] = score;
+                    }
+                }
+                store.ApplyAtomicExpiry(key, ttlMs, expiryMode);
+                return Task.FromResult(RedisResult.Create(added));
+            }
+
+            throw new NotSupportedException($"Unexpected Lua script in fake: {script}");
+        }
+
+        private static double ParseRedisScore(string raw) => raw switch
+        {
+            "+inf" => double.PositiveInfinity,
+            "-inf" => double.NegativeInfinity,
+            _ => double.Parse(raw, CultureInfo.InvariantCulture)
+        };
 
         private static bool MatchesScore(double score, double min, double max, Exclude exclude)
         {

@@ -269,18 +269,7 @@ public static class SharedGrpcClientResolverExtensions
             // Otherwise leave RemoteCertificateValidationCallback null so SslStream enforces OS/container CA trust store.
         }
 
-        var methodConfig = new MethodConfig
-        {
-            Names = { MethodName.Default },
-            RetryPolicy = new RetryPolicy
-            {
-                MaxAttempts = 5,
-                InitialBackoff = TimeSpan.FromSeconds(1),
-                MaxBackoff = TimeSpan.FromSeconds(5),
-                BackoffMultiplier = 1.5,
-                RetryableStatusCodes = { StatusCode.Unavailable }
-            }
-        };
+        MethodConfig methodConfig = BuildDefaultMethodConfig(grpcOptions);
 
         grpcClientFactoryOptions.Address = new Uri(effectiveAddress);
         grpcClientFactoryOptions.ChannelOptionsActions.Add(option =>
@@ -300,6 +289,37 @@ public static class SharedGrpcClientResolverExtensions
                 MethodConfigs = { methodConfig }
             };
         });
+    }
+
+    internal static MethodConfig BuildDefaultMethodConfig(NpOnGrpcOptions grpcOptions)
+    {
+        ArgumentNullException.ThrowIfNull(grpcOptions);
+
+        var methodConfig = new MethodConfig
+        {
+            Names = { MethodName.Default }
+        };
+
+        int maxAttempts = Math.Clamp(grpcOptions.MaxRetryAttempts, 1, 10);
+        if (maxAttempts > 1)
+        {
+            int initialBackoffMs = Math.Clamp(grpcOptions.InitialRetryBackoffMs, 10, 30_000);
+            int maxBackoffMs = Math.Max(initialBackoffMs, Math.Clamp(grpcOptions.MaxRetryBackoffMs, 10, 60_000));
+            double multiplier = Math.Clamp(grpcOptions.RetryBackoffMultiplier, 1.0, 5.0);
+
+            // Retry ONLY transient StatusCode.Unavailable. NEVER retry Unimplemented, InvalidArgument,
+            // PermissionDenied, Unauthenticated, or Internal (contract/wire mismatches must fail fast).
+            methodConfig.RetryPolicy = new RetryPolicy
+            {
+                MaxAttempts = maxAttempts,
+                InitialBackoff = TimeSpan.FromMilliseconds(initialBackoffMs),
+                MaxBackoff = TimeSpan.FromMilliseconds(maxBackoffMs),
+                BackoffMultiplier = multiplier,
+                RetryableStatusCodes = { StatusCode.Unavailable }
+            };
+        }
+
+        return methodConfig;
     }
 
     private static bool ValidateServerCertWithServiceOrTrustStore(

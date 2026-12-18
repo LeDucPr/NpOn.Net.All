@@ -5,6 +5,7 @@ using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Queries;
 using MicroServices.Account.Contracts.NpOn.AccountServiceDomain.Domains;
 using MicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModels;
 using MicroServices.Account.Definitions.NpOn.AccountEnum;
+using MicroServices.Account.Definitions.NpOn.ShareAccountConstant;
 using MicroServices.Account.Service.NpOn.IAccountService;
 using MicroServices.Account.StorageAdapter.NpOn.AccountStorageAdapter;
 using Microsoft.Extensions.Logging;
@@ -14,14 +15,14 @@ using NpOn.Security.Jwt.Attributes;
 
 namespace MicroServices.Account.Service.NpOn.AccountService.Services;
 
-[PermissionController(EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
-[PermissionRequired]
 public sealed class AccountInfoService(
     IPostgresFactoryWrapper baseRepository,
     IAccountInfoStorageAdapter accountInfoStorageAdapter,
     ILogger<AccountInfoService> logger
 ) : CommonService(logger), IAccountInfoService
 {
+    [PermissionController(AccountPermissionCodes.AccountInfoReadMany, EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
+    [PermissionRequired]
     public async Task<CommonResponse<AccountInfoRModel[]?>> AccountInfoGetByAccountIds(
         AccountInfoGetByAccountIdsQuery query)
     {
@@ -42,6 +43,8 @@ public sealed class AccountInfoService(
         });
     }
 
+    [PermissionController(AccountPermissionCodes.AccountInfoRead, EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
+    [PermissionRequired]
     public async Task<CommonResponse<AccountInfoRModel?>> AccountInfoGetByAccountId(
         AccountInfoGetByAccountIdQuery query)
     {
@@ -54,6 +57,8 @@ public sealed class AccountInfoService(
         });
     }
 
+    [PermissionController(AccountPermissionCodes.AccountInfoManage, EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
+    [PermissionRequired]
     public async Task<CommonResponse> AccountInfoAddOrChange(AccountInfoAddOrChangeCommand command)
     {
         return await CommonProcess(async response =>
@@ -109,6 +114,8 @@ public sealed class AccountInfoService(
         });
     }
 
+    [PermissionController(AccountPermissionCodes.AccountAddressManage, EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
+    [PermissionRequired]
     public async Task<CommonResponse> AccountAddressesAddOrChange(AccountAddressAddOrChangeCommand[] commands)
     {
         return await CommonProcess(async response =>

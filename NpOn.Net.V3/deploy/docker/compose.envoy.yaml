@@ -8,13 +8,11 @@ services:
       - InterService__AllowedIdentities=AccountService
       - Grpc__MaxMessageSizeBytes=31457280
       - Grpc__TimeoutSeconds=60
+      - EdgeSecurity__RequireHttpsMetadata=false
       - EdgeSecurity__JwksUri=http://127.0.0.1:15004/.well-known/jwks.json
-      - EdgeSecurity__SnapshotUri=http://127.0.0.1:15004/internal/edge-auth-snapshot
-      - EdgeSecurity__PermissionSyncUri=http://127.0.0.1:15004/internal/permission-catalog/sync
       - ServiceUrls__Account=http://127.0.0.1:15004
       - ServiceUrls__AccountService=http://127.0.0.1:15004
       - ServiceUrls__Tracker=http://127.0.0.1:15003
-      - EdgeSecurity__JwksUri=http://127.0.0.1:15004/.well-known/jwks.json
 
   accountservice:
     environment:
@@ -26,9 +24,6 @@ services:
       - InterService__AllowedIdentities=SSO,AccountService,TrackerService
       - Grpc__MaxMessageSizeBytes=31457280
       - Grpc__TimeoutSeconds=60
-      - EdgeSecurity__JwksUri=http://127.0.0.1:15004/.well-known/jwks.json
-      - EdgeSecurity__SnapshotUri=http://127.0.0.1:15004/internal/edge-auth-snapshot
-      - EdgeSecurity__PermissionSyncUri=http://127.0.0.1:15004/internal/permission-catalog/sync
       - ServiceUrls__Tracker=http://127.0.0.1:15003
 
   trackerservice:
@@ -41,12 +36,26 @@ services:
       - InterService__AllowedIdentities=SSO,AccountService,TrackerService
       - Grpc__MaxMessageSizeBytes=31457280
       - Grpc__TimeoutSeconds=60
-      - EdgeSecurity__JwksUri=http://127.0.0.1:15004/.well-known/jwks.json
-      - EdgeSecurity__SnapshotUri=http://127.0.0.1:15004/internal/edge-auth-snapshot
-      - EdgeSecurity__PermissionSyncUri=http://127.0.0.1:15004/internal/permission-catalog/sync
+
+  envoy-edge:
+    image: envoyproxy/envoy:v1.33-latest
+    container_name: npon-v3-envoy-edge
+    command: ["envoy", "-c", "/etc/envoy/envoy.yaml", "--log-level", "info"]
+    ports:
+      - "10000:10000"
+      - "15021:15021"
+    volumes:
+      - ./envoy/envoy.edge.yaml:/etc/envoy/envoy.yaml:ro
+      - ./envoy/certs:/certs:ro
+    depends_on:
+      - sso
+      - accountservice
+    networks:
+      - npon-v3-net
+    restart: unless-stopped
 
   envoy-sso:
-    image: envoyproxy/envoy:v1.31-latest
+    image: envoyproxy/envoy:v1.33-latest
     container_name: npon-v3-envoy-sso
     network_mode: "service:sso"
     command: ["envoy", "-c", "/etc/envoy/envoy.yaml", "--log-level", "info"]
@@ -56,7 +65,7 @@ services:
     restart: unless-stopped
 
   envoy-account:
-    image: envoyproxy/envoy:v1.31-latest
+    image: envoyproxy/envoy:v1.33-latest
     container_name: npon-v3-envoy-account
     network_mode: "service:accountservice"
     command: ["envoy", "-c", "/etc/envoy/envoy.yaml", "--log-level", "info"]
@@ -66,7 +75,7 @@ services:
     restart: unless-stopped
 
   envoy-tracker:
-    image: envoyproxy/envoy:v1.31-latest
+    image: envoyproxy/envoy:v1.33-latest
     container_name: npon-v3-envoy-tracker
     network_mode: "service:trackerservice"
     command: ["envoy", "-c", "/etc/envoy/envoy.yaml", "--log-level", "info"]

@@ -193,7 +193,13 @@ public class DuckDbResultSetWrapper : NpOnWrapperResult, INpOnTableWrapper
     public IReadOnlyDictionary<string, int> NameToIndexMap => _nameToIndexMap;
     public IReadOnlyList<object[]> RawData => _data;
     public IReadOnlyList<string>? PrimaryKeyColumns => _primaryKeyColumns;
-    public Action<DuckDbResultSetWrapper>? ReturnToPool { get; set; }
+    private Action<DuckDbResultSetWrapper>? _returnToPool;
+
+    public Action<DuckDbResultSetWrapper>? ReturnToPool
+    {
+        get => Volatile.Read(ref _returnToPool);
+        set => Volatile.Write(ref _returnToPool, value);
+    }
     public int ActiveRowCount => _activeRowCount;
     public int RecordsAffected { get; private set; }
 
@@ -296,6 +302,8 @@ public class DuckDbResultSetWrapper : NpOnWrapperResult, INpOnTableWrapper
 
     public override void Dispose()
     {
-        ReturnToPool?.Invoke(this);
+        var returnToPool = Interlocked.Exchange(ref _returnToPool, null);
+        Reset();
+        returnToPool?.Invoke(this);
     }
 }

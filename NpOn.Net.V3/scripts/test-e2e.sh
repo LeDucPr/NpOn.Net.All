@@ -1,9 +1,41 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-BASE_URL="${1:-http://localhost:14023}"
+BASE_URL=""
+USE_ENVOY=false
 USERNAME="${NPON_E2E_USERNAME:-}"
 PASSWORD="${NPON_E2E_PASSWORD:-}"
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --envoy)
+      USE_ENVOY=true
+      shift
+      ;;
+    --base-url)
+      BASE_URL="${2:?Missing value for --base-url}"
+      shift 2
+      ;;
+    -*)
+      echo "Unknown option: $1" >&2
+      exit 1
+      ;;
+    *)
+      if [[ -z "${BASE_URL}" ]]; then
+        BASE_URL="$1"
+      fi
+      shift
+      ;;
+  esac
+done
+
+if [[ -z "${BASE_URL}" ]]; then
+  if [[ "${USE_ENVOY}" == "true" ]]; then
+    BASE_URL="http://localhost:10000"
+  else
+    BASE_URL="http://localhost:14023"
+  fi
+fi
 
 PASSED=0
 FAILED=0
@@ -44,6 +76,29 @@ if [[ "${ping_res}" == *"stateless-edge-gateway"* ]]; then
   report_test "GET /api/v3/GatewayHealth/ping" "true"
 else
   report_test "GET /api/v3/GatewayHealth/ping" "false" "(${ping_res})"
+fi
+
+if [[ "${USE_ENVOY}" == "true" ]]; then
+  v1_ping_res="$(curl -fsS --max-time 5 "${BASE_URL}/v1/GatewayHealth/ping" || true)"
+  if [[ "${v1_ping_res}" == *"stateless-edge-gateway"* ]]; then
+    report_test "GET /v1/GatewayHealth/ping" "true"
+  else
+    report_test "GET /v1/GatewayHealth/ping" "false" "(${v1_ping_res})"
+  fi
+
+  jwks_code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "${BASE_URL}/.well-known/jwks.json" || true)"
+  if [[ "${jwks_code}" == "200" ]]; then
+    report_test "GET /.well-known/jwks.json (Envoy Edge mTLS -> AccountService)" "true"
+  else
+    report_test "GET /.well-known/jwks.json (Envoy Edge mTLS -> AccountService)" "false" "(HTTP ${jwks_code})"
+  fi
+
+  unknown_v1_code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "${BASE_URL}/v1/nonexistent" || true)"
+  if [[ "${unknown_v1_code}" == "404" ]]; then
+    report_test "GET /v1/nonexistent (Envoy Edge catch-all -> 404)" "true"
+  else
+    report_test "GET /v1/nonexistent (Envoy Edge catch-all -> 404)" "false" "(HTTP ${unknown_v1_code})"
+  fi
 fi
 
 unauth_code="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' "${BASE_URL}/api/AccountInfo/GetAccountInfo" || true)"

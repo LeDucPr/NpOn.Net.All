@@ -5,7 +5,7 @@ using NpOn.Grpc.Auth;
 using NpOn.Security.Jwt.Options;
 using NpOn.Security.Jwt.Services;
 
-namespace NpOn.Security.Jwt.Extensions;
+namespace NpOn.Security.Grpc.Extensions;
 
 public static class UseExternalGrpcHeaderExtensions
 {

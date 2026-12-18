@@ -173,18 +173,17 @@ def main():
         seed_sql = f.read()
 
     built_utc = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    # Atomicity is guaranteed by building into tmp_db and moving only after verify_db() succeeds.
     conn = sqlite3.connect(tmp_db, isolation_level=None)
     try:
         conn.execute("PRAGMA foreign_keys = ON;")
         conn.execute("PRAGMA journal_mode = DELETE;")
         conn.executescript(SCHEMA_SQL)
-        conn.execute("BEGIN;")
         conn.executescript(seed_sql)
         conn.execute(
             "INSERT OR REPLACE INTO catalog_metadata (schema_version, seed_sha256, built_utc) VALUES ('1', ?, ?);",
             (expected_sha, built_utc)
         )
-        conn.commit()
     finally:
         conn.close()
 
@@ -280,16 +279,23 @@ run_catalog() {
   fi
 }
 
+# Expected catalog baselines (EDb enum values from NpOn.Core: Postgres=3, ClickHouse=9).
+# Update these constants whenever queries are added/removed in the corresponding *.seed.sql file.
+readonly DB_TYPE_POSTGRES=3
+readonly DB_TYPE_CLICKHOUSE=9
+readonly EXPECTED_ACCOUNT_QUERY_COUNT=21
+readonly EXPECTED_TRACKER_QUERY_COUNT=3
+
 run_catalog \
   "AccountService" \
   "${V3_ROOT}/src/Services/Account/StorageAdapter/NpOn.AccountStorageAdapter/Catalog/account_queries.seed.sql" \
   "${V3_ROOT}/src/Services/Account/StorageAdapter/NpOn.AccountStorageAdapter/Catalog/account_queries.db" \
-  21 \
-  3
+  "${EXPECTED_ACCOUNT_QUERY_COUNT}" \
+  "${DB_TYPE_POSTGRES}"
 
 run_catalog \
   "TrackerService" \
   "${V3_ROOT}/src/Services/Tracker/StorageAdapter/NpOn.TrackerStorageAdapter/Catalog/tracker_queries.seed.sql" \
   "${V3_ROOT}/src/Services/Tracker/StorageAdapter/NpOn.TrackerStorageAdapter/Catalog/tracker_queries.db" \
-  3 \
-  9
+  "${EXPECTED_TRACKER_QUERY_COUNT}" \
+  "${DB_TYPE_CLICKHOUSE}"

@@ -138,6 +138,23 @@ data:
             annotations:
               summary: "NpOn service {{ $labels.service }} is DOWN"
               description: "Prometheus cannot scrape /metrics from {{ $labels.service }} ({{ $labels.instance }}) for > 1m."
+  npon-grpc-contract-alerts.yml: |
+    groups:
+      - name: npon-grpc-contract-evolution
+        rules:
+          - record: npon:grpc_deprecated_operation_calls:rate5m
+            expr: sum by (grpc_service, grpc_method, contract_version) (rate(npon_grpc_operation_calls_total{contract_deprecated="true"}[5m]))
+          - record: npon:grpc_deprecated_operation_calls:rate7d
+            expr: sum by (grpc_service, grpc_method, contract_version) (rate(npon_grpc_operation_calls_total{contract_deprecated="true"}[7d]))
+          - alert: DeprecatedGrpcOperationReceivingTraffic
+            expr: sum by (grpc_service, grpc_method, contract_version) (rate(npon_grpc_operation_calls_total{contract_deprecated="true"}[5m])) > 0
+            for: 5m
+            labels:
+              severity: warning
+              component: grpc-contract-evolution
+            annotations:
+              summary: "Deprecated gRPC operation {{ $labels.grpc_service }}/{{ $labels.grpc_method }} ({{ $labels.contract_version }}) is still receiving traffic"
+              description: "Expand-and-Contract Step 3 (Contract) is blocked until sum(rate(npon_grpc_operation_calls_total{contract_version=\"{{ $labels.contract_version }}\", contract_deprecated=\"true\"}[7d])) == 0 (current 5m rate: {{ $value }} req/s)."
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim

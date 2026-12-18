@@ -50,21 +50,30 @@ public class SqliteDriver : NpOnDbDriver
             }
         }
 
-        Connection = new SqliteConnection(Option.ConnectionString);
-        await Connection.OpenAsync(cancellationToken).ConfigureAwait(false);
-
-        if (SqliteOption != null)
+        var conn = new SqliteConnection(Option.ConnectionString);
+        try
         {
-            foreach (var pragma in SqliteOption.BuildPragmaStatements())
-            {
-                await using var cmd = Connection.CreateCommand();
-                cmd.CommandText = pragma;
-                await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            }
-        }
+            await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
 
-        Version = Connection.ServerVersion.AsEmptyString();
-        Name = $"SQLite ({Connection.DataSource})";
+            if (SqliteOption != null)
+            {
+                foreach (var pragma in SqliteOption.BuildPragmaStatements())
+                {
+                    await using var cmd = conn.CreateCommand();
+                    cmd.CommandText = pragma;
+                    await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                }
+            }
+
+            Connection = conn;
+            Version = conn.ServerVersion.AsEmptyString();
+            Name = $"SQLite ({conn.DataSource})";
+        }
+        catch
+        {
+            try { await conn.DisposeAsync().ConfigureAwait(false); } catch { }
+            throw;
+        }
     }
 
     public override async Task DisconnectAsync()
@@ -220,14 +229,23 @@ public class SqliteDriver : NpOnDbDriver
             if (ResultSetPool != null)
             {
                 resultSet = ResultSetPool.Get();
-                resultSet.Reset();
-                resultSet.ReturnToPool = w => ResultSetPool.Return(w);
-            }
-            else
-            {
-                resultSet = new SqliteResultSetWrapper();
+                try
+                {
+                    resultSet.Reset();
+                    resultSet.Init(reader);
+                    resultSet.ReturnToPool = w => ResultSetPool.Return(w);
+                    return resultSet;
+                }
+                catch
+                {
+                    resultSet.Reset();
+                    resultSet.ReturnToPool = null;
+                    ResultSetPool.Return(resultSet);
+                    throw;
+                }
             }
 
+            resultSet = new SqliteResultSetWrapper();
             resultSet.Init(reader);
             return resultSet;
         }

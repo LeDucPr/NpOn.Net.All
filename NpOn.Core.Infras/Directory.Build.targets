@@ -23,13 +23,15 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
 
-  <!-- Optional local NuGet feed wiring when NPON_LOCAL_FEED or ../.npon/packages exists -->
+  <!-- Optional local NuGet feed wiring compatible with <packageSourceMapping> when NPON_LOCAL_FEED or ../.npon/packages exists -->
   <PropertyGroup>
     <_NpOnEnvLocalFeed Condition="'$(NPON_LOCAL_FEED)' != ''">$([MSBuild]::NormalizeDirectory('$(NPON_LOCAL_FEED)'))</_NpOnEnvLocalFeed>
     <_NpOnDefaultLocalFeed>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)../.npon/packages/'))</_NpOnDefaultLocalFeed>
     <_NpOnResolvedLocalFeed Condition="'$(_NpOnEnvLocalFeed)' != '' and Exists('$(_NpOnEnvLocalFeed)')">$(_NpOnEnvLocalFeed)</_NpOnResolvedLocalFeed>
     <_NpOnResolvedLocalFeed Condition="'$(_NpOnResolvedLocalFeed)' == '' and Exists('$(_NpOnDefaultLocalFeed)')">$(_NpOnDefaultLocalFeed)</_NpOnResolvedLocalFeed>
-    <RestoreAdditionalProjectSources Condition="'$(_NpOnResolvedLocalFeed)' != ''">$(RestoreAdditionalProjectSources);$(_NpOnResolvedLocalFeed)</RestoreAdditionalProjectSources>
+    <_NpOnLocalFeedConfig Condition="'$(_NpOnResolvedLocalFeed)' != '' and Exists('$(_NpOnResolvedLocalFeed)nuget.feed.config')">$(_NpOnResolvedLocalFeed)nuget.feed.config</_NpOnLocalFeedConfig>
+    <_NpOnLocalFeedConfig Condition="'$(_NpOnLocalFeedConfig)' == '' and '$(_NpOnResolvedLocalFeed)' == '$(_NpOnDefaultLocalFeed)' and Exists('$(MSBuildThisFileDirectory)../NuGet.Config')">$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)../NuGet.Config'))</_NpOnLocalFeedConfig>
+    <RestoreConfigFile Condition="'$(RestoreConfigFile)' == '' and '$(UseLocalProjectReferences)' != 'true' and '$(NpOnDisableLocalFeed)' != 'true' and '$(_NpOnLocalFeedConfig)' != ''">$(_NpOnLocalFeedConfig)</RestoreConfigFile>
   </PropertyGroup>
 
   <!-- Transitive-consistent UseLocalProjectReferences=true switch -->

@@ -15,6 +15,8 @@ namespace Common.Infrastructures.NpOn.CassandraExtCm.Connections;
 
 public class CassandraDriver : NpOnDbDriver
 {
+    private readonly SemaphoreSlim _connectLock = new(1, 1);
+    private int _driverDisposed;
     private ICluster? _cluster;
     private ISession? _session;
     protected ISession? Session { get => _session; set => _session = value; }
@@ -35,65 +37,80 @@ public class CassandraDriver : NpOnDbDriver
 
     public override async Task ConnectAsync(CancellationToken cancellationToken)
     {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _driverDisposed) != 0, this);
         if (IsValidSession)
         {
             return;
         }
 
-        var staleSession = Interlocked.Exchange(ref _session, null);
-        if (staleSession != null && !staleSession.IsDisposed)
+        await _connectLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            try
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _driverDisposed) != 0, this);
+            if (IsValidSession)
             {
-                await staleSession.ShutdownAsync().ConfigureAwait(false);
+                return;
             }
-            catch
-            {
-                // Ignore errors shutting down stale session.
-            }
-        }
 
-        if (_cluster == null)
-        {
-            var cassandraBuilder = Cluster.Builder();
-            int? resolvedPort = Option.Port;
-            if (Option.ContactAddresses is { Length: > 0 })
+            var staleSession = Interlocked.Exchange(ref _session, null);
+            if (staleSession != null && !staleSession.IsDisposed)
             {
-                cassandraBuilder.AddContactPoints(Option.ContactAddresses);
-            }
-            else if (!string.IsNullOrWhiteSpace(Option.ConnectionString))
-            {
-                var hosts = new List<string>();
-                foreach (var token in Option.ConnectionString.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                try
                 {
-                    int colonIdx = token.LastIndexOf(':');
-                    if (colonIdx > 0 && int.TryParse(token[(colonIdx + 1)..], out int parsedPort) && parsedPort > 0)
-                    {
-                        hosts.Add(token[..colonIdx]);
-                        resolvedPort ??= parsedPort;
-                    }
-                    else
-                    {
-                        hosts.Add(token);
-                    }
+                    await staleSession.ShutdownAsync().ConfigureAwait(false);
                 }
-                if (hosts.Count > 0)
+                catch
                 {
-                    cassandraBuilder.AddContactPoints(hosts);
+                    // Ignore errors shutting down stale session.
                 }
             }
 
-            if (resolvedPort is > 0)
+            if (_cluster == null)
             {
-                cassandraBuilder.WithPort(resolvedPort.Value);
+                var cassandraBuilder = Cluster.Builder();
+                int? resolvedPort = Option.Port;
+                if (Option.ContactAddresses is { Length: > 0 })
+                {
+                    cassandraBuilder.AddContactPoints(Option.ContactAddresses);
+                }
+                else if (!string.IsNullOrWhiteSpace(Option.ConnectionString))
+                {
+                    var hosts = new List<string>();
+                    foreach (var token in Option.ConnectionString.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                    {
+                        int colonIdx = token.LastIndexOf(':');
+                        if (colonIdx > 0 && int.TryParse(token[(colonIdx + 1)..], out int parsedPort) && parsedPort > 0)
+                        {
+                            hosts.Add(token[..colonIdx]);
+                            resolvedPort ??= parsedPort;
+                        }
+                        else
+                        {
+                            hosts.Add(token);
+                        }
+                    }
+                    if (hosts.Count > 0)
+                    {
+                        cassandraBuilder.AddContactPoints(hosts);
+                    }
+                }
+
+                if (resolvedPort is > 0)
+                {
+                    cassandraBuilder.WithPort(resolvedPort.Value);
+                }
+
+                _cluster = cassandraBuilder.Build();
+                Name = cassandraBuilder.ApplicationName;
+                Version = cassandraBuilder.ApplicationVersion;
             }
 
-            _cluster = cassandraBuilder.Build();
-            Name = cassandraBuilder.ApplicationName;
-            Version = cassandraBuilder.ApplicationVersion;
+            _session = await _cluster.ConnectAsync(Option.Keyspace).ConfigureAwait(false);
         }
-
-        _session = await _cluster.ConnectAsync(Option.Keyspace).ConfigureAwait(false);
+        finally
+        {
+            try { _connectLock.Release(); } catch (ObjectDisposedException) { }
+        }
     }
 
     public override async Task DisconnectAsync()
@@ -207,10 +224,20 @@ public class CassandraDriver : NpOnDbDriver
             if (_resultSetPool != null)
             {
                 var wrapper = _resultSetPool.Get();
-                wrapper.Reset();
-                wrapper.Init(rowSet, primaryKeys);
-                wrapper.ReturnToPool = w => _resultSetPool.Return(w);
-                return wrapper;
+                try
+                {
+                    wrapper.Reset();
+                    wrapper.Init(rowSet, primaryKeys);
+                    wrapper.ReturnToPool = w => _resultSetPool.Return(w);
+                    return wrapper;
+                }
+                catch
+                {
+                    wrapper.Reset();
+                    wrapper.ReturnToPool = null;
+                    _resultSetPool.Return(wrapper);
+                    throw;
+                }
             }
 
             return new CassandraResultSetWrapper(rowSet, primaryKeys);
@@ -388,16 +415,27 @@ public class CassandraDriver : NpOnDbDriver
 
             int concurrency = Math.Max(1, Math.Min(maxDegreeOfParallelism, rows.Count));
             using var gate = new SemaphoreSlim(concurrency, concurrency);
-            var tasks = new Task[rows.Count];
+            var tasks = new List<Task>(rows.Count);
 
-            for (int r = 0; r < rows.Count; r++)
+            try
             {
-                object?[] rowValues = rows[r];
-                await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-                tasks[r] = ExecuteBoundRowAsync(_session, prepared, rowValues, gate);
-            }
+                for (int r = 0; r < rows.Count; r++)
+                {
+                    object?[] rowValues = rows[r];
+                    await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+                    tasks.Add(ExecuteBoundRowAsync(_session, prepared, rowValues, gate));
+                }
 
-            await Task.WhenAll(tasks).ConfigureAwait(false);
+                await Task.WhenAll(tasks).ConfigureAwait(false);
+            }
+            catch
+            {
+                if (tasks.Count > 0)
+                {
+                    try { await Task.WhenAll(tasks).ConfigureAwait(false); } catch { }
+                }
+                throw;
+            }
 
             if (_resultSetPool != null)
             {
@@ -443,12 +481,21 @@ public class CassandraDriver : NpOnDbDriver
         }
         finally
         {
-            gate.Release();
+            try
+            {
+                gate.Release();
+            }
+            catch (ObjectDisposedException)
+            {
+                // Gate already disposed during cancellation teardown.
+            }
         }
     }
 
-    // protected override async ValueTask DisposeAsyncCore()
-    // {
-    //     await DisconnectAsync().ConfigureAwait(false);
-    // }
+    protected override async ValueTask DisposeAsyncCore()
+    {
+        Volatile.Write(ref _driverDisposed, 1);
+        await base.DisposeAsyncCore().ConfigureAwait(false);
+        try { _connectLock.Dispose(); } catch { }
+    }
 }

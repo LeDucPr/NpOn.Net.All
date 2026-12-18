@@ -1,4 +1,4 @@
-namespace NpOn.Security.Jwt.Attributes;
+namespace NpOn.Grpc.Auth;
 
 /// <summary>
 /// Marks an internal gRPC service or method as accessible only via authenticated inter-service transport

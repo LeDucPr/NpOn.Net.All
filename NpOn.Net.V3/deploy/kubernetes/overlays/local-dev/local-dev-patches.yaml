@@ -5,6 +5,7 @@ metadata:
   namespace: npon-apps
 data:
   App__IsDevEnvironment: "true"
+  EdgeSecurity__RequireHttpsMetadata: "false"
 ---
 apiVersion: apps/v1
 kind: Deployment

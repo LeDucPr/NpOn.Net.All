@@ -10,7 +10,6 @@
     <PackageReference Include="NpOn.Data.Abstractions" />
     <PackageReference Include="NpOn.Data" />
     <PackageReference Include="NpOn.Data.ClickHouse" />
-    <PackageReference Include="NpOn.Data.Redis" />
     <PackageReference Include="NpOn.Grpc" />
   </ItemGroup>
 

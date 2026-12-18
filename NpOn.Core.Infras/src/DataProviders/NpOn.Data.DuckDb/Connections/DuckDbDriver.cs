@@ -50,21 +50,30 @@ public class DuckDbDriver : NpOnDbDriver
             }
         }
 
-        Connection = new DuckDBConnection(Option.ConnectionString ?? "DataSource=:memory:");
-        await Connection.OpenAsync(cancellationToken).ConfigureAwait(false);
-
-        if (DuckDbOption is { AutoConfigureExtensions: true })
+        var conn = new DuckDBConnection(Option.ConnectionString ?? "DataSource=:memory:");
+        try
         {
-            foreach (var stmt in DuckDbOption.BuildExtensionSetupStatements())
-            {
-                await using var cmd = Connection.CreateCommand();
-                cmd.CommandText = stmt;
-                await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            }
-        }
+            await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
 
-        Version = Connection.ServerVersion.AsEmptyString();
-        Name = $"DuckDB ({Connection.DataSource})";
+            if (DuckDbOption is { AutoConfigureExtensions: true })
+            {
+                foreach (var stmt in DuckDbOption.BuildExtensionSetupStatements())
+                {
+                    await using var cmd = conn.CreateCommand();
+                    cmd.CommandText = stmt;
+                    await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                }
+            }
+
+            Connection = conn;
+            Version = conn.ServerVersion.AsEmptyString();
+            Name = $"DuckDB ({conn.DataSource})";
+        }
+        catch
+        {
+            try { await conn.DisposeAsync().ConfigureAwait(false); } catch { }
+            throw;
+        }
     }
 
     public override async Task DisconnectAsync()
@@ -226,14 +235,23 @@ public class DuckDbDriver : NpOnDbDriver
             if (ResultSetPool != null)
             {
                 resultSet = ResultSetPool.Get();
-                resultSet.Reset();
-                resultSet.ReturnToPool = w => ResultSetPool.Return(w);
-            }
-            else
-            {
-                resultSet = new DuckDbResultSetWrapper();
+                try
+                {
+                    resultSet.Reset();
+                    resultSet.Init(reader);
+                    resultSet.ReturnToPool = w => ResultSetPool.Return(w);
+                    return resultSet;
+                }
+                catch
+                {
+                    resultSet.Reset();
+                    resultSet.ReturnToPool = null;
+                    ResultSetPool.Return(resultSet);
+                    throw;
+                }
             }
 
+            resultSet = new DuckDbResultSetWrapper();
             resultSet.Init(reader);
             return resultSet;
         }
@@ -501,7 +519,13 @@ public class DuckDbDriver : NpOnDbDriver
                 row.AppendValue(bytes);
                 break;
             case Enum e:
-                row.AppendValue(Convert.ToInt32(e));
+                var underlyingEnumType = Enum.GetUnderlyingType(e.GetType());
+                if (underlyingEnumType == typeof(long))
+                    row.AppendValue(Convert.ToInt64(e));
+                else if (underlyingEnumType == typeof(ulong))
+                    row.AppendValue(Convert.ToUInt64(e));
+                else
+                    row.AppendValue(Convert.ToInt32(e));
                 break;
             default:
                 row.AppendValue(val.ToString());

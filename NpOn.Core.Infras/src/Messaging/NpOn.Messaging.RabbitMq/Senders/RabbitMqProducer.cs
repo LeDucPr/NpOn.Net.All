@@ -8,7 +8,7 @@ using RabbitMQ.Client;
 
 namespace Common.Infrastructures.NpOn.RabbitMqExtMs.Senders;
 
-public class RabbitMqProducer : IRabbitMqProducer, IDisposable
+public class RabbitMqProducer : IRabbitMqProducer, IDisposable, IAsyncDisposable
 {
     private const int DefaultPublishChannelCapacity = 10_000;
     private const int MaxPublishAttempts = 2;
@@ -20,7 +20,7 @@ public class RabbitMqProducer : IRabbitMqProducer, IDisposable
     private readonly ILogger<RabbitMqProducer>? _logger;
     private readonly Channel<(IRabbitMqEvent Event, bool IsCompress)> _publishQueue;
     private readonly Task _workerTask;
-    private volatile bool _disposed;
+    private int _disposed;
 
     public RabbitMqProducer(
         IRabbitMqConnection rabbitMqConnection,
@@ -56,12 +56,28 @@ public class RabbitMqProducer : IRabbitMqProducer, IDisposable
 
     public void AddEvent(IRabbitMqEvent @event, bool isCompress = false)
     {
-        if (_disposed || @event == null)
+        if (Volatile.Read(ref _disposed) != 0 || @event == null)
             return;
 
         if (!_publishQueue.Writer.TryWrite((@event, isCompress)))
         {
-            _ = _publishQueue.Writer.WriteAsync((@event, isCompress));
+            _ = WriteFallbackAsync(@event, isCompress);
+        }
+    }
+
+    private async Task WriteFallbackAsync(IRabbitMqEvent @event, bool isCompress)
+    {
+        try
+        {
+            await _publishQueue.Writer.WriteAsync((@event, isCompress)).ConfigureAwait(false);
+        }
+        catch (ChannelClosedException)
+        {
+            // Producer was disposed concurrently while backpressure write was pending.
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "RabbitMqProducer backpressure enqueue failed.");
         }
     }
 
@@ -158,10 +174,9 @@ public class RabbitMqProducer : IRabbitMqProducer, IDisposable
 
     public void Dispose()
     {
-        if (_disposed)
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
             return;
 
-        _disposed = true;
         _publishQueue.Writer.TryComplete();
 
         try
@@ -172,5 +187,26 @@ public class RabbitMqProducer : IRabbitMqProducer, IDisposable
         {
             // Ignore drain timeout during teardown
         }
+
+        GC.SuppressFinalize(this);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            return;
+
+        _publishQueue.Writer.TryComplete();
+
+        try
+        {
+            await _workerTask.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Ignore drain timeout during teardown
+        }
+
+        GC.SuppressFinalize(this);
     }
 }

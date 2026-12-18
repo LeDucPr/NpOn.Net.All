@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>NpOn.EdgeAuth.RabbitMq</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NpOn.Messaging.RabbitMq" />
+    <PackageReference Include="NpOn.Security.EdgeSync" />
+  </ItemGroup>
+
+</Project>

@@ -594,7 +594,13 @@ public class PostgresResultSetWrapper : NpOnWrapperResult, INpOnTableWrapper, IF
     private Func<PostgresColumnCollection>? _columnsFactory;
     private PostgresColumnCollection? _columns;
 
-    public Action<PostgresResultSetWrapper>? ReturnToPool { get; set; }
+    private Action<PostgresResultSetWrapper>? _returnToPool;
+
+    public Action<PostgresResultSetWrapper>? ReturnToPool
+    {
+        get => Volatile.Read(ref _returnToPool);
+        set => Volatile.Write(ref _returnToPool, value);
+    }
     public int ActiveRowCount => _activeRowCount;
 
     public PostgresRowWrapper? GetRowWrapperAt(int index)
@@ -700,43 +706,60 @@ public class PostgresResultSetWrapper : NpOnWrapperResult, INpOnTableWrapper, IF
         const int VectorPageSize = 2048;
         var pages = new List<NpOnDataPage>();
         var currentBlocks = new INpOnBlock[fieldCount];
-        for (int c = 0; c < fieldCount; c++)
-            currentBlocks[c] = CreateTypedBlock(cached.ColumnClrTypes[c], VectorPageSize);
-
-        int pageRowIdx = 0;
-        int totalRowCount = 0;
-        var rowReaderCompiled = cached.RowReader;
-
-        while (reader.Read())
+        bool ownershipTransferred = false;
+        try
         {
-            if (pageRowIdx >= VectorPageSize)
+            for (int c = 0; c < fieldCount; c++)
+                currentBlocks[c] = CreateTypedBlock(cached.ColumnClrTypes[c], VectorPageSize);
+
+            int pageRowIdx = 0;
+            int totalRowCount = 0;
+            var rowReaderCompiled = cached.RowReader;
+
+            while (reader.Read())
             {
-                pages.Add(new NpOnDataPage(pageRowIdx, currentBlocks, _nameToIndexMap));
-                currentBlocks = new INpOnBlock[fieldCount];
-                for (int c = 0; c < fieldCount; c++)
-                    currentBlocks[c] = CreateTypedBlock(cached.ColumnClrTypes[c], VectorPageSize);
-                pageRowIdx = 0;
+                if (pageRowIdx >= VectorPageSize)
+                {
+                    pages.Add(new NpOnDataPage(pageRowIdx, currentBlocks, _nameToIndexMap));
+                    currentBlocks = new INpOnBlock[fieldCount];
+                    for (int c = 0; c < fieldCount; c++)
+                        currentBlocks[c] = CreateTypedBlock(cached.ColumnClrTypes[c], VectorPageSize);
+                    pageRowIdx = 0;
+                }
+
+                rowReaderCompiled(reader, currentBlocks, pageRowIdx);
+                pageRowIdx++;
+                totalRowCount++;
             }
 
-            rowReaderCompiled(reader, currentBlocks, pageRowIdx);
-            pageRowIdx++;
-            totalRowCount++;
-        }
+            if (pageRowIdx > 0)
+            {
+                pages.Add(new NpOnDataPage(pageRowIdx, currentBlocks, _nameToIndexMap));
+                currentBlocks = [];
+            }
+            else
+            {
+                for (int c = 0; c < currentBlocks.Length; c++) currentBlocks[c]?.Dispose();
+                currentBlocks = [];
+            }
 
-        if (pageRowIdx > 0)
+            _pages = pages;
+            ownershipTransferred = true;
+            _activeRowCount = totalRowCount;
+            _columnsFactory = () => new PostgresColumnCollection(RawData.ToList(), _schemaMap, _nameToIndexMap);
+
+            SetSuccess();
+        }
+        finally
         {
-            pages.Add(new NpOnDataPage(pageRowIdx, currentBlocks, _nameToIndexMap));
+            if (!ownershipTransferred)
+            {
+                for (int c = 0; c < currentBlocks.Length; c++)
+                    currentBlocks[c]?.Dispose();
+                for (int p = 0; p < pages.Count; p++)
+                    pages[p].Dispose();
+            }
         }
-        else
-        {
-            for (int c = 0; c < fieldCount; c++) currentBlocks[c].Dispose();
-        }
-
-        _pages = pages;
-        _activeRowCount = totalRowCount;
-        _columnsFactory = () => new PostgresColumnCollection(RawData.ToList(), _schemaMap, _nameToIndexMap);
-
-        SetSuccess();
     }
 
     public void Reset()
@@ -748,7 +771,7 @@ public class PostgresResultSetWrapper : NpOnWrapperResult, INpOnTableWrapper, IF
         }
         if (_rentedFlatBuffer != null)
         {
-            ArrayPool<object?>.Shared.Return(_rentedFlatBuffer, clearArray: false);
+            ArrayPool<object?>.Shared.Return(_rentedFlatBuffer, clearArray: true);
             _rentedFlatBuffer = null;
         }
         _lazyRawData = null;
@@ -768,16 +791,8 @@ public class PostgresResultSetWrapper : NpOnWrapperResult, INpOnTableWrapper, IF
 
     public override void Dispose()
     {
-        if (_pages != null)
-        {
-            for (int i = 0; i < _pages.Count; i++) _pages[i].Dispose();
-            _pages = null;
-        }
-        if (_rentedFlatBuffer != null)
-        {
-            ArrayPool<object?>.Shared.Return(_rentedFlatBuffer, clearArray: false);
-            _rentedFlatBuffer = null;
-        }
-        ReturnToPool?.Invoke(this);
+        var returnToPool = Interlocked.Exchange(ref _returnToPool, null);
+        Reset();
+        returnToPool?.Invoke(this);
     }
 }

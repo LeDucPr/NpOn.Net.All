@@ -1,0 +1,22 @@
+# Optional GitHub Packages BuildKit secret override for standalone NpOn.Net.V3 Docker Compose builds.
+# Usage:
+#   NPON_NUGET_TOKEN=ghp_xxx docker compose -f compose.yaml -f compose.github-feed.yaml up -d --build
+services:
+  sso:
+    build:
+      secrets:
+        - npon_nuget_token
+
+  accountservice:
+    build:
+      secrets:
+        - npon_nuget_token
+
+  trackerservice:
+    build:
+      secrets:
+        - npon_nuget_token
+
+secrets:
+  npon_nuget_token:
+    environment: NPON_NUGET_TOKEN

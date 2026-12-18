@@ -9,16 +9,20 @@ using Microsoft.Extensions.Logging;
 using NpOn.Grpc.Auth;
 using NpOn.Grpc.Contracts;
 using NpOn.Security.Jwt.Services;
+using ProtoBuf;
 
 namespace NpOn.Security.Jwt.Controllers;
 
 /// <summary>
 /// Base MVC controller providing unified exception handling, trace-ID header propagation, and scoped logging.
+/// Hosted in <c>NpOn.Hosting.AspNetCore</c> (preserving <c>NpOn.Security.Jwt.Controllers</c> namespace compatibility)
+/// so <c>NpOn.Security.Jwt</c> remains completely decoupled from <c>NpOn.Grpc</c>.
 /// </summary>
 public class CommonController(
     ILogger<CommonController> logger,
     ContextService contextService) : ControllerBase
 {
+    public const string UpstreamGrpcStatusHeaderName = "X-Upstream-Grpc-Status";
     protected Task<CommonApiResponse<T>> ProcessRequest<T>(Func<CommonApiResponse<T>, Task> processFunc) =>
         ProcessRequest(null, processFunc);
 
@@ -99,9 +103,18 @@ public class CommonController(
 
     protected void HandlerException<T>(Exception e, CommonApiResponse<T> response)
     {
-        if (e is RpcException { StatusCode: global::Grpc.Core.StatusCode.Unauthenticated })
+        if (TryMapGrpcException(e, out EErrorCode errorCode, out string? sanitizedMessage, out string upstreamStatus, out bool logAsError))
         {
-            response.SetFail(EErrorCode.Unauthorized);
+            ApplyUpstreamGrpcStatusHeader(upstreamStatus);
+            if (logAsError)
+                LogError(e);
+            else
+                LogWarning($"Upstream gRPC call failed ({upstreamStatus}): {errorCode}");
+
+            if (string.IsNullOrEmpty(sanitizedMessage))
+                response.SetFail(errorCode);
+            else
+                response.SetFail(sanitizedMessage, errorCode);
             return;
         }
 
@@ -114,9 +127,18 @@ public class CommonController(
 
     protected void HandlerException(Exception e, CommonApiResponse response)
     {
-        if (e is RpcException { StatusCode: global::Grpc.Core.StatusCode.Unauthenticated })
+        if (TryMapGrpcException(e, out EErrorCode errorCode, out string? sanitizedMessage, out string upstreamStatus, out bool logAsError))
         {
-            response.SetFail(EErrorCode.Unauthorized);
+            ApplyUpstreamGrpcStatusHeader(upstreamStatus);
+            if (logAsError)
+                LogError(e);
+            else
+                LogWarning($"Upstream gRPC call failed ({upstreamStatus}): {errorCode}");
+
+            if (string.IsNullOrEmpty(sanitizedMessage))
+                response.SetFail(errorCode);
+            else
+                response.SetFail(sanitizedMessage, errorCode);
             return;
         }
 
@@ -125,6 +147,111 @@ public class CommonController(
             ExceptionDispatchInfo.Capture(e).Throw();
 
         response.SetFail(EErrorCode.InternalExceptions);
+    }
+
+    private void ApplyUpstreamGrpcStatusHeader(string upstreamStatus)
+    {
+        var httpResponse = HttpContext?.Response;
+        if (httpResponse is null || httpResponse.HasStarted || string.IsNullOrWhiteSpace(upstreamStatus))
+            return;
+
+        httpResponse.Headers[UpstreamGrpcStatusHeaderName] = upstreamStatus;
+    }
+
+    private static bool TryMapGrpcException(
+        Exception ex,
+        out EErrorCode errorCode,
+        out string? sanitizedMessage,
+        out string upstreamStatus,
+        out bool logAsError)
+    {
+        if (ex is RpcException rpcEx)
+        {
+            upstreamStatus = rpcEx.StatusCode.ToString();
+            switch (rpcEx.StatusCode)
+            {
+                case global::Grpc.Core.StatusCode.Unauthenticated:
+                    errorCode = EErrorCode.Unauthorized;
+                    sanitizedMessage = null;
+                    logAsError = false;
+                    return true;
+                case global::Grpc.Core.StatusCode.Unavailable:
+                    errorCode = EErrorCode.GrpcUnavailable;
+                    sanitizedMessage = "Upstream gRPC service is temporarily unavailable.";
+                    logAsError = false;
+                    return true;
+                case global::Grpc.Core.StatusCode.DeadlineExceeded:
+                    errorCode = EErrorCode.GrpcDeadlineExceeded;
+                    sanitizedMessage = "Upstream gRPC request timed out.";
+                    logAsError = false;
+                    return true;
+                case global::Grpc.Core.StatusCode.Unimplemented:
+                    errorCode = EErrorCode.GrpcUnimplemented;
+                    sanitizedMessage = "Upstream gRPC operation is not implemented or contract version mismatched.";
+                    logAsError = false;
+                    return true;
+                case global::Grpc.Core.StatusCode.PermissionDenied:
+                    errorCode = EErrorCode.GrpcPermissionDenied;
+                    sanitizedMessage = "Permission denied by upstream gRPC service.";
+                    logAsError = false;
+                    return true;
+                case global::Grpc.Core.StatusCode.InvalidArgument:
+                    errorCode = EErrorCode.NullRequestExceptions;
+                    sanitizedMessage = "Invalid request argument rejected by upstream gRPC service.";
+                    logAsError = false;
+                    return true;
+                case global::Grpc.Core.StatusCode.NotFound:
+                    errorCode = EErrorCode.GrpcNotFound;
+                    sanitizedMessage = "Requested resource was not found in upstream gRPC service.";
+                    logAsError = false;
+                    return true;
+                case global::Grpc.Core.StatusCode.ResourceExhausted:
+                    errorCode = EErrorCode.GrpcResourceExhausted;
+                    sanitizedMessage = "Upstream gRPC service is overloaded.";
+                    logAsError = false;
+                    return true;
+                case global::Grpc.Core.StatusCode.Cancelled:
+                    errorCode = EErrorCode.GrpcCancelled;
+                    sanitizedMessage = "Upstream gRPC request was cancelled.";
+                    logAsError = false;
+                    return true;
+                case global::Grpc.Core.StatusCode.AlreadyExists:
+                    errorCode = EErrorCode.GrpcAlreadyExists;
+                    sanitizedMessage = "Resource already exists in upstream gRPC service.";
+                    logAsError = false;
+                    return true;
+                case global::Grpc.Core.StatusCode.FailedPrecondition:
+                    errorCode = EErrorCode.GrpcFailedPrecondition;
+                    sanitizedMessage = "Upstream gRPC precondition failed.";
+                    logAsError = false;
+                    return true;
+                case global::Grpc.Core.StatusCode.Internal:
+                    errorCode = EErrorCode.GrpcInternal;
+                    sanitizedMessage = "Upstream gRPC internal or contract serialization error.";
+                    logAsError = true;
+                    return true;
+                default:
+                    errorCode = EErrorCode.GrpcUnknown;
+                    sanitizedMessage = "Upstream gRPC communication error.";
+                    logAsError = true;
+                    return true;
+            }
+        }
+
+        if (ex is ProtoException)
+        {
+            errorCode = EErrorCode.GrpcInternal;
+            sanitizedMessage = "Upstream gRPC contract serialization mismatch.";
+            upstreamStatus = "ContractMismatch";
+            logAsError = true;
+            return true;
+        }
+
+        errorCode = EErrorCode.NoErrorCode;
+        sanitizedMessage = null;
+        upstreamStatus = string.Empty;
+        logAsError = true;
+        return false;
     }
 
     #region Log

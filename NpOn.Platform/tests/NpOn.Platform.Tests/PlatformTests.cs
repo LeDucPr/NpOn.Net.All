@@ -3,10 +3,13 @@ using System.ServiceModel;
 using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.Saga;
 using Microsoft.Extensions.DependencyInjection;
+using NpOn.Grpc.Auth;
 using NpOn.Grpc.Contracts;
 using NpOn.Grpc.Extensions;
 using NpOn.Hosting.AspNetCore;
 using NpOn.Observability.Tracker;
+using NpOn.Security.EdgeSync;
+using NpOn.Security.Grpc.Interceptors;
 using NpOn.Security.Jwt;
 
 namespace NpOn.Platform.Tests;
@@ -80,6 +83,8 @@ public class PlatformTests
             typeof(CommonResponse).Assembly,
             typeof(HttpEdgeProgram).Assembly,
             typeof(ITokenRevocationCache).Assembly,
+            typeof(GrpcPermissionAuthorizationInterceptor).Assembly,
+            typeof(IEdgeAuthSnapshotClient).Assembly,
             typeof(SensitiveDataMasker).Assembly
         ];
 
@@ -135,10 +140,20 @@ public class PlatformTests
             typeof(CommonResponse).Assembly,
             typeof(HttpEdgeProgram).Assembly,
             typeof(ITokenRevocationCache).Assembly,
+            typeof(GrpcPermissionAuthorizationInterceptor).Assembly,
+            typeof(IEdgeAuthSnapshotClient).Assembly,
             typeof(SensitiveDataMasker).Assembly
         ];
 
-        string[] forbidden = ["NpOn.Data.Postgres", "NpOn.Data.Redis", "NpOn.Data.ClickHouse", "NpOn.Messaging.Kafka", "NpOn.Saga.Postgres", "Npgsql", "StackExchange.Redis"];
+        string[] forbidden =
+        [
+            "NpOn.Data",
+            "NpOn.Saga",
+            "NpOn.Messaging.Kafka",
+            "NpOn.Messaging.RabbitMq",
+            "Npgsql",
+            "StackExchange.Redis"
+        ];
 
         foreach (Assembly asm in platformAssemblies)
         {
@@ -148,5 +163,16 @@ public class PlatformTests
                 Assert.DoesNotContain(forbidden, f => name.StartsWith(f, StringComparison.OrdinalIgnoreCase));
             }
         }
+
+        // NpOn.Security.Jwt and NpOn.Security.EdgeSync must remain completely decoupled from NpOn.Grpc.
+        foreach (Assembly decoupledAsm in new[] { typeof(ITokenRevocationCache).Assembly, typeof(IEdgeAuthSnapshotClient).Assembly })
+        {
+            Assert.DoesNotContain(
+                decoupledAsm.GetReferencedAssemblies(),
+                r => string.Equals(r.Name, "NpOn.Grpc", StringComparison.OrdinalIgnoreCase));
+        }
+
+        // InterServiceOnlyAttribute lives in NpOn.Grpc so pure gRPC workers (e.g. TrackerService) need zero NpOn.Security.Jwt.
+        Assert.Equal("NpOn.Grpc", typeof(InterServiceOnlyAttribute).Assembly.GetName().Name);
     }
 }

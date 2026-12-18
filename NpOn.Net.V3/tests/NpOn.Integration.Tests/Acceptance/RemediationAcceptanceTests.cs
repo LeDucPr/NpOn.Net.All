@@ -55,6 +55,10 @@ using NpOn.Grpc.Contracts;
 using NpOn.Grpc.Extensions;
 using NpOn.Grpc.Options;
 using NpOn.Integration.Tests.Infrastructure;
+using NpOn.Security.EdgeSync;
+using NpOn.Security.EdgeSync.Services;
+using NpOn.Security.Grpc;
+using NpOn.Security.Grpc.Interceptors;
 using NpOn.Security.Jwt;
 using NpOn.Security.Jwt.Attributes;
 using NpOn.Security.Jwt.Middlewares;
@@ -518,12 +522,22 @@ public sealed class RemediationAcceptanceTests
     [Fact]
     public async Task C2_L1FrozenDictionary_Watermark_OutOfOrder_StalePermVer401_AndNoFourArgFailOpenOverload()
     {
-        // Reflection check: 4-arg fail-open overload MUST NOT exist
-        Assert.Null(typeof(IEdgePermissionEvaluator).GetMethod(
+        // SemVer 3.0.0 compat shim check: if 4-arg IsAuthorizedAsync exists on IEdgePermissionEvaluator,
+        // it MUST be [Obsolete] and strictly fail-closed (never fail-open), and concrete evaluator must not expose a fail-open 4-arg method.
+        MethodInfo? legacyShim = typeof(IEdgePermissionEvaluator).GetMethod(
             nameof(IEdgePermissionEvaluator.IsAuthorizedAsync),
-            [typeof(string), typeof(string), typeof(long), typeof(CancellationToken)]));
+            [typeof(string), typeof(string), typeof(long), typeof(CancellationToken)]);
+        if (legacyShim is not null)
+        {
+            Assert.NotNull(legacyShim.GetCustomAttribute<ObsoleteAttribute>());
+            IEdgePermissionEvaluator compatEval = new FailClosedEdgePermissionEvaluator();
+            await compatEval.ApplyPermissionSnapshotAsync(new EdgeAuthSnapshotModel { CatalogVersion = 1, GeneratedUtc = DateTime.UtcNow });
+#pragma warning disable CS0618
+            Assert.False(await compatEval.IsAuthorizedAsync("any-user", "any.route", 1L, CancellationToken.None));
+#pragma warning restore CS0618
+        }
         Assert.Null(typeof(FailClosedEdgePermissionEvaluator).GetMethod(
-            nameof(FailClosedEdgePermissionEvaluator.IsAuthorizedAsync),
+            nameof(IEdgePermissionEvaluator.IsAuthorizedAsync),
             [typeof(string), typeof(string), typeof(long), typeof(CancellationToken)]));
 
         (ECDsaSecurityKey privKey, JsonWebKey pubJwk) = CreateEs256Key("c2-kid");

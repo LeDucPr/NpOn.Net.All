@@ -77,12 +77,39 @@ normalize_slashes() {
   printf '%s' "$1" | tr '\\' '/'
 }
 
+resolve_abs_dir() {
+  local raw
+  raw="$(normalize_slashes "$1")"
+  if [[ "${raw}" != /* ]] && [[ ! "${raw}" =~ ^[A-Za-z]:/ ]]; then
+    raw="${WORKSPACE_ROOT}/${raw}"
+  fi
+  if [ -d "${raw}" ]; then
+    (cd "${raw}" && normalize_slashes "$(pwd)")
+  else
+    # Normalize trailing slashes and /./ segments without creating directories.
+    raw="$(printf '%s' "${raw}" | sed -e 's#/\./#/#g' -e 's#//*#/#g' -e 's#/$##')"
+    printf '%s' "${raw}"
+  fi
+}
+
+to_dotnet_path() {
+  local raw="$1"
+  local dotnet_bin
+  dotnet_bin="$(command -v dotnet)"
+  if [[ "${dotnet_bin}" == *.exe ]] && [[ "${raw}" == /* ]] && command -v wslpath >/dev/null 2>&1; then
+    wslpath -m "${raw}"
+  else
+    printf '%s' "${raw}"
+  fi
+}
+
+DEFAULT_FEED_DIR="$(resolve_abs_dir "${WORKSPACE_ROOT}/.npon/packages")"
 if [ -n "${FEED_OVERRIDE}" ]; then
-  FEED_DIR="$(normalize_slashes "${FEED_OVERRIDE}")"
+  FEED_DIR="$(resolve_abs_dir "${FEED_OVERRIDE}")"
 elif [ -n "${NPON_LOCAL_FEED:-}" ]; then
-  FEED_DIR="$(normalize_slashes "${NPON_LOCAL_FEED}")"
+  FEED_DIR="$(resolve_abs_dir "${NPON_LOCAL_FEED}")"
 else
-  FEED_DIR=".npon/packages"
+  FEED_DIR="${DEFAULT_FEED_DIR}"
 fi
 
 REPOS=(
@@ -90,6 +117,15 @@ REPOS=(
   "NpOn.Core.Infras/NpOn.Core.Infras.slnx"
   "NpOn.Platform/NpOn.Platform.slnx"
   "NpOn.Net.V3/NpOn.Net.V3.slnx"
+)
+
+EXPECTED_PLATFORM_PACKAGES=(
+  "NpOn.Grpc"
+  "NpOn.Hosting.AspNetCore"
+  "NpOn.Observability.Tracker"
+  "NpOn.Security.Jwt"
+  "NpOn.Security.Grpc"
+  "NpOn.Security.EdgeSync"
 )
 
 run_hygiene() {
@@ -191,21 +227,87 @@ run_feed_mode() {
     exit 1
   fi
 
-  local config_file="NuGet.Config"
-  if [ "${FEED_DIR}" != ".npon/packages" ] && [ -f ".npon/nuget.local.config" ]; then
-    config_file=".npon/nuget.local.config"
+  # Verify all 6 NpOn.Platform packages are present in the feed (including NpOn.Security.Grpc & NpOn.Security.EdgeSync).
+  local plat_pkg
+  for plat_pkg in "${EXPECTED_PLATFORM_PACKAGES[@]}"; do
+    local expected_nupkg="${FEED_DIR}/${plat_pkg}.${resolved_version}.nupkg"
+    if [ ! -f "${expected_nupkg}" ]; then
+      echo "ERROR: Expected packed Platform package missing: ${expected_nupkg}" >&2
+      exit 1
+    fi
+  done
+
+  local feed_cli_path
+  feed_cli_path="$(to_dotnet_path "${FEED_DIR}")"
+
+  # Ensure nuget.feed.config exists in FEED_DIR even with --skip-pack -f <custom>.
+  if [ -d "${FEED_DIR}" ] && [ ! -f "${FEED_DIR}/nuget.feed.config" ]; then
+    cat > "${FEED_DIR}/nuget.feed.config" <<'EOF'
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <packageSources>
+    <clear />
+    <add key="npon-local" value="." />
+    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+  </packageSources>
+  <packageSourceMapping>
+    <packageSource key="npon-local">
+      <package pattern="NpOn.*" />
+    </packageSource>
+    <packageSource key="nuget.org">
+      <package pattern="*" />
+    </packageSource>
+  </packageSourceMapping>
+</configuration>
+EOF
   fi
+
+  local config_file="NuGet.Config"
+  if [ "${FEED_DIR}" != "${DEFAULT_FEED_DIR}" ]; then
+    mkdir -p ".npon"
+    config_file=".npon/nuget.local.config"
+    cat > "${config_file}" <<EOF
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <packageSources>
+    <clear />
+    <add key="npon-local" value="${feed_cli_path}" />
+    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+  </packageSources>
+  <packageSourceMapping>
+    <packageSource key="npon-local">
+      <package pattern="NpOn.*" />
+    </packageSource>
+    <packageSource key="nuget.org">
+      <package pattern="*" />
+    </packageSource>
+  </packageSourceMapping>
+</configuration>
+EOF
+  fi
+
+  # Standalone per-repo restore check (WITHOUT --configfile ../NuGet.Config):
+  # Proves per-repo Directory.Build.targets RestoreConfigFile + <packageSourceMapping> works directly inside each repo.
+  echo "--> [Feed Mode] Standalone per-repo restore check (without --configfile)..."
+  local standalone_repo
+  for standalone_repo in "NpOn.Core.Infras" "NpOn.Platform" "NpOn.Net.V3"; do
+    echo "    -> cd ${standalone_repo} && dotnet restore ${standalone_repo}.slnx (no --configfile)"
+    if [ "${FEED_DIR}" != "${DEFAULT_FEED_DIR}" ]; then
+      (cd "${standalone_repo}" && NPON_LOCAL_FEED="${feed_cli_path}" dotnet restore "${standalone_repo}.slnx" --no-http-cache -p:UseLocalProjectReferences=false -p:NpOnCoreVersion="${resolved_version}" -p:NpOnCoreInfrasVersion="${resolved_version}" -p:NpOnPlatformVersion="${resolved_version}")
+    else
+      (cd "${standalone_repo}" && unset NPON_LOCAL_FEED && dotnet restore "${standalone_repo}.slnx" --no-http-cache -p:UseLocalProjectReferences=false -p:NpOnCoreVersion="${resolved_version}" -p:NpOnCoreInfrasVersion="${resolved_version}" -p:NpOnPlatformVersion="${resolved_version}")
+    fi
+  done
 
   local props=(
     "-p:UseLocalProjectReferences=false"
-    "-p:NpOnPackageVersion=${resolved_version}"
     "-p:NpOnCoreVersion=${resolved_version}"
     "-p:NpOnCoreInfrasVersion=${resolved_version}"
     "-p:NpOnPlatformVersion=${resolved_version}"
   )
 
   for sln in "${REPOS[@]}"; do
-    echo "--> [Feed Mode] Restore, Build & Test: ${sln} (Version=${resolved_version})"
+    echo "--> [Feed Mode] Restore, Build & Test: ${sln} (Upstream=${resolved_version})"
     dotnet restore "${sln}" --configfile "${config_file}" --no-http-cache "${props[@]}"
     dotnet build "${sln}" -c "${CONFIGURATION}" --no-restore "${props[@]}"
     if [ -n "${TEST_FILTER}" ]; then

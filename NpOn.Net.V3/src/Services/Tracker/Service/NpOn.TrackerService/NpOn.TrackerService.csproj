@@ -10,13 +10,10 @@
     <PackageReference Include="NpOn.Data.Abstractions" />
     <PackageReference Include="NpOn.Data" />
     <PackageReference Include="NpOn.Data.ClickHouse" />
-    <PackageReference Include="NpOn.Data.Redis" />
     <PackageReference Include="NpOn.Messaging.Abstractions" />
     <PackageReference Include="NpOn.Messaging.Kafka" />
-    <PackageReference Include="NpOn.Messaging.RabbitMq" />
     <PackageReference Include="NpOn.Grpc" />
     <PackageReference Include="NpOn.Hosting.AspNetCore" />
-    <PackageReference Include="NpOn.Security.Jwt" />
   </ItemGroup>
 
   <ItemGroup>

@@ -131,7 +131,7 @@ spec:
         - protocol: TCP
           port: 40004  # AccountService gRPC
         - protocol: TCP
-          port: 40104  # AccountService HTTP (/.well-known/jwks.json, /internal/*, /healthz/*, /metrics)
+          port: 40104  # AccountService HTTP (/.well-known/jwks.json, /healthz/*, /metrics)
         - protocol: TCP
           port: 14023  # SSO internal
         - protocol: TCP
@@ -169,6 +169,25 @@ spec:
           port: 14023  # Public HTTP REST + gRPC
         - protocol: TCP
           port: 15023  # Public gRPC h2c
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: npon-apps-envoy-edge-public-ingress
+  namespace: npon-apps
+  labels:
+    app.kubernetes.io/part-of: npon-v3
+    npon.tier: apps
+spec:
+  podSelector:
+    matchLabels:
+      app: envoy-edge-gateway
+  policyTypes:
+    - Ingress
+  ingress:
+    - ports:
+        - protocol: TCP
+          port: 10000  # Envoy Edge Gateway public HTTP/1.1 + HTTP/2 + gRPC
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

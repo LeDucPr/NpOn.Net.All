@@ -6,6 +6,7 @@ using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Queries;
 using MicroServices.Account.Contracts.NpOn.AccountServiceDomain.Domains;
 using MicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModels;
 using MicroServices.Account.Definitions.NpOn.AccountEnum;
+using MicroServices.Account.Definitions.NpOn.ShareAccountConstant;
 using MicroServices.Account.Service.NpOn.IAccountService;
 using MicroServices.Account.StorageAdapter.NpOn.AccountStorageAdapter;
 using Microsoft.Extensions.Logging;
@@ -15,8 +16,6 @@ using NpOn.Security.Jwt.Attributes;
 
 namespace MicroServices.Account.Service.NpOn.AccountService.Services;
 
-[PermissionController(EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
-[PermissionRequired]
 public sealed class AccountGroupService(
     IPostgresFactoryWrapper baseRepository,
     IAccountGroupStorageAdapter accountGroupStorageAdapter,
@@ -26,6 +25,8 @@ public sealed class AccountGroupService(
     private const int GroupCopyBatchSize = 300;
     private const int FirstPageIndex = 0;
 
+    [PermissionController(AccountPermissionCodes.AccountGroupManage, EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
+    [PermissionRequired]
     public async Task<CommonResponse> GroupAddOrChange(AccountGroupAddOrChangeCommand command)
     {
         return await CommonProcess(async response =>
@@ -70,6 +71,8 @@ public sealed class AccountGroupService(
         });
     }
 
+    [PermissionController(AccountPermissionCodes.AccountGroupCopy, EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
+    [PermissionRequired]
     public async Task<CommonResponse> GroupCopy(AccountGroupCopyCommand command)
     {
         return await CommonProcess(async response =>
@@ -124,6 +127,8 @@ public sealed class AccountGroupService(
         });
     }
 
+    [PermissionController(AccountPermissionCodes.AccountGroupSearch, EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
+    [PermissionRequired]
     public async Task<CommonResponse> Search(AccountGroupSearchQuery query)
     {
         return await CommonProcess(async response =>
@@ -133,6 +138,8 @@ public sealed class AccountGroupService(
         });
     }
 
+    [PermissionController(AccountPermissionCodes.AccountGroupDelete, EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
+    [PermissionRequired]
     public async Task<CommonResponse> GroupOrMemberDelete(AccountGroupDeleteCommand command)
     {
         return await CommonProcess(async response =>

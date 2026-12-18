@@ -24,7 +24,7 @@ Options:
       --timestamp                      Use 3.0.0-local.<UTC_YYYYMMDDHHMMSS> instead of SHA-256 dev suffix
       --push-url <url>                 Optional remote NuGet v3 URL to push .nupkg files
       --api-key <key>                  Optional API key for --push-url (defaults to $NPON_NUGET_TOKEN)
-      --keep-versions <n>              Keep newest N 3.0.0-dev.*/3.0.0-local.* versions (default: 2)
+      --keep-versions <n>              Keep newest N <semver>-dev.*/<semver>-local.* versions (default: 2)
   -h, --help                           Show this help
 EOF
 }
@@ -89,6 +89,13 @@ normalize_slashes() {
   printf '%s' "$1" | tr '\\' '/'
 }
 
+resolve_abs_dir() {
+  local raw
+  raw="$(normalize_slashes "$1")"
+  mkdir -p "${raw}"
+  (cd "${raw}" && normalize_slashes "$(pwd)")
+}
+
 to_dotnet_path() {
   local raw="$1"
   local dotnet_bin
@@ -116,12 +123,15 @@ compute_content_hash8() {
   tmp_manifest="$(mktemp)"
   trap 'rm -f "${tmp_manifest}"' RETURN
 
+  # Include build configuration so Debug and Release never collide in global NuGet cache.
+  printf 'configuration:%s\n' "${CONFIGURATION}" >> "${tmp_manifest}"
+
   local repo
   for repo in NpOn.Core NpOn.Core.Infras NpOn.Platform; do
     if [ -d "${repo}" ]; then
       find "${repo}" \
-        \( -name bin -o -name obj -o -name .git \) -prune -o \
-        -type f \( -name '*.cs' -o -name '*.csproj' -o -name '*.props' -o -name '*.targets' -o -name '*.slnx' -o -name '*.sql' \) -print
+        \( -name bin -o -name obj -o -name .git -o -name tests \) -prune -o \
+        -type f \( -name '*.cs' -o -name '*.csproj' -o -name '*.props' -o -name '*.targets' -o -name '*.slnx' -o -name '*.sql' -o -name 'README.md' \) -print
     fi
   done | LC_ALL=C sort | while IFS= read -r file; do
     local fhash
@@ -134,12 +144,13 @@ compute_content_hash8() {
   printf '%s' "${total_hash:0:8}"
 }
 
+DEFAULT_FEED_DIR="$(resolve_abs_dir "${WORKSPACE_ROOT}/.npon/packages")"
 if [ -n "${FEED_OVERRIDE}" ]; then
-  FEED_DIR="$(normalize_slashes "${FEED_OVERRIDE}")"
+  FEED_DIR="$(resolve_abs_dir "${FEED_OVERRIDE}")"
 elif [ -n "${NPON_LOCAL_FEED:-}" ]; then
-  FEED_DIR="$(normalize_slashes "${NPON_LOCAL_FEED}")"
+  FEED_DIR="$(resolve_abs_dir "${NPON_LOCAL_FEED}")"
 else
-  FEED_DIR=".npon/packages"
+  FEED_DIR="${DEFAULT_FEED_DIR}"
 fi
 
 for sln in "NpOn.Core/NpOn.Core.slnx" "NpOn.Core.Infras/NpOn.Core.Infras.slnx" "NpOn.Platform/NpOn.Platform.slnx"; do
@@ -158,11 +169,32 @@ if [ -z "${VERSION}" ]; then
   fi
 fi
 
-mkdir -p "${FEED_DIR}"
 FEED_CLI_PATH="$(to_dotnet_path "${FEED_DIR}")"
 
+# Always emit a self-contained nuget.feed.config inside the feed directory so standalone
+# per-repo restores (Directory.Build.targets RestoreConfigFile) resolve NpOn.* cleanly
+# with <packageSourceMapping> active on Linux, macOS, and Windows.
+cat > "${FEED_DIR}/nuget.feed.config" <<'EOF'
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <packageSources>
+    <clear />
+    <add key="npon-local" value="." />
+    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+  </packageSources>
+  <packageSourceMapping>
+    <packageSource key="npon-local">
+      <package pattern="NpOn.*" />
+    </packageSource>
+    <packageSource key="nuget.org">
+      <package pattern="*" />
+    </packageSource>
+  </packageSourceMapping>
+</configuration>
+EOF
+
 CONFIG_FILE="NuGet.Config"
-if [ "${FEED_DIR}" != ".npon/packages" ]; then
+if [ "${FEED_DIR}" != "${DEFAULT_FEED_DIR}" ]; then
   mkdir -p ".npon"
   CONFIG_FILE=".npon/nuget.local.config"
   cat > "${CONFIG_FILE}" <<EOF
@@ -183,6 +215,8 @@ if [ "${FEED_DIR}" != ".npon/packages" ]; then
   </packageSourceMapping>
 </configuration>
 EOF
+else
+  rm -f ".npon/nuget.local.config"
 fi
 
 echo "==> Packing NpOn.* packages (Version=${VERSION}, Configuration=${CONFIGURATION}, Feed=${FEED_DIR})"
@@ -198,16 +232,13 @@ dotnet pack "NpOn.Core/NpOn.Core.slnx" \
   -o "${FEED_CLI_PATH}" \
   -p:UseLocalProjectReferences=false \
   -p:Version="${VERSION}" \
-  -p:PackageVersion="${VERSION}" \
-  -p:NpOnPackageVersion="${VERSION}" \
-  -p:NpOnCoreVersion="${VERSION}"
+  -p:PackageVersion="${VERSION}"
 
 echo "[2/3] Restoring & packing NpOn.Core.Infras against local feed..."
 dotnet restore "NpOn.Core.Infras/NpOn.Core.Infras.slnx" \
   --configfile "${CONFIG_FILE}" \
   --no-http-cache \
   -p:UseLocalProjectReferences=false \
-  -p:NpOnPackageVersion="${VERSION}" \
   -p:NpOnCoreVersion="${VERSION}"
 
 dotnet pack "NpOn.Core.Infras/NpOn.Core.Infras.slnx" \
@@ -217,16 +248,13 @@ dotnet pack "NpOn.Core.Infras/NpOn.Core.Infras.slnx" \
   -p:UseLocalProjectReferences=false \
   -p:Version="${VERSION}" \
   -p:PackageVersion="${VERSION}" \
-  -p:NpOnPackageVersion="${VERSION}" \
-  -p:NpOnCoreVersion="${VERSION}" \
-  -p:NpOnCoreInfrasVersion="${VERSION}"
+  -p:NpOnCoreVersion="${VERSION}"
 
 echo "[3/3] Restoring & packing NpOn.Platform against local feed..."
 dotnet restore "NpOn.Platform/NpOn.Platform.slnx" \
   --configfile "${CONFIG_FILE}" \
   --no-http-cache \
   -p:UseLocalProjectReferences=false \
-  -p:NpOnPackageVersion="${VERSION}" \
   -p:NpOnCoreVersion="${VERSION}"
 
 dotnet pack "NpOn.Platform/NpOn.Platform.slnx" \
@@ -236,9 +264,7 @@ dotnet pack "NpOn.Platform/NpOn.Platform.slnx" \
   -p:UseLocalProjectReferences=false \
   -p:Version="${VERSION}" \
   -p:PackageVersion="${VERSION}" \
-  -p:NpOnPackageVersion="${VERSION}" \
-  -p:NpOnCoreVersion="${VERSION}" \
-  -p:NpOnPlatformVersion="${VERSION}"
+  -p:NpOnCoreVersion="${VERSION}"
 
 printf '%s\n' "${VERSION}" > "${FEED_DIR}/.npon-feed-version"
 echo "==> Packed version ${VERSION} into ${FEED_DIR}"
@@ -261,7 +287,7 @@ prune_old_feed_versions() {
   local f base ver mtime
   for f in "${pkg_files[@]}"; do
     base="$(basename "${f}")"
-    if [[ "${base}" =~ ^.+\.(3\.0\.0-(dev|local)\.[0-9A-Za-z-]+)\.(nupkg|snupkg)$ ]]; then
+    if [[ "${base}" =~ ^.+\.([0-9]+\.[0-9]+\.[0-9]+-(dev|local)\.[0-9A-Za-z.-]+)\.(nupkg|snupkg)$ ]]; then
       ver="${BASH_REMATCH[1]}"
       mtime="$(stat -c '%Y' "${f}" 2>/dev/null || stat -f '%m' "${f}" 2>/dev/null || echo 0)"
       printf '%s\t%s\t%s\n' "${mtime}" "${ver}" "${f}" >> "${tmp_list}"
@@ -274,7 +300,7 @@ prune_old_feed_versions() {
   fi
 
   local keep_vers=()
-  if grep -q $'\t'"${current_ver}"$'\t' "${tmp_list}"; then
+  if grep -qF $'\t'"${current_ver}"$'\t' "${tmp_list}"; then
     keep_vers+=("${current_ver}")
   fi
 

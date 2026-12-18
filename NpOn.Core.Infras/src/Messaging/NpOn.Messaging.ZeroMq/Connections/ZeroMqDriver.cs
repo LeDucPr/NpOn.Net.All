@@ -20,11 +20,13 @@ public class ZeroMqDriver : IMessagingDriver
     private const int DefaultHighWatermark = 10_000;
     private static readonly TimeSpan DefaultRequestTimeout = TimeSpan.FromSeconds(5);
 
+    private readonly SemaphoreSlim _connectLock = new(1, 1);
     private NetMQSocket? _socket;
     private NetMQPoller? _poller;
     private NetMQQueue<NetMQMessage>? _sendQueue;
     private bool _isServerMode;
     private volatile bool _isConnected;
+    private int _disposed;
 
     protected readonly IObjectPool<ZeroMqResultSetWrapper>? ResultSetPool;
 
@@ -50,69 +52,120 @@ public class ZeroMqDriver : IMessagingDriver
 
     public async Task ConnectAsync(CancellationToken cancellationToken = default)
     {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         if (_isConnected) return;
 
-        await DisconnectAsync(cancellationToken).ConfigureAwait(false);
-
-        _isServerMode = Options is ZeroMqConnectOption zOpt && zOpt.IsServerMode;
-        string identityId = IndexerMode.CreateGuid().ToString("N");
-
-        _socket = _isServerMode ? new RouterSocket() : new DealerSocket();
-        _socket.Options.Linger = TimeSpan.Zero;
-        _socket.Options.SendHighWatermark = DefaultHighWatermark;
-        _socket.Options.ReceiveHighWatermark = DefaultHighWatermark;
-
-        if (!_isServerMode)
+        await _connectLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            _socket.Options.Identity = Encoding.UTF8.GetBytes(identityId);
-        }
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+            if (_isConnected) return;
 
-        _sendQueue = new NetMQQueue<NetMQMessage>();
-        _poller = new NetMQPoller { _socket, _sendQueue };
+            DisconnectCore();
 
-        _socket.ReceiveReady += OnReceiveReady;
-        _sendQueue.ReceiveReady += OnSendReady;
+            _isServerMode = Options is ZeroMqConnectOption zOpt && zOpt.IsServerMode;
+            string identityId = IndexerMode.CreateGuid().ToString("N");
 
-        const int retryCount = 3;
-        Exception? lastException = null;
+            NetMQSocket? socket = null;
+            NetMQQueue<NetMQMessage>? sendQueue = null;
+            NetMQPoller? poller = null;
 
-        for (int i = 0; i < retryCount; i++)
-        {
             try
             {
-                if (Options.ConnectionString != null)
+                socket = _isServerMode ? new RouterSocket() : new DealerSocket();
+                socket.Options.Linger = TimeSpan.Zero;
+                socket.Options.SendHighWatermark = DefaultHighWatermark;
+                socket.Options.ReceiveHighWatermark = DefaultHighWatermark;
+
+                if (!_isServerMode)
                 {
-                    if (_isServerMode)
-                        _socket.Bind(Options.ConnectionString);
-                    else
-                        _socket.Connect(Options.ConnectionString);
+                    socket.Options.Identity = Encoding.UTF8.GetBytes(identityId);
                 }
 
-                lastException = null;
-                break;
+                sendQueue = new NetMQQueue<NetMQMessage>();
+                poller = new NetMQPoller { socket, sendQueue };
+
+                socket.ReceiveReady += OnReceiveReady;
+                sendQueue.ReceiveReady += OnSendReady;
+
+                const int retryCount = 3;
+                Exception? lastException = null;
+
+                for (int i = 0; i < retryCount; i++)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    try
+                    {
+                        if (Options.ConnectionString != null)
+                        {
+                            if (_isServerMode)
+                                socket.Bind(Options.ConnectionString);
+                            else
+                                socket.Connect(Options.ConnectionString);
+                        }
+
+                        lastException = null;
+                        break;
+                    }
+                    catch (Exception ex)
+                    {
+                        lastException = ex;
+                        if (i < retryCount - 1)
+                        {
+                            var delay = TimeSpan.FromSeconds(Math.Pow(2, i + 1));
+                            await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
+                        }
+                    }
+                }
+
+                if (lastException != null)
+                {
+                    throw lastException;
+                }
+
+                ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+
+                _socket = socket;
+                _sendQueue = sendQueue;
+                _poller = poller;
+                Version = "4.0.4.5";
+                Name = $"NpOn-V3.ZeroMqDriver.{(_isServerMode ? "Router" : "Dealer")}.{identityId[..8]}";
+
+                _isConnected = true;
+                poller.RunAsync();
             }
-            catch (Exception ex)
+            catch
             {
-                lastException = ex;
-                if (i < retryCount - 1)
-                {
-                    var delay = TimeSpan.FromSeconds(Math.Pow(2, i + 1));
-                    await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
-                }
+                CleanupLocalResources(poller, sendQueue, socket);
+                throw;
             }
         }
-
-        if (lastException != null)
+        finally
         {
-            await DisconnectAsync(cancellationToken).ConfigureAwait(false);
-            throw lastException;
+            try { _connectLock.Release(); } catch (ObjectDisposedException) { }
+        }
+    }
+
+    private void CleanupLocalResources(NetMQPoller? poller, NetMQQueue<NetMQMessage>? sendQueue, NetMQSocket? socket)
+    {
+        if (poller != null)
+        {
+            try { if (poller.IsRunning) poller.Stop(); } catch { }
+            try { poller.Dispose(); } catch { }
         }
 
-        Version = "4.0.4.5";
-        Name = $"NpOn-V3.ZeroMqDriver.{(_isServerMode ? "Router" : "Dealer")}.{identityId[..8]}";
+        if (sendQueue != null)
+        {
+            try { sendQueue.ReceiveReady -= OnSendReady; } catch { }
+            try { sendQueue.Dispose(); } catch { }
+        }
 
-        _isConnected = true;
-        _poller.RunAsync();
+        if (socket != null)
+        {
+            try { socket.ReceiveReady -= OnReceiveReady; } catch { }
+            try { socket.Close(); } catch { }
+            try { socket.Dispose(); } catch { }
+        }
     }
 
     /// <summary>
@@ -216,18 +269,24 @@ public class ZeroMqDriver : IMessagingDriver
         }
     }
 
-    private void TryEnqueueSend(NetMQMessage netMsg)
+    private bool TryEnqueueSend(NetMQMessage netMsg)
     {
         if (!_isConnected)
-            return;
+            return false;
+
+        var queue = Volatile.Read(ref _sendQueue);
+        if (queue == null)
+            return false;
 
         try
         {
-            _sendQueue?.Enqueue(netMsg);
+            queue.Enqueue(netMsg);
+            return true;
         }
         catch (ObjectDisposedException)
         {
             // Driver is shutting down.
+            return false;
         }
     }
 
@@ -246,42 +305,36 @@ public class ZeroMqDriver : IMessagingDriver
         }
     }
 
-    public Task DisconnectAsync(CancellationToken cancellationToken = default)
+    public async Task DisconnectAsync(CancellationToken cancellationToken = default)
+    {
+        bool lockTaken = false;
+        try
+        {
+            await _connectLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            lockTaken = true;
+            DisconnectCore();
+        }
+        catch (ObjectDisposedException)
+        {
+            DisconnectCore();
+        }
+        finally
+        {
+            if (lockTaken)
+            {
+                try { _connectLock.Release(); } catch (ObjectDisposedException) { }
+            }
+        }
+    }
+
+    private void DisconnectCore()
     {
         _isConnected = false;
 
-        if (_poller != null)
-        {
-            try
-            {
-                if (_poller.IsRunning)
-                {
-                    _poller.Stop();
-                }
-            }
-            catch
-            {
-                // Ignore if already stopped.
-            }
-
-            try { _poller.Dispose(); } catch { }
-            _poller = null;
-        }
-
-        if (_sendQueue != null)
-        {
-            _sendQueue.ReceiveReady -= OnSendReady;
-            try { _sendQueue.Dispose(); } catch { }
-            _sendQueue = null;
-        }
-
-        if (_socket != null)
-        {
-            _socket.ReceiveReady -= OnReceiveReady;
-            try { _socket.Close(); } catch { }
-            try { _socket.Dispose(); } catch { }
-            _socket = null;
-        }
+        var poller = Interlocked.Exchange(ref _poller, null);
+        var sendQueue = Interlocked.Exchange(ref _sendQueue, null);
+        var socket = Interlocked.Exchange(ref _socket, null);
+        CleanupLocalResources(poller, sendQueue, socket);
 
         foreach (var tcs in _pendingRequests.Values)
         {
@@ -289,8 +342,6 @@ public class ZeroMqDriver : IMessagingDriver
         }
 
         _pendingRequests.Clear();
-
-        return Task.CompletedTask;
     }
 
     public Task<IMessagingResult> Execute(IMessagingCommand? command, CancellationToken cancellationToken = default)
@@ -348,15 +399,18 @@ public class ZeroMqDriver : IMessagingDriver
 
             if (zcmd.IsReply)
             {
-                TryEnqueueSend(netMsg);
-                return CreateSuccessResult();
+                return TryEnqueueSend(netMsg) ? CreateSuccessResult() : CreateFailResult(EDbError.Connection);
             }
 
             var tcs = new TaskCompletionSource<IMessagingResult>(
                 TaskCreationOptions.RunContinuationsAsynchronously);
             _pendingRequests[msgId] = tcs;
 
-            TryEnqueueSend(netMsg);
+            if (!TryEnqueueSend(netMsg))
+            {
+                _pendingRequests.TryRemove(msgId, out _);
+                return CreateFailResult(EDbError.Connection);
+            }
 
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeoutCts.CancelAfter(DefaultRequestTimeout);
@@ -379,20 +433,23 @@ public class ZeroMqDriver : IMessagingDriver
             ? string.Empty
             : Encoding.UTF8.GetString(command.Payload.Span);
         var rawMsg = BuildWireMessage(null, msgIdFallback, command.Topic ?? command.CommandText, payloadText, FrameFlagRequest);
-        TryEnqueueSend(rawMsg);
-        return CreateSuccessResult();
+        return TryEnqueueSend(rawMsg) ? CreateSuccessResult() : CreateFailResult(EDbError.Connection);
     }
 
     public void Dispose()
     {
-        DisconnectAsync().GetAwaiter().GetResult();
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            return;
+
+        DisconnectCore();
+        try { _connectLock.Dispose(); } catch { }
         GC.SuppressFinalize(this);
     }
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
-        await DisconnectAsync().ConfigureAwait(false);
-        GC.SuppressFinalize(this);
+        Dispose();
+        return ValueTask.CompletedTask;
     }
 
     #region private

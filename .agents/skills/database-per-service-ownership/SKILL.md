@@ -47,8 +47,18 @@ Kỹ năng này thiết lập chuẩn mực kiến trúc **Database-per-Service 
   3. **Thời gian (4)**: `date` (`LocalDate` $\rightarrow$ `DateTime`/`DateOnly`), `time` (`LocalTime` $\rightarrow$ `TimeSpan`/`TimeOnly`), `timestamp` (`DateTimeOffset`/`DateTime`), `duration` (`TimeSpan`).
   4. **Mạng & Số nguyên lớn (2)**: `inet` (`System.Net.IPAddress`), `varint` (`System.Numerics.BigInteger`).
   5. **Tập hợp & Cấu trúc (4)**: `list<T>`, `set<T>`, `map<K,V>`, `tuple<...>`, cộng Strongly-Typed Enums.
-- **Null-Safety & Chống Tombstone Exception**: Luôn kiểm tra `row.IsNull(c)` trước `row.GetValue(Type, c)` để không ném `NullReferenceException` khi đọc Tombstone.
+- **Null-Safety & Chống Tombstone Exception**: Luôn kiểm tra `row.IsNull(c)` trước `row.GetValue(Type, c)` để không ném `NullReferenceException` khi đọc Tombstone; hỗ trợ đủ `TimeSpan -> LocalTime` và `string -> Duration` cho đủ 22 kiểu CQL.
 - **Tối ưu & Kiểm định**: Dùng `PrimaryKeyCache` (`ConcurrentDictionary<string, HashSet<string>>`), `IObjectPoolStore`, `ArrayPool<object?>.Shared`, đạt `> 10,000 ops/s` và **GC Gen2 = 0**, vượt qua cả stress concurrency 50 tasks / 20 threads.
+
+### 3.3 Quy Chuẩn Hồ Kết Nối, Giải Phóng Tài Nguyên & An Toàn Luồng Cho Toàn Bộ 18 Drivers + 3 Saga Adapters
+- **Idempotent Disposal & Atomic Pool Return**: Mọi `INpOnBlock`, `NpOnDataPage`, `*ResultSetWrapper`/`*WrapperResult`, producer/consumer và `BatchChannelSession` bắt buộc bảo vệ `Dispose()` / `DisposeAsync()` bằng `Interlocked.Exchange(ref _disposed, 1)` (hoặc `Interlocked.Exchange` trên callback trả pool + `Reset()`) — tuyệt đối cấm trả trùng buffer/channel/wrapper về pool hai lần.
+- **Managed Reference Hygiene (`clearArray: true`)**: Mọi `ArrayPool<object?>.Shared.Return(arr, clearArray: true)` trên mảng chứa tham chiếu managed bắt buộc truyền `clearArray: true` để tránh giữ rác lâu dài trên Gen2.
+- **Safe Connection Open & Rollback**: Chỉ gán trường `Connection` sau khi `OpenAsync` thành công (lỗi giữa chừng phải đóng ngay kết nối cục bộ và trả pooled wrapper khi `Init` throw); rollback giao dịch luôn dùng `CancellationToken.None` (và giữ nguyên ngoại lệ gốc nếu rollback lỗi); `Open()` đồng bộ không được truyền token đã hủy sẵn (`CancellationToken.None`).
+- **Thread-Safety & Zero Sync-over-Async trên Messaging Drivers (`Kafka`, `RabbitMq`, `ZeroMq`, `Mqtt`, `Nats`)**:
+  - Guard `_connectLock` + `_disposed` ngăn zombie reconnect sau khi hủy; **cấm** sync-over-async deadlock trong `Dispose()`.
+  - `RabbitMq`: gỡ sự kiện `BasicReturnAsync` khi đóng channel, bảo vệ `BatchChannelSession` trả channel đúng 1 lần, decode UTF-8 `byte[]` header `x-outbox-id`.
+  - `Kafka`: giải phóng `SemaphoreSlim` cả khi `_offsetTracker.Track` ném ngoại lệ và giới hạn thời gian drain lúc tắt bằng `ShutdownWaitTimeout`.
+  - `ZeroMq` / `Mqtt` / `Nats`: chụp snapshot client cục bộ chống TOCTOU, `TryEnqueueSend` trả `bool` fail-fast thay vì chờ timeout, tôn trọng `CancellationToken` khi `ConnectAsync`.
 
 ---
 
@@ -56,10 +66,12 @@ Kỹ năng này thiết lập chuẩn mực kiến trúc **Database-per-Service 
 
 | Thuật ngữ Tiếng Anh | Dịch sang Tiếng Việt | Mô tả Tiếng Việt |
 | :--- | :--- | :--- |
+| **Atomic Pool Return** | Hoàn trả về hồ tài nguyên nguyên tử | Dùng `Interlocked.Exchange` đảm bảo mỗi wrapper/mảng/kênh chỉ được trả về pool duy nhất một lần. |
 | **Control-Plane vs Data-Plane** | Mặt phẳng điều khiển và Mặt phẳng dữ liệu | Tách cấu hình quản trị không nóng (Control-Plane) khỏi luồng phục vụ traffic trực tiếp (Data-Plane). |
 | **CQL Identifier Whitelisting** | Kiểm duyệt danh sách trắng định danh CQL | Chỉ cho phép tên bảng/cột khớp danh sách an toàn và regex `^[a-zA-Z_][a-zA-Z0-9_]*$`. |
 | **Database-per-Service Ownership** | Quyền sở hữu CSDL độc lập theo dịch vụ | Mỗi microservice tự quản lý schema, migration và câu truy vấn nội tại không phụ thuộc catalog chung. |
 | **Driver Parity** | Tính đối xứng chuẩn mực giữa driver DB | Đảm bảo ScyllaDB/Cassandra (`NpOn.Data.Cassandra`) đạt chuẩn 22 kiểu CQL, null-safety và benchmark như Postgres. |
+| **Idempotent Disposal** | Giải phóng tài nguyên lũy đẳng | Đảm bảo gọi `Dispose()` / `DisposeAsync()` nhiều lần hoặc đồng thời an toàn, không ném lỗi hay làm hỏng pool. |
 | **Parameterized Binding** | Gán tham số tách biệt khỏi câu lệnh | Truyền tham số qua `INpOnDbCommandParam` thay cho nối chuỗi nhằm chặn triệt để SQL/CQL Injection. |
 | **PrimaryKeyCache** | Bộ nhớ đệm khóa chính bảng | Cache metadata khóa chính trong RAM để loại bỏ truy vấn metadata lặp lại trên hot-path. |
 | **Static Stability** | Tính ổn định tĩnh | Khả năng dịch vụ tiếp tục chạy ổn định từ trạng thái cục bộ ngay cả khi dịch vụ cấu hình gián đoạn. |

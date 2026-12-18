@@ -76,9 +76,30 @@ public static partial class NpOnWrapperResultExtensions
             // Fall through to public writable properties when FieldMap initialization is unavailable.
         }
 
-        return objectType.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-            .Where(p => p.CanWrite)
-            .ToDictionary(p => p.Name, p => p.Name);
+        var fallbackMap = new Dictionary<string, string>();
+        foreach (var p in objectType.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        {
+            if (p.CanWrite && p.SetMethod != null)
+            {
+                fallbackMap.TryAdd(p.Name, p.Name);
+            }
+        }
+
+        return fallbackMap;
+    }
+
+    private static Dictionary<string, PropertyInfo> BuildWritablePropertyMap(Type objectType)
+    {
+        var properties = new Dictionary<string, PropertyInfo>();
+        foreach (var p in objectType.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        {
+            if (p.CanWrite && p.SetMethod != null)
+            {
+                properties.TryAdd(p.Name, p);
+            }
+        }
+
+        return properties;
     }
 
     private static bool TryFindColumnIndex(
@@ -141,10 +162,17 @@ public static partial class NpOnWrapperResultExtensions
             return (Func<NpOnDataPage, int, T>)cachedEntry.Mapper;
         }
 
+        return GetOrCreatePageMapperSlow<T>(nameToIndexMap, blocks);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Func<NpOnDataPage, int, T> GetOrCreatePageMapperSlow<T>(IReadOnlyDictionary<string, int> nameToIndexMap, IReadOnlyList<INpOnBlock> blocks) where T : class
+    {
         string schemaKey = BuildStructuralSchemaKey(typeof(T), "#Page#", nameToIndexMap, blocks);
         var mapper = (Func<NpOnDataPage, int, T>)PageMapperCache.GetOrAdd(
             schemaKey,
-            _ => CreatePageObjectMapper<T>(nameToIndexMap, blocks));
+            static (_, state) => CreatePageObjectMapper<T>(state.Map, state.Blocks),
+            (Map: nameToIndexMap, Blocks: blocks));
 
         var blockTypes = new Type[blocks.Count];
         for (int i = 0; i < blocks.Count; i++)
@@ -191,7 +219,7 @@ public static partial class NpOnWrapperResultExtensions
         {
             if (i > 0) sb.Append(';');
             var p = pairs[i];
-            sb.Append(p.Name).Append(':').Append(p.Index);
+            sb.Append(p.Name.Length).Append(':').Append(p.Name).Append(':').Append(p.Index);
             if (blocks != null && p.Index >= 0 && p.Index < blocks.Count)
             {
                 var blk = blocks[p.Index];
@@ -219,9 +247,7 @@ public static partial class NpOnWrapperResultExtensions
 
         var fieldMap = ResolveFieldMap<T>();
 
-        var properties = objectType.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-            .Where(p => p.CanWrite)
-            .ToDictionary(p => p.Name, p => p);
+        var properties = BuildWritablePropertyMap(objectType);
 
         var instanceLocal = il.DeclareLocal(objectType);
         var blockLocal = il.DeclareLocal(typeof(INpOnBlock));
@@ -488,10 +514,17 @@ public static partial class NpOnWrapperResultExtensions
             return (Func<object?[], int, T>)cached;
         }
 
+        return GetOrCreateFlatMapperSlow<T>(nameToIndexMap);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Func<object?[], int, T> GetOrCreateFlatMapperSlow<T>(IReadOnlyDictionary<string, int> nameToIndexMap) where T : class
+    {
         string schemaKey = BuildStructuralSchemaKey(typeof(T), "#Flat#", nameToIndexMap);
         var mapper = (Func<object?[], int, T>)FlatMapperCache.GetOrAdd(
             schemaKey,
-            _ => CreateFlatObjectMapper<T>(nameToIndexMap));
+            static (_, map) => CreateFlatObjectMapper<T>(map),
+            nameToIndexMap);
         FlatMapperRefCache.GetOrCreateValue(nameToIndexMap).TryAdd(typeof(T), mapper);
         return mapper;
     }
@@ -513,9 +546,7 @@ public static partial class NpOnWrapperResultExtensions
 
         var fieldMap = ResolveFieldMap<T>();
 
-        var properties = objectType.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-            .Where(p => p.CanWrite)
-            .ToDictionary(p => p.Name, p => p);
+        var properties = BuildWritablePropertyMap(objectType);
 
         var changeTypeMethod = typeof(Convert).GetMethod(nameof(Convert.ChangeType), [typeof(object), typeof(Type)])!;
         var enumToObjectMethod = typeof(Enum).GetMethod(nameof(Enum.ToObject), [typeof(Type), typeof(object)])!;
@@ -593,8 +624,15 @@ public static partial class NpOnWrapperResultExtensions
             }
             else if (targetType == typeof(string))
             {
+                var setStrLabel = il.DefineLabel();
+                il.Emit(OpCodes.Ldloc, valueLocal);
+                il.Emit(OpCodes.Isinst, typeof(string));
+                il.Emit(OpCodes.Dup);
+                il.Emit(OpCodes.Brtrue_S, setStrLabel);
+                il.Emit(OpCodes.Pop);
                 il.Emit(OpCodes.Ldloc, valueLocal);
                 il.Emit(OpCodes.Call, typeof(Convert).GetMethod(nameof(Convert.ToString), [typeof(object)])!);
+                il.MarkLabel(setStrLabel);
             }
             else
             {
@@ -608,7 +646,7 @@ public static partial class NpOnWrapperResultExtensions
                     il.Emit(OpCodes.Castclass, propInfo.PropertyType);
             }
 
-            il.Emit(OpCodes.Callvirt, propInfo.GetSetMethod()!);
+            il.Emit(OpCodes.Callvirt, propInfo.SetMethod!);
 
             il.MarkLabel(endOfPropertyLabel);
         }
@@ -627,10 +665,17 @@ public static partial class NpOnWrapperResultExtensions
             return (Func<object[], T>)cached;
         }
 
+        return GetOrCreateDirectMapperSlow<T>(nameToIndexMap);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Func<object[], T> GetOrCreateDirectMapperSlow<T>(IReadOnlyDictionary<string, int> nameToIndexMap) where T : class
+    {
         string schemaKey = BuildStructuralSchemaKey(typeof(T), "#", nameToIndexMap);
         var mapper = (Func<object[], T>)DirectMapperCache.GetOrAdd(
             schemaKey,
-            _ => CreateDirectObjectMapper<T>(nameToIndexMap));
+            static (_, map) => CreateDirectObjectMapper<T>(map),
+            nameToIndexMap);
         DirectMapperRefCache.GetOrCreateValue(nameToIndexMap).TryAdd(typeof(T), mapper);
         return mapper;
     }
@@ -652,9 +697,7 @@ public static partial class NpOnWrapperResultExtensions
 
         var fieldMap = ResolveFieldMap<T>();
 
-        var properties = objectType.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-            .Where(p => p.CanWrite)
-            .ToDictionary(p => p.Name, p => p);
+        var properties = BuildWritablePropertyMap(objectType);
 
         var changeTypeMethod = typeof(Convert).GetMethod(nameof(Convert.ChangeType), [typeof(object), typeof(Type)])!;
         var enumToObjectMethod = typeof(Enum).GetMethod(nameof(Enum.ToObject), [typeof(Type), typeof(object)])!;
@@ -730,8 +773,15 @@ public static partial class NpOnWrapperResultExtensions
             }
             else if (targetType == typeof(string))
             {
+                var setStrLabel = il.DefineLabel();
+                il.Emit(OpCodes.Ldloc, valueLocal);
+                il.Emit(OpCodes.Isinst, typeof(string));
+                il.Emit(OpCodes.Dup);
+                il.Emit(OpCodes.Brtrue_S, setStrLabel);
+                il.Emit(OpCodes.Pop);
                 il.Emit(OpCodes.Ldloc, valueLocal);
                 il.Emit(OpCodes.Call, typeof(Convert).GetMethod(nameof(Convert.ToString), [typeof(object)])!);
+                il.MarkLabel(setStrLabel);
             }
             else
             {
@@ -745,7 +795,7 @@ public static partial class NpOnWrapperResultExtensions
                     il.Emit(OpCodes.Castclass, propInfo.PropertyType);
             }
 
-            il.Emit(OpCodes.Callvirt, propInfo.GetSetMethod()!);
+            il.Emit(OpCodes.Callvirt, propInfo.SetMethod!);
 
             il.MarkLabel(endOfPropertyLabel);
         }
@@ -784,9 +834,7 @@ public static partial class NpOnWrapperResultExtensions
 
         var fieldMap = ResolveFieldMap<T>();
 
-        var properties = objectType.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-            .Where(p => p.CanWrite)
-            .ToDictionary(p => p.Name, p => p);
+        var properties = BuildWritablePropertyMap(objectType);
 
         var getRowWrapperMethod = typeof(INpOnRowWrapper).GetMethod(nameof(INpOnRowWrapper.GetRowWrapper))!;
         var cellsTryGetValueMethod = typeof(IReadOnlyDictionary<string, INpOnCell>).GetMethod("TryGetValue")!;
@@ -856,7 +904,7 @@ public static partial class NpOnWrapperResultExtensions
                     il.Emit(OpCodes.Castclass, propInfo.PropertyType);
             }
 
-            il.Emit(OpCodes.Callvirt, propInfo.GetSetMethod()!);
+            il.Emit(OpCodes.Callvirt, propInfo.SetMethod!);
 
             il.MarkLabel(endOfPropertyLabel);
         }

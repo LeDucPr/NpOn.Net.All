@@ -4,6 +4,7 @@ using Controllers.NpOn.SSO.Requests;
 using Controllers.NpOn.SSO.Validators;
 using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands;
 using MicroServices.Account.Definitions.NpOn.AccountEnum;
+using MicroServices.Account.Definitions.NpOn.ShareAccountConstant;
 using MicroServices.Account.Service.NpOn.IAccountService;
 using Microsoft.AspNetCore.Mvc;
 using NpOn.Grpc.Contracts;
@@ -12,8 +13,6 @@ using NpOn.Security.Jwt.Services;
 
 namespace Controllers.NpOn.SSO.Controllers;
 
-[PermissionController(EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
-[PermissionRequired]
 public sealed class AccountGroupController(
     ILogger<AccountGroupController> logger,
     ContextService contextService,
@@ -44,6 +43,8 @@ public sealed class AccountGroupController(
         return IsCallerAdmin();
     }
 
+    [PermissionController(AccountPermissionCodes.AccountGroupManage, EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
+    [PermissionRequired]
     [HttpPost]
     public async Task<CommonApiResponse<string>> AddOrChangeGroupAndMember(
         [FromBody] AccountGroupAddOrChangeRequest request)
@@ -87,6 +88,8 @@ public sealed class AccountGroupController(
         }).ConfigureAwait(false);
     }
 
+    [PermissionController(AccountPermissionCodes.AccountGroupCopy, EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
+    [PermissionRequired]
     [HttpPost]
     public async Task<CommonApiResponse<string>> GroupCopy([FromBody] AccountGroupCopyRequest request)
     {
@@ -159,6 +162,8 @@ public sealed class AccountGroupController(
         }).ConfigureAwait(false);
     }
 
+    [PermissionController(AccountPermissionCodes.AccountGroupDelete, EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
+    [PermissionRequired]
     [HttpPost]
     public async Task<CommonApiResponse<string>> DeleteGroupOrMember([FromBody] AccountGroupDeleteRequest request)
     {

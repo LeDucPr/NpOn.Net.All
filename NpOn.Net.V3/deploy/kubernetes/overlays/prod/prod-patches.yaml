@@ -6,9 +6,9 @@ metadata:
 data:
   App__IsDevEnvironment: "false"
   Grpc__EnableCodeFirstReflection: "false"
-  # Internal cluster HTTP is NetworkPolicy-isolated + S2S JWT protected; external clients use TLS Ingress.
-  # Apply overlays/envoy-mesh to upgrade inter-service HTTP/gRPC traffic to SPIFFE mTLS (:15443).
-  EdgeSecurity__RequireHttpsMetadata: "false"
+  # Production enforces HTTPS JWKS metadata by default.
+  # Apply overlays/envoy-mesh if terminating SPIFFE mTLS in a localhost Envoy sidecar (:15004).
+  EdgeSecurity__RequireHttpsMetadata: "true"
   LocalQueryCatalog__AutoSeedIfMissing: "false"
   LocalQueryCatalog__ReadOnlyAfterSeed: "true"
 ---
@@ -66,8 +66,6 @@ spec:
               value: "/run/secrets/jwt/private.pem"
             - name: JwtIssuer__AllowEphemeralDevKey
               value: "false"
-            - name: EdgeSecurity__RequireHttpsMetadata
-              value: "false"
           volumeMounts:
             - name: dp-keys
               mountPath: /home/app/.aspnet
@@ -109,15 +107,6 @@ spec:
               drop: ["ALL"]
             seccompProfile:
               type: RuntimeDefault
-          env:
-            - name: EdgeSecurity__RequireHttpsMetadata
-              value: "false"
-            - name: EdgeSecurity__JwksUri
-              value: "http://account-service.npon-apps.svc.cluster.local:40104/.well-known/jwks.json"
-            - name: EdgeSecurity__SnapshotUri
-              value: "http://account-service.npon-apps.svc.cluster.local:40104/internal/edge-auth-snapshot"
-            - name: EdgeSecurity__PermissionSyncUri
-              value: "http://account-service.npon-apps.svc.cluster.local:40104/internal/permission-catalog/sync"
           volumeMounts:
             - name: dp-keys
               mountPath: /home/app/.aspnet
@@ -153,10 +142,8 @@ spec:
             seccompProfile:
               type: RuntimeDefault
           env:
-            - name: EdgeSecurity__RequireHttpsMetadata
-              value: "false"
             - name: EdgeSecurity__JwksUri
-              value: "http://account-service.npon-apps.svc.cluster.local:40104/.well-known/jwks.json"
+              value: "https://account-service.npon-apps.svc.cluster.local:40104/.well-known/jwks.json"
           volumeMounts:
             - name: dp-keys
               mountPath: /home/app/.aspnet

@@ -10,8 +10,14 @@ public record ZeroMqResultSetWrapper : MessagingResult, IDisposable
 {
     public string? Payload { get; private set; }
 
+    private Action<ZeroMqResultSetWrapper>? _returnToPool;
+
     // Delegate to return this object to the pool
-    public Action<ZeroMqResultSetWrapper>? ReturnToPool { get; set; }
+    public Action<ZeroMqResultSetWrapper>? ReturnToPool
+    {
+        get => Volatile.Read(ref _returnToPool);
+        set => Volatile.Write(ref _returnToPool, value);
+    }
 
     public ZeroMqResultSetWrapper()
     {
@@ -71,7 +77,9 @@ public record ZeroMqResultSetWrapper : MessagingResult, IDisposable
 
     public void Dispose()
     {
-        ReturnToPool?.Invoke(this);
+        var returnToPool = Interlocked.Exchange(ref _returnToPool, null);
+        Reset();
+        returnToPool?.Invoke(this);
         GC.SuppressFinalize(this);
     }
 }

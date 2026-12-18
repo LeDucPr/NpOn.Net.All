@@ -15,6 +15,7 @@ using MicroServices.Account.StorageAdapter.NpOn.AccountStorageAdapter;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using NpOn.Grpc.Auth;
 using NpOn.Grpc.Contracts;
 using NpOn.Hosting.AspNetCore.Services;
 using NpOn.Security.Jwt.Attributes;
@@ -126,7 +127,7 @@ public sealed class AuthenticationService(
         });
     }
 
-    [PermissionController(EPermission.SystemAdministrator, EPermission.Administrator)]
+    [PermissionController(AccountPermissionCodes.AccountStatusChange, EPermission.SystemAdministrator, EPermission.Administrator)]
     [PermissionRequired]
     public async Task<CommonResponse<bool>> ChangeAccountStatus(AccountSetStatusCommand command)
     {
@@ -187,7 +188,7 @@ public sealed class AuthenticationService(
         });
     }
 
-    [PermissionController(EPermission.SystemAdministrator, EPermission.Administrator)]
+    [PermissionController(AccountPermissionCodes.AccountPasswordChange, EPermission.SystemAdministrator, EPermission.Administrator)]
     [PermissionRequired]
     public async Task<CommonResponse<bool>> ChangeAccountPassword(AccountChangePasswordCommand command)
     {

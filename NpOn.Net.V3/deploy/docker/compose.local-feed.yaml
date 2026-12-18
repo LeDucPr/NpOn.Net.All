@@ -1,0 +1,20 @@
+# Optional monorepo / local NuGet feed override for Docker Compose builds.
+# Keeps compose.yaml 100% standalone-safe when NpOn.Net.V3 is checked out outside NpOn.Net.All.
+# Usage:
+#   docker compose -f compose.yaml -f compose.local-feed.yaml up -d --build
+#   NPON_LOCAL_FEED=/abs/path/to/feed docker compose -f compose.yaml -f compose.local-feed.yaml up -d --build
+services:
+  sso:
+    build:
+      additional_contexts:
+        npon-feed: ${NPON_LOCAL_FEED:-../../../.npon/packages}
+
+  accountservice:
+    build:
+      additional_contexts:
+        npon-feed: ${NPON_LOCAL_FEED:-../../../.npon/packages}
+
+  trackerservice:
+    build:
+      additional_contexts:
+        npon-feed: ${NPON_LOCAL_FEED:-../../../.npon/packages}

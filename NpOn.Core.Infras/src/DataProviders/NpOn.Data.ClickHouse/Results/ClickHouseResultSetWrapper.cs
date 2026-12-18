@@ -224,7 +224,13 @@ public class ClickHouseResultSetWrapper : NpOnWrapperResult, INpOnTableWrapper
     private Func<ClickHouseColumnCollection>? _columnsFactory;
     private ClickHouseColumnCollection? _columns;
 
-    public Action<ClickHouseResultSetWrapper>? ReturnToPool { get; set; }
+    private Action<ClickHouseResultSetWrapper>? _returnToPool;
+
+    public Action<ClickHouseResultSetWrapper>? ReturnToPool
+    {
+        get => Volatile.Read(ref _returnToPool);
+        set => Volatile.Write(ref _returnToPool, value);
+    }
     public int ActiveRowCount => _activeRowCount;
 
     public ClickHouseRowWrapper? GetRowWrapperAt(int index)
@@ -282,8 +288,8 @@ public class ClickHouseResultSetWrapper : NpOnWrapperResult, INpOnTableWrapper
                 clickHouseType,
                 false
             );
-            schemaMap.Add(columnName, schemaInfo);
-            nameToIndexMap.Add(columnName, i);
+            schemaMap[columnName] = schemaInfo;
+            nameToIndexMap[columnName] = i;
         }
 
         if (reader.FieldCount > 0)
@@ -325,6 +331,8 @@ public class ClickHouseResultSetWrapper : NpOnWrapperResult, INpOnTableWrapper
 
     public override void Dispose()
     {
-        ReturnToPool?.Invoke(this);
+        var returnToPool = Interlocked.Exchange(ref _returnToPool, null);
+        Reset();
+        returnToPool?.Invoke(this);
     }
 }

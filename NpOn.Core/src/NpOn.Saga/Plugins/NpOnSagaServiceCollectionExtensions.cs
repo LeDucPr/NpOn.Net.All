@@ -1,3 +1,4 @@
+using Common.Extensions.NpOn.CommonMode;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
@@ -17,6 +18,102 @@ public interface ISagaPluginBuilder
 internal sealed class SagaPluginBuilder(IServiceCollection services) : ISagaPluginBuilder
 {
     public IServiceCollection Services { get; } = services;
+}
+
+internal sealed class SagaOutboxRelayOptionsValidator : IValidateOptions<SagaOutboxRelayOptions>
+{
+    public ValidateOptionsResult Validate(string? name, SagaOutboxRelayOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        List<string>? failures = null;
+
+        if (options.BatchSize <= 0)
+        {
+            (failures ??= []).Add("SagaOutboxRelayOptions.BatchSize must be greater than 0.");
+        }
+
+        if (options.PollIntervalMs <= 0)
+        {
+            (failures ??= []).Add("SagaOutboxRelayOptions.PollIntervalMs must be greater than 0.");
+        }
+
+        if (options.MaxRetryCount <= 0)
+        {
+            (failures ??= []).Add("SagaOutboxRelayOptions.MaxRetryCount must be greater than 0.");
+        }
+
+        if (options.StaleProcessingRecoverySeconds <= 0)
+        {
+            (failures ??= []).Add("SagaOutboxRelayOptions.StaleProcessingRecoverySeconds must be greater than 0.");
+        }
+
+        if (options.Enabled)
+        {
+            if (string.IsNullOrWhiteSpace(options.ExchangeName))
+            {
+                (failures ??= []).Add("SagaOutboxRelayOptions.ExchangeName is required when the outbox relay is enabled.");
+            }
+
+            if (string.IsNullOrWhiteSpace(options.DeadLetterExchangeName))
+            {
+                (failures ??= []).Add("SagaOutboxRelayOptions.DeadLetterExchangeName is required when the outbox relay is enabled.");
+            }
+
+            if (string.IsNullOrWhiteSpace(options.DeadLetterQueueName))
+            {
+                (failures ??= []).Add("SagaOutboxRelayOptions.DeadLetterQueueName is required when the outbox relay is enabled.");
+            }
+
+            if (string.IsNullOrWhiteSpace(options.DeadLetterRoutingKey))
+            {
+                (failures ??= []).Add("SagaOutboxRelayOptions.DeadLetterRoutingKey is required when the outbox relay is enabled.");
+            }
+        }
+
+        return failures is { Count: > 0 }
+            ? ValidateOptionsResult.Fail(failures)
+            : ValidateOptionsResult.Success;
+    }
+}
+
+internal sealed class SagaAuditFlushOptionsValidator : IValidateOptions<SagaAuditFlushOptions>
+{
+    public ValidateOptionsResult Validate(string? name, SagaAuditFlushOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        List<string>? failures = null;
+
+        if (options.FlushIntervalMs <= 0)
+        {
+            (failures ??= []).Add("SagaAuditFlushOptions.FlushIntervalMs must be greater than 0.");
+        }
+
+        if (options.MaxBatchSize <= 0)
+        {
+            (failures ??= []).Add("SagaAuditFlushOptions.MaxBatchSize must be greater than 0.");
+        }
+
+        ValidateSqlIdentifier(options.AuditTableName, nameof(SagaAuditFlushOptions.AuditTableName), ref failures);
+        ValidateSqlIdentifier(options.ClickHouseAuditTableName, nameof(SagaAuditFlushOptions.ClickHouseAuditTableName), ref failures);
+
+        return failures is { Count: > 0 }
+            ? ValidateOptionsResult.Fail(failures)
+            : ValidateOptionsResult.Success;
+    }
+
+    private static void ValidateSqlIdentifier(string? identifier, string propertyName, ref List<string>? failures)
+    {
+        try
+        {
+            SqlIdentifierValidator.EnsureValidQualifiedIdentifier(identifier, propertyName);
+        }
+        catch (ArgumentException ex)
+        {
+            (failures ??= []).Add(ex.Message);
+        }
+    }
 }
 
 /// <summary>
@@ -66,7 +163,8 @@ public static class NpOnSagaServiceCollectionExtensions
 
     /// <summary>
     /// Shared idempotent registration helper used by audit sink packages (<c>NpOn.Saga.Postgres</c>, <c>NpOn.Saga.ClickHouse</c>)
-    /// to wire <see cref="SagaAuditChannel"/>, <see cref="SagaAuditFlushOptions"/>, and <see cref="SagaAuditFlushWorker"/> once.
+    /// to wire <see cref="SagaAuditChannel"/>, <see cref="SagaAuditFlushOptions"/> (via standard <see cref="IOptions{TOptions}"/>
+    /// + <see cref="IValidateOptions{TOptions}"/> + <c>ValidateOnStart()</c>), and <see cref="SagaAuditFlushWorker"/> once.
     /// </summary>
     public static SagaAuditFlushOptions EnsureAuditFlushWorkerRegistered(
         this ISagaPluginBuilder builder,
@@ -74,31 +172,31 @@ public static class NpOnSagaServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
 
-        var coreOptions = builder.Services
-            .Where(static d => d.ServiceType == typeof(NpOnSagaCoreOptions) && d.ImplementationInstance is NpOnSagaCoreOptions)
-            .Select(static d => (NpOnSagaCoreOptions)d.ImplementationInstance!)
-            .FirstOrDefault();
-
-        int capacity = coreOptions?.OutboxChannelCapacity ?? 50_000;
-        builder.Services.TryAddSingleton(_ => new SagaAuditChannel(capacity));
-
-        var flushOptions = builder.Services
-            .Where(static d => d.ServiceType == typeof(SagaAuditFlushOptions) && d.ImplementationInstance is SagaAuditFlushOptions)
-            .Select(static d => (SagaAuditFlushOptions)d.ImplementationInstance!)
-            .FirstOrDefault();
-
-        if (flushOptions == null)
+        builder.Services.TryAddSingleton(static sp =>
         {
-            flushOptions = new SagaAuditFlushOptions();
-            builder.Services.AddSingleton(flushOptions);
+            int capacity = sp.GetService<NpOnSagaCoreOptions>()?.OutboxChannelCapacity ?? 50_000;
+            return new SagaAuditChannel(capacity);
+        });
+
+        OptionsBuilder<SagaAuditFlushOptions> optionsBuilder = builder.Services
+            .AddOptions<SagaAuditFlushOptions>();
+
+        if (configure is not null)
+        {
+            optionsBuilder.Configure(configure);
         }
 
-        configure?.Invoke(flushOptions);
+        builder.Services.TryAddEnumerable(
+            ServiceDescriptor.Singleton<IValidateOptions<SagaAuditFlushOptions>, SagaAuditFlushOptionsValidator>());
+        optionsBuilder.ValidateOnStart();
 
-        builder.Services.TryAddSingleton(sp => new SagaAuditFlushWorker(
+        builder.Services.TryAddSingleton(
+            static sp => sp.GetRequiredService<IOptions<SagaAuditFlushOptions>>().Value);
+
+        builder.Services.TryAddSingleton(static sp => new SagaAuditFlushWorker(
             auditChannel: sp.GetRequiredService<SagaAuditChannel>(),
             sinks: sp.GetServices<ISagaAuditSink>(),
-            options: sp.GetRequiredService<SagaAuditFlushOptions>(),
+            options: sp.GetRequiredService<IOptions<SagaAuditFlushOptions>>().Value,
             logger: sp.GetService<ILogger<SagaAuditFlushWorker>>(),
             telemetryObserver: sp.GetService<ISagaTelemetryObserver>()));
 
@@ -107,16 +205,14 @@ public static class NpOnSagaServiceCollectionExtensions
             builder.Services.AddHostedService(static sp => sp.GetRequiredService<SagaAuditFlushWorker>());
         }
 
-        return flushOptions;
-    }
-
-    private sealed class SharedOutboxRelayOptionsHolder(SagaOutboxRelayOptions options)
-    {
-        public SagaOutboxRelayOptions Options { get; } = options;
+        // Detached compatibility placeholder for 3.0.x signature preservation; configure runs
+        // strictly inside OptionsFactory<SagaAuditFlushOptions> (once per built ServiceProvider).
+        return new SagaAuditFlushOptions();
     }
 
     /// <summary>
-    /// Shared idempotent registration helper for <see cref="SagaOutboxRelayWorker"/>.
+    /// Shared idempotent registration helper for <see cref="SagaOutboxRelayWorker"/> using the standard
+    /// <see cref="IOptions{TOptions}"/>, <see cref="IValidateOptions{TOptions}"/>, and <c>ValidateOnStart()</c> pipeline.
     /// </summary>
     public static SagaOutboxRelayOptions EnsureOutboxRelayWorkerRegistered(
         this ISagaPluginBuilder builder,
@@ -124,57 +220,25 @@ public static class NpOnSagaServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
 
-        var holder = builder.Services
-            .Where(static d => d.ServiceType == typeof(SharedOutboxRelayOptionsHolder) &&
-                               d.ImplementationInstance is SharedOutboxRelayOptionsHolder)
-            .Select(static d => (SharedOutboxRelayOptionsHolder)d.ImplementationInstance!)
-            .FirstOrDefault();
+        OptionsBuilder<SagaOutboxRelayOptions> optionsBuilder = builder.Services
+            .AddOptions<SagaOutboxRelayOptions>();
 
-        if (holder == null)
+        if (configure is not null)
         {
-            var existingDirect = builder.Services
-                .Where(static d => d.ServiceType == typeof(SagaOutboxRelayOptions) &&
-                                   d.ImplementationInstance is SagaOutboxRelayOptions)
-                .Select(static d => (SagaOutboxRelayOptions)d.ImplementationInstance!)
-                .FirstOrDefault();
-
-            holder = new SharedOutboxRelayOptionsHolder(existingDirect ?? new SagaOutboxRelayOptions());
-            builder.Services.AddSingleton(holder);
+            optionsBuilder.Configure(configure);
         }
 
-        SagaOutboxRelayOptions options = holder.Options;
-        configure?.Invoke(options);
+        builder.Services.TryAddEnumerable(
+            ServiceDescriptor.Singleton<IValidateOptions<SagaOutboxRelayOptions>, SagaOutboxRelayOptionsValidator>());
+        optionsBuilder.ValidateOnStart();
 
-        for (int i = builder.Services.Count - 1; i >= 0; i--)
-        {
-            var d = builder.Services[i];
-            if (d.ServiceType == typeof(SagaOutboxRelayOptions) && d.ImplementationInstance is SagaOutboxRelayOptions)
-            {
-                builder.Services.RemoveAt(i);
-            }
-        }
+        builder.Services.TryAddSingleton(
+            static sp => sp.GetRequiredService<IOptions<SagaOutboxRelayOptions>>().Value);
 
-        builder.Services.TryAddSingleton<SagaOutboxRelayOptions>(static sp =>
-        {
-            var shared = sp.GetRequiredService<SharedOutboxRelayOptionsHolder>().Options;
-            foreach (var cfg in sp.GetServices<IConfigureOptions<SagaOutboxRelayOptions>>())
-            {
-                cfg.Configure(shared);
-            }
-            foreach (var post in sp.GetServices<IPostConfigureOptions<SagaOutboxRelayOptions>>())
-            {
-                post.PostConfigure(Options.DefaultName, shared);
-            }
-            return shared;
-        });
-
-        builder.Services.TryAddSingleton<IOptions<SagaOutboxRelayOptions>>(
-            static sp => Options.Create(sp.GetRequiredService<SagaOutboxRelayOptions>()));
-
-        builder.Services.TryAddSingleton(sp => new SagaOutboxRelayWorker(
+        builder.Services.TryAddSingleton(static sp => new SagaOutboxRelayWorker(
             outboxStore: sp.GetService<ISagaOutboxStore>(),
             transport: sp.GetService<ISagaOutboxTransport>(),
-            options: sp.GetRequiredService<SagaOutboxRelayOptions>(),
+            options: sp.GetRequiredService<IOptions<SagaOutboxRelayOptions>>().Value,
             logger: sp.GetService<ILogger<SagaOutboxRelayWorker>>(),
             telemetryObserver: sp.GetService<ISagaTelemetryObserver>()));
 
@@ -183,7 +247,9 @@ public static class NpOnSagaServiceCollectionExtensions
             builder.Services.AddHostedService(static sp => sp.GetRequiredService<SagaOutboxRelayWorker>());
         }
 
-        return options;
+        // Detached compatibility placeholder for 3.0.x signature preservation; configure runs
+        // strictly inside OptionsFactory<SagaOutboxRelayOptions> (once per built ServiceProvider).
+        return new SagaOutboxRelayOptions();
     }
 
     private static bool IsHostedServiceRegistered<TWorker>(IServiceCollection services)

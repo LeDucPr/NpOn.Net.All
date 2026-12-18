@@ -3,6 +3,8 @@
     <Project Path="src/NpOn.Grpc/NpOn.Grpc.csproj" />
     <Project Path="src/NpOn.Hosting.AspNetCore/NpOn.Hosting.AspNetCore.csproj" />
     <Project Path="src/NpOn.Observability.Tracker/NpOn.Observability.Tracker.csproj" />
+    <Project Path="src/NpOn.Security.EdgeSync/NpOn.Security.EdgeSync.csproj" />
+    <Project Path="src/NpOn.Security.Grpc/NpOn.Security.Grpc.csproj" />
     <Project Path="src/NpOn.Security.Jwt/NpOn.Security.Jwt.csproj" />
   </Folder>
   <Folder Name="/tests/">

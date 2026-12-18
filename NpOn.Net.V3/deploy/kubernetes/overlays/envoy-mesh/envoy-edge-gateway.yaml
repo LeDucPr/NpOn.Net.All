@@ -1,0 +1,99 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: envoy-edge-gateway
+  namespace: npon-apps
+  labels:
+    app: envoy-edge-gateway
+    app.kubernetes.io/part-of: npon-v3
+    npon.tier: apps
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: envoy-edge-gateway
+  template:
+    metadata:
+      labels:
+        app: envoy-edge-gateway
+        app.kubernetes.io/part-of: npon-v3
+        npon.tier: apps
+    spec:
+      serviceAccountName: envoy-edge-gateway
+      containers:
+        - name: envoy
+          image: envoyproxy/envoy:v1.33-latest
+          imagePullPolicy: IfNotPresent
+          command: ["envoy", "-c", "/etc/envoy/envoy-edge.yaml", "--log-level", "info"]
+          ports:
+            - containerPort: 10000
+              name: edge-http
+            - containerPort: 15021
+              name: envoy-health
+          readinessProbe:
+            httpGet:
+              path: /healthz/ready
+              port: 15021
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz/ready
+              port: 15021
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "1000m"
+              memory: "512Mi"
+          volumeMounts:
+            - name: envoy-config
+              mountPath: /etc/envoy
+              readOnly: true
+            - name: mesh-certs
+              mountPath: /certs
+              readOnly: true
+      volumes:
+        - name: envoy-config
+          configMap:
+            name: npon-envoy-mesh-config
+        - name: mesh-certs
+          secret:
+            secretName: npon-mesh-certs-edge
+            optional: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: envoy-edge-gateway
+  namespace: npon-apps
+  labels:
+    app: envoy-edge-gateway
+    app.kubernetes.io/part-of: npon-v3
+    npon.tier: apps
+spec:
+  type: LoadBalancer
+  selector:
+    app: envoy-edge-gateway
+  ports:
+    - name: edge-http
+      port: 10000
+      targetPort: 10000
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: envoy-edge-gateway-pdb
+  namespace: npon-apps
+  labels:
+    app: envoy-edge-gateway
+    app.kubernetes.io/part-of: npon-v3
+    npon.tier: apps
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: envoy-edge-gateway

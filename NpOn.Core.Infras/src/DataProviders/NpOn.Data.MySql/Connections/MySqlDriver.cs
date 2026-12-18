@@ -104,10 +104,19 @@ public class MySqlDriver : NpOnDbDriver
         }
 
         var hardenedConnStr = HardenConnectionString(Option.ConnectionString ?? string.Empty);
-        Connection = new MySqlConnection(hardenedConnStr);
-        await Connection.OpenAsync(cancellationToken).ConfigureAwait(false);
-        Version = Connection.ServerVersion;
-        Name = Connection.Database;
+        var conn = new MySqlConnection(hardenedConnStr);
+        try
+        {
+            await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
+            Connection = conn;
+            Version = conn.ServerVersion;
+            Name = conn.Database;
+        }
+        catch
+        {
+            try { await conn.DisposeAsync().ConfigureAwait(false); } catch { }
+            throw;
+        }
     }
 
     public override async Task DisconnectAsync()
@@ -267,13 +276,22 @@ public class MySqlDriver : NpOnDbDriver
             if (ResultSetPool != null)
             {
                 var wrapper = ResultSetPool.Get();
-                wrapper.Reset();
-                wrapper.Init(reader);
-                wrapper.ReturnToPool = w => ResultSetPool.Return(w); // Set return action
-                return wrapper;
+                try
+                {
+                    wrapper.Reset();
+                    wrapper.Init(reader);
+                    wrapper.ReturnToPool = w => ResultSetPool.Return(w); // Set return action
+                    return wrapper;
+                }
+                catch
+                {
+                    wrapper.Reset();
+                    wrapper.ReturnToPool = null;
+                    ResultSetPool.Return(wrapper);
+                    throw;
+                }
             }
 
-            ResetSessionTimeout();
             return new MySqlResultSetWrapper(reader);
         }
         catch (MySqlException ex) when (IsMySqlConnectionError(ex))

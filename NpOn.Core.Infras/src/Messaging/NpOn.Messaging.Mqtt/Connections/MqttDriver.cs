@@ -12,8 +12,10 @@ namespace Common.Infrastructures.NpOn.MqttExtCm.Connections;
 
 public class MqttDriver : IMessagingDriver
 {
+    private readonly SemaphoreSlim _connectLock = new(1, 1);
     private IMqttClient? _client;
     private readonly MqttConnectOptions _mqttOptions;
+    private int _disposed;
 
     public string Name { get; private set; } = "NpOn-V3.MqttDriver";
     public string Version { get; private set; } = "5.0";
@@ -31,41 +33,59 @@ public class MqttDriver : IMessagingDriver
 
     public async Task ConnectAsync(CancellationToken cancellationToken = default)
     {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         if (IsConnected) return;
 
-        var stale = Interlocked.Exchange(ref _client, null);
-        if (stale != null)
-        {
-            try
-            {
-                stale.Dispose();
-            }
-            catch
-            {
-                // Ignore errors disposing stale MQTT client.
-            }
-        }
-
-        var factory = new MqttFactory();
-        var client = factory.CreateMqttClient();
-        var options = _mqttOptions.BuildMqttNetOptions();
+        await _connectLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            await client.ConnectAsync(options, cancellationToken).ConfigureAwait(false);
-            _client = client;
-            Name = $"EMQX/MQTT 5.0 ({_mqttOptions.BrokerHost}:{_mqttOptions.BrokerPort})";
-        }
-        catch
-        {
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+            if (IsConnected) return;
+
+            var stale = Interlocked.Exchange(ref _client, null);
+            if (stale != null)
+            {
+                try
+                {
+                    stale.Dispose();
+                }
+                catch
+                {
+                    // Ignore errors disposing stale MQTT client.
+                }
+            }
+
+            var factory = new MqttFactory();
+            var client = factory.CreateMqttClient();
+            var options = _mqttOptions.BuildMqttNetOptions();
             try
             {
-                client.Dispose();
+                await client.ConnectAsync(options, cancellationToken).ConfigureAwait(false);
+                if (Volatile.Read(ref _disposed) != 0)
+                {
+                    try { client.Dispose(); } catch { }
+                    throw new ObjectDisposedException(nameof(MqttDriver));
+                }
+
+                Volatile.Write(ref _client, client);
+                Name = $"EMQX/MQTT 5.0 ({_mqttOptions.BrokerHost}:{_mqttOptions.BrokerPort})";
             }
             catch
             {
-                // Ignore dispose errors on failed connect.
+                try
+                {
+                    client.Dispose();
+                }
+                catch
+                {
+                    // Ignore dispose errors on failed connect.
+                }
+                throw;
             }
-            throw;
+        }
+        finally
+        {
+            try { _connectLock.Release(); } catch (ObjectDisposedException) { }
         }
     }
 
@@ -107,7 +127,8 @@ public class MqttDriver : IMessagingDriver
         if (command is not MqttMessageCommand mqttCmd)
             return MqttWrapperResult.Fail(EDbError.Command);
 
-        if (!IsConnected || _client == null)
+        var client = Volatile.Read(ref _client);
+        if (client is not { IsConnected: true })
             return MqttWrapperResult.Fail(EDbError.Connection);
 
         long startTs = Stopwatch.GetTimestamp();
@@ -140,7 +161,7 @@ public class MqttDriver : IMessagingDriver
                             msgBuilder = msgBuilder.WithUserProperty(kv.Key, kv.Value);
                     }
 
-                    var pubResult = await _client.PublishAsync(msgBuilder.Build(), cancellationToken).ConfigureAwait(false);
+                    var pubResult = await client.PublishAsync(msgBuilder.Build(), cancellationToken).ConfigureAwait(false);
                     return new MqttWrapperResult([
                         new MqttMessageRecord
                         {
@@ -163,7 +184,7 @@ public class MqttDriver : IMessagingDriver
                     if (!NpOnMqttTopicValidator.IsValidTopicFilter(filter))
                         return MqttWrapperResult.Fail(EDbError.CommandParam);
 
-                    var subResult = await _client.SubscribeAsync(filter, MapQos(mqttCmd.Qos), cancellationToken).ConfigureAwait(false);
+                    var subResult = await client.SubscribeAsync(filter, MapQos(mqttCmd.Qos), cancellationToken).ConfigureAwait(false);
                     var first = subResult.Items.FirstOrDefault();
                     return new MqttWrapperResult([
                         new MqttMessageRecord
@@ -185,7 +206,7 @@ public class MqttDriver : IMessagingDriver
                     if (!NpOnMqttTopicValidator.IsValidTopicFilter(filter))
                         return MqttWrapperResult.Fail(EDbError.CommandParam);
 
-                    var unsubResult = await _client.UnsubscribeAsync(filter, cancellationToken).ConfigureAwait(false);
+                    var unsubResult = await client.UnsubscribeAsync(filter, cancellationToken).ConfigureAwait(false);
                     return new MqttWrapperResult([
                         new MqttMessageRecord
                         {
@@ -200,7 +221,7 @@ public class MqttDriver : IMessagingDriver
 
                 case EMqttOperation.Ping:
                 {
-                    await _client.PingAsync(cancellationToken).ConfigureAwait(false);
+                    await client.PingAsync(cancellationToken).ConfigureAwait(false);
                     return new MqttWrapperResult([new MqttMessageRecord { Topic = "$SYS/ping" }])
                     {
                         ElapsedMilliseconds = (long)Stopwatch.GetElapsedTime(startTs).TotalMilliseconds
@@ -223,13 +244,33 @@ public class MqttDriver : IMessagingDriver
 
     public void Dispose()
     {
-        DisconnectAsync().GetAwaiter().GetResult();
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            return;
+
+        var client = Interlocked.Exchange(ref _client, null);
+        if (client != null)
+        {
+            try
+            {
+                client.Dispose();
+            }
+            catch
+            {
+                // Ignore dispose errors on synchronous teardown.
+            }
+        }
+
+        try { _connectLock.Dispose(); } catch { }
         GC.SuppressFinalize(this);
     }
 
     public async ValueTask DisposeAsync()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            return;
+
         await DisconnectAsync().ConfigureAwait(false);
+        try { _connectLock.Dispose(); } catch { }
         GC.SuppressFinalize(this);
     }
 

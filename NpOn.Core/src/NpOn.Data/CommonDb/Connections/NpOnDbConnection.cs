@@ -151,7 +151,7 @@ public class NpOnDbConnection<T> : NpOnDbConnection where T : INpOnDbDriver
 
     // override
     [AllowNull] public override string ConnectionString { get; set; }
-    public override void Open() => OpenAsync(new CancellationToken(true)).GetAwaiter().GetResult();
+    public override void Open() => OpenAsync(CancellationToken.None).GetAwaiter().GetResult();
     public override void Close() => CloseAsync().GetAwaiter().GetResult();
 
     public override void ChangeDatabase(string databaseName) =>

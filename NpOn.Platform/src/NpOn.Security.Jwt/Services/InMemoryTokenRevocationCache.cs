@@ -227,11 +227,12 @@ public sealed class InMemoryTokenRevocationCache : ITokenRevocationCache
                 }
             }
 
+            var revokedToPrune = new List<KeyValuePair<string, (DateTimeOffset Expiry, DateTimeOffset OccurredUtc)>>();
             foreach (KeyValuePair<string, (DateTimeOffset Expiry, DateTimeOffset OccurredUtc)> kvp in _pushRevoked)
             {
                 if (kvp.Value.Expiry <= nowUtc || kvp.Value.OccurredUtc < snapshotWatermarkUtc)
                 {
-                    _pushRevoked.TryRemove(kvp);
+                    revokedToPrune.Add(kvp);
                     continue;
                 }
 
@@ -240,6 +241,7 @@ public sealed class InMemoryTokenRevocationCache : ITokenRevocationCache
                 {
                     revokedDict[kvp.Key] = kvp.Value.Expiry;
                 }
+                revokedToPrune.Add(kvp);
             }
 
             var disabledSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -249,11 +251,12 @@ public sealed class InMemoryTokenRevocationCache : ITokenRevocationCache
                     disabledSet.Add(accountId.Trim());
             }
 
+            var disabledToPrune = new List<KeyValuePair<string, (bool IsDisabled, DateTimeOffset OccurredUtc)>>();
             foreach (KeyValuePair<string, (bool IsDisabled, DateTimeOffset OccurredUtc)> kvp in _pushDisabled)
             {
                 if (kvp.Value.OccurredUtc < snapshotWatermarkUtc)
                 {
-                    _pushDisabled.TryRemove(kvp);
+                    disabledToPrune.Add(kvp);
                     continue;
                 }
 
@@ -261,6 +264,8 @@ public sealed class InMemoryTokenRevocationCache : ITokenRevocationCache
                     disabledSet.Add(kvp.Key);
                 else
                     disabledSet.Remove(kvp.Key);
+
+                disabledToPrune.Add(kvp);
             }
 
             var nextState = new RevocationSnapshotState(
@@ -272,6 +277,11 @@ public sealed class InMemoryTokenRevocationCache : ITokenRevocationCache
             Interlocked.Exchange(ref _snapshotState, nextState);
             Interlocked.Exchange(ref _lastSyncedUtcTicks, nowUtc.UtcTicks);
             _isHydrated = true;
+
+            foreach (var kvp in revokedToPrune)
+                _pushRevoked.TryRemove(kvp);
+            foreach (var kvp in disabledToPrune)
+                _pushDisabled.TryRemove(kvp);
 
             EvaluateCapacity(nextState.RevokedTokens.Count);
         }
@@ -357,22 +367,40 @@ public sealed class InMemoryTokenRevocationCache : ITokenRevocationCache
 
 /// <summary>
 /// Fail-closed in-memory edge permission evaluator combining JWT bitwise masks,
-/// <c>perm_ver</c> freshness checks, immutable <see cref="FrozenDictionary{TKey,TValue}"/> snapshots,
-/// and out-of-order-safe per-account exception overrides.
+/// <c>perm_ver</c> freshness checks, immutable <see cref="FrozenDictionary{TKey,TValue}"/> cold-start snapshots,
+/// and an O(1) lock-free <see cref="ConcurrentDictionary{TKey,TValue}"/> push overlay with watermark merge
+/// (zero full-table rebuilds on push invalidations).
 /// </summary>
 public sealed class FailClosedEdgePermissionEvaluator : IEdgePermissionEvaluator
 {
-    private sealed record AccountPermissionState(
-        long PermissionVersion,
-        DateTimeOffset LastUpdatedUtc,
-        FrozenDictionary<string, bool> Overrides);
+    private static readonly IReadOnlyDictionary<string, bool> EmptyOverrides =
+        FrozenDictionary<string, bool>.Empty;
 
-    private readonly Lock _stateWriteLock = new();
-    private FrozenDictionary<string, AccountPermissionState> _accountStates =
-        FrozenDictionary<string, AccountPermissionState>.Empty;
+    private sealed class AccountPermissionState(
+        long permissionVersion,
+        DateTimeOffset lastUpdatedUtc,
+        IReadOnlyDictionary<string, bool> overrides)
+    {
+        public long PermissionVersion { get; } = permissionVersion;
+        public DateTimeOffset LastUpdatedUtc { get; } = lastUpdatedUtc;
+        public IReadOnlyDictionary<string, bool> Overrides { get; } = overrides;
+    }
 
-    private DateTimeOffset _lastSnapshotWatermarkUtc = DateTimeOffset.MinValue;
-    private long _lastSnapshotSequence;
+    private sealed record PermissionSnapshotState(
+        FrozenDictionary<string, AccountPermissionState> AccountStates,
+        DateTimeOffset SnapshotWatermarkUtc,
+        long SnapshotSequence);
+
+    private readonly ConcurrentDictionary<string, AccountPermissionState> _pushStates =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    private readonly Lock _snapshotApplyLock = new();
+
+    private PermissionSnapshotState _snapshotState = new(
+        FrozenDictionary<string, AccountPermissionState>.Empty,
+        DateTimeOffset.MinValue,
+        0);
+
     private long _catalogVersion;
 
     public long CatalogVersion => Interlocked.Read(ref _catalogVersion);
@@ -391,15 +419,13 @@ public sealed class FailClosedEdgePermissionEvaluator : IEdgePermissionEvaluator
         if (catalogVer > 0 && tokenPermissionVersion < catalogVer)
             return ValueTask.FromResult(true);
 
-        if (!string.IsNullOrWhiteSpace(accountId))
+        if (!string.IsNullOrWhiteSpace(accountId) &&
+            TryGetEffectiveState(accountId.Trim(), out AccountPermissionState? state) &&
+            state is not null &&
+            state.PermissionVersion > 0 &&
+            tokenPermissionVersion < state.PermissionVersion)
         {
-            FrozenDictionary<string, AccountPermissionState> states = Volatile.Read(ref _accountStates);
-            if (states.TryGetValue(accountId.Trim(), out AccountPermissionState? state) &&
-                state.PermissionVersion > 0 &&
-                tokenPermissionVersion < state.PermissionVersion)
-            {
-                return ValueTask.FromResult(true);
-            }
+            return ValueTask.FromResult(true);
         }
 
         return ValueTask.FromResult(false);
@@ -443,8 +469,8 @@ public sealed class FailClosedEdgePermissionEvaluator : IEdgePermissionEvaluator
         if (catalogVer > 0 && tokenPermissionVersion < catalogVer)
             return ValueTask.FromResult(false);
 
-        FrozenDictionary<string, AccountPermissionState> states = Volatile.Read(ref _accountStates);
-        if (states.TryGetValue(accountId.Trim(), out AccountPermissionState? state))
+        if (TryGetEffectiveState(accountId.Trim(), out AccountPermissionState? state) &&
+            state is not null)
         {
             if (state.PermissionVersion > 0 && tokenPermissionVersion < state.PermissionVersion)
                 return ValueTask.FromResult(false);
@@ -453,10 +479,10 @@ public sealed class FailClosedEdgePermissionEvaluator : IEdgePermissionEvaluator
                 return ValueTask.FromResult(explicitAllow);
         }
 
-        if (basePermissionMask == 0 || controllerPermissionMask == 0)
+        if (basePermissionMask == 0 || (controllerPermissionMask == 0 && actionPermissionMask == 0))
             return ValueTask.FromResult(false);
 
-        if ((basePermissionMask & controllerPermissionMask) == 0)
+        if (controllerPermissionMask != 0 && (basePermissionMask & controllerPermissionMask) == 0)
             return ValueTask.FromResult(false);
 
         if (actionPermissionMask != 0 && (basePermissionMask & actionPermissionMask) == 0)
@@ -474,17 +500,19 @@ public sealed class FailClosedEdgePermissionEvaluator : IEdgePermissionEvaluator
 
         DateTimeOffset snapshotUtc = EnsureUtc(snapshot.GeneratedUtc);
 
-        lock (_stateWriteLock)
+        lock (_snapshotApplyLock)
         {
-            if (snapshot.SnapshotSequence > 0 && _lastSnapshotSequence > 0)
+            PermissionSnapshotState current = Volatile.Read(ref _snapshotState);
+
+            if (snapshot.SnapshotSequence > 0 && current.SnapshotSequence > 0)
             {
-                if (snapshot.SnapshotSequence < _lastSnapshotSequence)
+                if (snapshot.SnapshotSequence < current.SnapshotSequence)
                     return ValueTask.CompletedTask;
             }
             else if (snapshot.SnapshotSequence == 0 &&
-                     _lastSnapshotSequence == 0 &&
-                     _lastSnapshotWatermarkUtc != DateTimeOffset.MinValue &&
-                     snapshotUtc < _lastSnapshotWatermarkUtc)
+                     current.SnapshotSequence == 0 &&
+                     current.SnapshotWatermarkUtc != DateTimeOffset.MinValue &&
+                     snapshotUtc < current.SnapshotWatermarkUtc)
             {
                 return ValueTask.CompletedTask;
             }
@@ -494,9 +522,8 @@ public sealed class FailClosedEdgePermissionEvaluator : IEdgePermissionEvaluator
                 BumpCatalogVersionInternal(snapshot.CatalogVersion);
             }
 
-            FrozenDictionary<string, AccountPermissionState> existingStates = Volatile.Read(ref _accountStates);
             var nextStates = new Dictionary<string, AccountPermissionState>(
-                Math.Max(snapshot.PermissionOverrides.Count, existingStates.Count),
+                Math.Max(snapshot.PermissionOverrides.Count, current.AccountStates.Count),
                 StringComparer.OrdinalIgnoreCase);
 
             foreach (AccountPermissionSnapshotItem item in snapshot.PermissionOverrides)
@@ -504,9 +531,9 @@ public sealed class FailClosedEdgePermissionEvaluator : IEdgePermissionEvaluator
                 if (string.IsNullOrWhiteSpace(item.AccountId))
                     continue;
 
-                FrozenDictionary<string, bool> overrides = item.Overrides is { Count: > 0 }
+                IReadOnlyDictionary<string, bool> overrides = item.Overrides is { Count: > 0 }
                     ? item.Overrides.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase)
-                    : FrozenDictionary<string, bool>.Empty;
+                    : EmptyOverrides;
 
                 nextStates[item.AccountId.Trim()] = new AccountPermissionState(
                     item.PermissionVersion,
@@ -515,31 +542,31 @@ public sealed class FailClosedEdgePermissionEvaluator : IEdgePermissionEvaluator
             }
 
             long effectiveCatalogVersion = Interlocked.Read(ref _catalogVersion);
-            foreach (KeyValuePair<string, AccountPermissionState> kvp in existingStates)
+
+            foreach (KeyValuePair<string, AccountPermissionState> kvp in current.AccountStates)
             {
-                AccountPermissionState existing = kvp.Value;
-                if (nextStates.TryGetValue(kvp.Key, out AccountPermissionState? snapState))
-                {
-                    if (existing.PermissionVersion > snapState.PermissionVersion ||
-                        (existing.PermissionVersion == snapState.PermissionVersion && existing.LastUpdatedUtc > snapshotUtc))
-                    {
-                        nextStates[kvp.Key] = existing;
-                    }
-                }
-                else if (existing.LastUpdatedUtc > snapshotUtc ||
-                         (existing.PermissionVersion > 0 && existing.PermissionVersion > effectiveCatalogVersion))
-                {
-                    nextStates[kvp.Key] = existing;
-                }
+                MergeSurvivingState(nextStates, kvp.Key, kvp.Value, snapshotUtc, effectiveCatalogVersion);
             }
 
-            Interlocked.Exchange(
-                ref _accountStates,
-                nextStates.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase));
+            var pushToPrune = new List<KeyValuePair<string, AccountPermissionState>>();
+            foreach (KeyValuePair<string, AccountPermissionState> kvp in _pushStates)
+            {
+                MergeSurvivingState(nextStates, kvp.Key, kvp.Value, snapshotUtc, effectiveCatalogVersion);
+                pushToPrune.Add(kvp);
+            }
 
-            _lastSnapshotWatermarkUtc = snapshotUtc;
-            if (snapshot.SnapshotSequence > _lastSnapshotSequence)
-                _lastSnapshotSequence = snapshot.SnapshotSequence;
+            var nextSnapshot = new PermissionSnapshotState(
+                nextStates.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase),
+                snapshotUtc,
+                Math.Max(current.SnapshotSequence, snapshot.SnapshotSequence));
+
+            // Publish merged snapshot BEFORE pruning push overlay so concurrent readers never observe a visibility gap.
+            Interlocked.Exchange(ref _snapshotState, nextSnapshot);
+
+            foreach (KeyValuePair<string, AccountPermissionState> kvp in pushToPrune)
+            {
+                _pushStates.TryRemove(kvp);
+            }
         }
 
         return ValueTask.CompletedTask;
@@ -576,10 +603,17 @@ public sealed class FailClosedEdgePermissionEvaluator : IEdgePermissionEvaluator
             ? EnsureUtc(occurredUtc.Value)
             : DateTimeOffset.UtcNow;
 
-        lock (_stateWriteLock)
+        while (true)
         {
-            FrozenDictionary<string, AccountPermissionState> existingStates = Volatile.Read(ref _accountStates);
-            existingStates.TryGetValue(normalized, out AccountPermissionState? existing);
+            PermissionSnapshotState snapshot = Volatile.Read(ref _snapshotState);
+            snapshot.AccountStates.TryGetValue(normalized, out AccountPermissionState? snapState);
+            bool hadPush = _pushStates.TryGetValue(normalized, out AccountPermissionState? currentPush);
+
+            AccountPermissionState? existing = hadPush && snapState is not null
+                ? SelectNewerState(currentPush!, snapState)
+                : hadPush
+                    ? currentPush
+                    : snapState;
 
             if (existing is not null && newPermissionVersion.HasValue)
             {
@@ -594,48 +628,24 @@ public sealed class FailClosedEdgePermissionEvaluator : IEdgePermissionEvaluator
             }
 
             long nextVer = newPermissionVersion ?? (existing is not null ? existing.PermissionVersion + 1 : 1);
+            IReadOnlyDictionary<string, bool> nextOverrides = BuildNextOverrides(
+                existing?.Overrides,
+                overrides,
+                isFullAccountOverrideMap);
 
-            FrozenDictionary<string, bool> nextOverrides;
-            if (isFullAccountOverrideMap)
+            var updated = new AccountPermissionState(nextVer, effectiveOccurredUtc, nextOverrides);
+
+            if (hadPush)
             {
-                nextOverrides = overrides is { Count: > 0 }
-                    ? overrides.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase)
-                    : FrozenDictionary<string, bool>.Empty;
-            }
-            else if (overrides is null)
-            {
-                nextOverrides = existing?.Overrides ?? FrozenDictionary<string, bool>.Empty;
-            }
-            else if (existing is null || existing.Overrides.Count == 0)
-            {
-                nextOverrides = overrides.Count > 0
-                    ? overrides.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase)
-                    : FrozenDictionary<string, bool>.Empty;
+                if (_pushStates.TryUpdate(normalized, updated, currentPush!))
+                    return ValueTask.CompletedTask;
             }
             else
             {
-                var merged = new Dictionary<string, bool>(existing.Overrides, StringComparer.OrdinalIgnoreCase);
-                foreach (KeyValuePair<string, bool> entry in overrides)
-                {
-                    merged[entry.Key] = entry.Value;
-                }
-
-                nextOverrides = merged.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
+                if (_pushStates.TryAdd(normalized, updated))
+                    return ValueTask.CompletedTask;
             }
-
-            var nextStates = new Dictionary<string, AccountPermissionState>(
-                existingStates,
-                StringComparer.OrdinalIgnoreCase)
-            {
-                [normalized] = new AccountPermissionState(nextVer, effectiveOccurredUtc, nextOverrides)
-            };
-
-            Interlocked.Exchange(
-                ref _accountStates,
-                nextStates.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase));
         }
-
-        return ValueTask.CompletedTask;
     }
 
     public ValueTask BumpCatalogVersionAsync(long catalogVersion, CancellationToken cancellationToken = default)
@@ -646,6 +656,108 @@ public sealed class FailClosedEdgePermissionEvaluator : IEdgePermissionEvaluator
             BumpCatalogVersionInternal(catalogVersion);
 
         return ValueTask.CompletedTask;
+    }
+
+    private bool TryGetEffectiveState(string normalizedAccountId, out AccountPermissionState? state)
+    {
+        PermissionSnapshotState snapshot = Volatile.Read(ref _snapshotState);
+        bool hasPush = _pushStates.TryGetValue(normalizedAccountId, out AccountPermissionState? pushState);
+        bool hasSnap = snapshot.AccountStates.TryGetValue(normalizedAccountId, out AccountPermissionState? snapState);
+
+        if (hasPush && hasSnap)
+        {
+            state = SelectNewerState(pushState!, snapState!);
+            return true;
+        }
+
+        if (hasPush)
+        {
+            state = pushState;
+            return true;
+        }
+
+        if (hasSnap)
+        {
+            state = snapState;
+            return true;
+        }
+
+        state = null;
+        return false;
+    }
+
+    private static AccountPermissionState SelectNewerState(
+        AccountPermissionState first,
+        AccountPermissionState second)
+    {
+        if (first.PermissionVersion > second.PermissionVersion)
+            return first;
+        if (first.PermissionVersion < second.PermissionVersion)
+            return second;
+        return first.LastUpdatedUtc >= second.LastUpdatedUtc ? first : second;
+    }
+
+    private static void MergeSurvivingState(
+        Dictionary<string, AccountPermissionState> nextStates,
+        string accountId,
+        AccountPermissionState candidate,
+        DateTimeOffset snapshotUtc,
+        long effectiveCatalogVersion)
+    {
+        if (nextStates.TryGetValue(accountId, out AccountPermissionState? existingTarget))
+        {
+            if (candidate.PermissionVersion > existingTarget.PermissionVersion ||
+                (candidate.PermissionVersion == existingTarget.PermissionVersion &&
+                 candidate.LastUpdatedUtc > existingTarget.LastUpdatedUtc))
+            {
+                nextStates[accountId] = candidate;
+            }
+        }
+        else if (candidate.LastUpdatedUtc > snapshotUtc ||
+                 (candidate.PermissionVersion > 0 && candidate.PermissionVersion > effectiveCatalogVersion))
+        {
+            nextStates[accountId] = candidate;
+        }
+    }
+
+    private static IReadOnlyDictionary<string, bool> BuildNextOverrides(
+        IReadOnlyDictionary<string, bool>? existingOverrides,
+        IReadOnlyDictionary<string, bool>? incomingOverrides,
+        bool isFullAccountOverrideMap)
+    {
+        if (isFullAccountOverrideMap)
+        {
+            if (incomingOverrides is not { Count: > 0 })
+                return EmptyOverrides;
+
+            var copy = new Dictionary<string, bool>(incomingOverrides.Count, StringComparer.OrdinalIgnoreCase);
+            foreach (KeyValuePair<string, bool> entry in incomingOverrides)
+                copy[entry.Key] = entry.Value;
+            return copy;
+        }
+
+        if (incomingOverrides is null)
+            return existingOverrides ?? EmptyOverrides;
+
+        if (existingOverrides is null || existingOverrides.Count == 0)
+        {
+            if (incomingOverrides.Count == 0)
+                return EmptyOverrides;
+
+            var copy = new Dictionary<string, bool>(incomingOverrides.Count, StringComparer.OrdinalIgnoreCase);
+            foreach (KeyValuePair<string, bool> entry in incomingOverrides)
+                copy[entry.Key] = entry.Value;
+            return copy;
+        }
+
+        var merged = new Dictionary<string, bool>(
+            existingOverrides.Count + incomingOverrides.Count,
+            StringComparer.OrdinalIgnoreCase);
+        foreach (KeyValuePair<string, bool> entry in existingOverrides)
+            merged[entry.Key] = entry.Value;
+        foreach (KeyValuePair<string, bool> entry in incomingOverrides)
+            merged[entry.Key] = entry.Value;
+        return merged;
     }
 
     private void BumpCatalogVersionInternal(long catalogVersion)

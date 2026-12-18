@@ -7,6 +7,404 @@ metadata:
     app.kubernetes.io/part-of: npon-v3
     npon.tier: apps
 data:
+  envoy-edge.yaml: |
+    admin:
+      address:
+        socket_address:
+          address: 127.0.0.1
+          port_value: 9901
+    static_resources:
+      listeners:
+        - name: edge_public_http
+          address:
+            socket_address:
+              address: 0.0.0.0
+              port_value: 10000
+          per_connection_buffer_limit_bytes: 31457280
+          filter_chains:
+            - filters:
+                - name: envoy.filters.network.http_connection_manager
+                  typed_config:
+                    "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                    stat_prefix: edge_public_v3
+                    http2_protocol_options: {}
+                    use_remote_address: true
+                    xff_num_trusted_hops: 0
+                    preserve_external_request_id: true
+                    generate_request_id: true
+                    request_timeout: 60s
+                    stream_idle_timeout: 60s
+                    local_reply_config:
+                      mappers:
+                        - filter:
+                            status_code_filter:
+                              comparison:
+                                op: EQ
+                                value:
+                                  default_value: 503
+                                  runtime_key: edge_local_reply_503
+                          status_code: 503
+                          headers_to_add:
+                            - header:
+                                key: Retry-After
+                                value: "5"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                          body_format_override:
+                            content_type: "application/json; charset=utf-8"
+                            json_format:
+                              status: false
+                              errorCode: 516
+                              errorMessages:
+                                - "Upstream service is temporarily unavailable (%RESPONSE_CODE_DETAILS%)."
+                              traceId: "%REQ(X-REQUEST-ID)%"
+                        - filter:
+                            status_code_filter:
+                              comparison:
+                                op: EQ
+                                value:
+                                  default_value: 504
+                                  runtime_key: edge_local_reply_504
+                          status_code: 504
+                          body_format_override:
+                            content_type: "application/json; charset=utf-8"
+                            json_format:
+                              status: false
+                              errorCode: 519
+                              errorMessages:
+                                - "Upstream service request timed out (%RESPONSE_CODE_DETAILS%)."
+                              traceId: "%REQ(X-REQUEST-ID)%"
+                        - filter:
+                            status_code_filter:
+                              comparison:
+                                op: EQ
+                                value:
+                                  default_value: 429
+                                  runtime_key: edge_local_reply_429
+                          status_code: 429
+                          headers_to_add:
+                            - header:
+                                key: Retry-After
+                                value: "1"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                          body_format_override:
+                            content_type: "application/json; charset=utf-8"
+                            json_format:
+                              status: false
+                              errorCode: 523
+                              errorMessages:
+                                - "Rate limit exceeded. Please retry shortly."
+                              traceId: "%REQ(X-REQUEST-ID)%"
+                    route_config:
+                      name: edge_public_routes
+                      virtual_hosts:
+                        - name: edge_gateway
+                          domains: ["*"]
+                          request_headers_to_remove: ["x-forwarded-client-cert"]
+                          routes:
+                            - match:
+                                prefix: "/.well-known/jwks.json"
+                              route:
+                                cluster: accountservice_mtls
+                                timeout: 10s
+                            - match:
+                                prefix: "/Controllers.NpOn.SSO."
+                                headers:
+                                  - name: content-type
+                                    string_match:
+                                      prefix: "application/grpc"
+                              route:
+                                cluster: sso_grpc_mtls
+                                timeout: 60s
+                            - match:
+                                path: "/"
+                              route:
+                                cluster: sso_rest_cluster
+                                timeout: 30s
+                            - match:
+                                prefix: "/healthz"
+                              route:
+                                cluster: sso_rest_cluster
+                                timeout: 10s
+                            - match:
+                                prefix: "/v1/auth/"
+                              route:
+                                cluster: sso_rest_cluster
+                                timeout: 30s
+                            - match:
+                                prefix: "/v1/account/"
+                              route:
+                                cluster: sso_rest_cluster
+                                timeout: 30s
+                            - match:
+                                prefix: "/v1/Account/"
+                              route:
+                                cluster: sso_rest_cluster
+                                timeout: 30s
+                            - match:
+                                prefix: "/v1/AccountGroup/"
+                              route:
+                                cluster: sso_rest_cluster
+                                timeout: 30s
+                            - match:
+                                prefix: "/v1/AccountInfo/"
+                              route:
+                                cluster: sso_rest_cluster
+                                timeout: 30s
+                            - match:
+                                prefix: "/v1/GatewayHealth/"
+                              route:
+                                cluster: sso_rest_cluster
+                                timeout: 30s
+                            - match:
+                                prefix: "/api/v1/"
+                              route:
+                                cluster: sso_rest_cluster
+                                timeout: 30s
+                            - match:
+                                prefix: "/api/v3/"
+                              route:
+                                cluster: sso_rest_cluster
+                                timeout: 30s
+                            - match:
+                                prefix: "/api/"
+                              route:
+                                cluster: sso_rest_cluster
+                                timeout: 30s
+                            - match:
+                                prefix: "/v1/"
+                              direct_response:
+                                status: 404
+                                body:
+                                  inline_string: '{"status":false,"errorCode":514,"errorMessage":"Requested API version or service route was not found."}'
+                              response_headers_to_add:
+                                - header:
+                                    key: content-type
+                                    value: "application/json; charset=utf-8"
+                                  append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                            - match:
+                                prefix: "/"
+                              direct_response:
+                                status: 404
+                                body:
+                                  inline_string: '{"status":false,"errorCode":514,"errorMessage":"Requested API version or service route was not found."}'
+                              response_headers_to_add:
+                                - header:
+                                    key: content-type
+                                    value: "application/json; charset=utf-8"
+                                  append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                    http_filters:
+                      - name: envoy.filters.http.local_ratelimit
+                        typed_config:
+                          "@type": type.googleapis.com/envoy.extensions.filters.http.local_ratelimit.v3.LocalRateLimit
+                          stat_prefix: edge_local_rate_limiter
+                          token_bucket:
+                            max_tokens: 2000
+                            tokens_per_fill: 1000
+                            fill_interval: 1s
+                          filter_enabled:
+                            runtime_key: edge_rate_limit_enabled
+                            default_value:
+                              numerator: 100
+                              denominator: HUNDRED
+                          filter_enforced:
+                            runtime_key: edge_rate_limit_enforced
+                            default_value:
+                              numerator: 100
+                              denominator: HUNDRED
+                          response_headers_to_add:
+                            - header:
+                                key: x-local-rate-limit
+                                value: "true"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                      - name: envoy.filters.http.router
+                        typed_config:
+                          "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+
+        - name: healthz_probe
+          address:
+            socket_address:
+              address: 0.0.0.0
+              port_value: 15021
+          per_connection_buffer_limit_bytes: 65536
+          filter_chains:
+            - filters:
+                - name: envoy.filters.network.http_connection_manager
+                  typed_config:
+                    "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                    stat_prefix: healthz_edge_v3
+                    request_timeout: 5s
+                    route_config:
+                      name: healthz_edge_route
+                      virtual_hosts:
+                        - name: healthz_edge
+                          domains: ["*"]
+                          routes:
+                            - match:
+                                prefix: "/healthz/ready"
+                              route:
+                                cluster: envoy_admin
+                                prefix_rewrite: "/ready"
+                                timeout: 5s
+                    http_filters:
+                      - name: envoy.filters.http.router
+                        typed_config:
+                          "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+
+      clusters:
+        - name: envoy_admin
+          type: STATIC
+          connect_timeout: 1s
+          lb_policy: ROUND_ROBIN
+          load_assignment:
+            cluster_name: envoy_admin
+            endpoints:
+              - lb_endpoints:
+                  - endpoint:
+                      address:
+                        socket_address:
+                          address: 127.0.0.1
+                          port_value: 9901
+
+        - name: sso_rest_cluster
+          type: STRICT_DNS
+          connect_timeout: 2s
+          lb_policy: ROUND_ROBIN
+          circuit_breakers:
+            thresholds:
+              - priority: DEFAULT
+                max_connections: 1024
+                max_pending_requests: 1024
+                max_requests: 2048
+                max_retries: 32
+          outlier_detection:
+            consecutive_5xx: 3
+            consecutive_gateway_failure: 3
+            enforcing_consecutive_5xx: 100
+            interval: 5s
+            base_ejection_time: 15s
+            max_ejection_percent: 50
+          load_assignment:
+            cluster_name: sso_rest_cluster
+            endpoints:
+              - lb_endpoints:
+                  - endpoint:
+                      address:
+                        socket_address:
+                          address: sso-controller-headless.npon-apps.svc.cluster.local
+                          port_value: 14023
+
+        - name: sso_grpc_mtls
+          type: STRICT_DNS
+          connect_timeout: 2s
+          lb_policy: ROUND_ROBIN
+          circuit_breakers:
+            thresholds:
+              - priority: DEFAULT
+                max_connections: 1024
+                max_pending_requests: 1024
+                max_requests: 2048
+                max_retries: 32
+          outlier_detection:
+            consecutive_5xx: 3
+            consecutive_gateway_failure: 3
+            enforcing_consecutive_5xx: 100
+            interval: 5s
+            base_ejection_time: 15s
+            max_ejection_percent: 50
+          typed_extension_protocol_options:
+            envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+              "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+              explicit_http_config:
+                http2_protocol_options:
+                  connection_keepalive:
+                    interval: 30s
+                    timeout: 10s
+          transport_socket:
+            name: envoy.transport_sockets.tls
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+              common_tls_context:
+                tls_params:
+                  tls_minimum_protocol_version: TLSv1_3
+                  tls_maximum_protocol_version: TLSv1_3
+                tls_certificates:
+                  - certificate_chain:
+                      filename: /certs/svid.crt
+                    private_key:
+                      filename: /certs/svid.key
+                validation_context:
+                  trusted_ca:
+                    filename: /certs/ca.crt
+                  match_typed_subject_alt_names:
+                    - san_type: URI
+                      matcher:
+                        exact: "spiffe://cluster.local/ns/npon-apps/sa/sso-controller"
+          load_assignment:
+            cluster_name: sso_grpc_mtls
+            endpoints:
+              - lb_endpoints:
+                  - endpoint:
+                      address:
+                        socket_address:
+                          address: sso-controller-headless.npon-apps.svc.cluster.local
+                          port_value: 15443
+
+        - name: accountservice_mtls
+          type: STRICT_DNS
+          connect_timeout: 2s
+          lb_policy: ROUND_ROBIN
+          circuit_breakers:
+            thresholds:
+              - priority: DEFAULT
+                max_connections: 1024
+                max_pending_requests: 1024
+                max_requests: 2048
+                max_retries: 32
+          outlier_detection:
+            consecutive_5xx: 3
+            consecutive_gateway_failure: 3
+            enforcing_consecutive_5xx: 100
+            interval: 5s
+            base_ejection_time: 15s
+            max_ejection_percent: 50
+          typed_extension_protocol_options:
+            envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+              "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+              explicit_http_config:
+                http2_protocol_options:
+                  connection_keepalive:
+                    interval: 30s
+                    timeout: 10s
+          transport_socket:
+            name: envoy.transport_sockets.tls
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+              common_tls_context:
+                tls_params:
+                  tls_minimum_protocol_version: TLSv1_3
+                  tls_maximum_protocol_version: TLSv1_3
+                tls_certificates:
+                  - certificate_chain:
+                      filename: /certs/svid.crt
+                    private_key:
+                      filename: /certs/svid.key
+                validation_context:
+                  trusted_ca:
+                    filename: /certs/ca.crt
+                  match_typed_subject_alt_names:
+                    - san_type: URI
+                      matcher:
+                        exact: "spiffe://cluster.local/ns/npon-apps/sa/account-service"
+          load_assignment:
+            cluster_name: accountservice_mtls
+            endpoints:
+              - lb_endpoints:
+                  - endpoint:
+                      address:
+                        socket_address:
+                          address: account-service-headless.npon-apps.svc.cluster.local
+                          port_value: 15443
+
   envoy-sso.yaml: |
     admin:
       address:
@@ -178,6 +576,7 @@ data:
       clusters:
         - name: envoy_admin
           type: STATIC
+          connect_timeout: 1s
           lb_policy: ROUND_ROBIN
           load_assignment:
             cluster_name: envoy_admin
@@ -191,12 +590,23 @@ data:
 
         - name: local_app_h2c
           type: STATIC
+          connect_timeout: 1s
           lb_policy: ROUND_ROBIN
+          circuit_breakers:
+            thresholds:
+              - priority: DEFAULT
+                max_connections: 1024
+                max_pending_requests: 1024
+                max_requests: 2048
+                max_retries: 32
           typed_extension_protocol_options:
             envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
               "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
               explicit_http_config:
-                http2_protocol_options: {}
+                http2_protocol_options:
+                  connection_keepalive:
+                    interval: 30s
+                    timeout: 10s
           load_assignment:
             cluster_name: local_app_h2c
             endpoints:
@@ -209,12 +619,30 @@ data:
 
         - name: accountservice_mtls
           type: STRICT_DNS
+          connect_timeout: 2s
           lb_policy: ROUND_ROBIN
+          circuit_breakers:
+            thresholds:
+              - priority: DEFAULT
+                max_connections: 1024
+                max_pending_requests: 1024
+                max_requests: 2048
+                max_retries: 32
+          outlier_detection:
+            consecutive_5xx: 3
+            consecutive_gateway_failure: 3
+            enforcing_consecutive_5xx: 100
+            interval: 5s
+            base_ejection_time: 15s
+            max_ejection_percent: 50
           typed_extension_protocol_options:
             envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
               "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
               explicit_http_config:
-                http2_protocol_options: {}
+                http2_protocol_options:
+                  connection_keepalive:
+                    interval: 30s
+                    timeout: 10s
           transport_socket:
             name: envoy.transport_sockets.tls
             typed_config:
@@ -222,6 +650,7 @@ data:
               common_tls_context:
                 tls_params:
                   tls_minimum_protocol_version: TLSv1_3
+                  tls_maximum_protocol_version: TLSv1_3
                 tls_certificates:
                   - certificate_chain:
                       filename: /certs/svid.crt
@@ -241,17 +670,35 @@ data:
                   - endpoint:
                       address:
                         socket_address:
-                          address: account-service.npon-apps.svc.cluster.local
+                          address: account-service-headless.npon-apps.svc.cluster.local
                           port_value: 15443
 
         - name: trackerservice_mtls
           type: STRICT_DNS
+          connect_timeout: 2s
           lb_policy: ROUND_ROBIN
+          circuit_breakers:
+            thresholds:
+              - priority: DEFAULT
+                max_connections: 1024
+                max_pending_requests: 1024
+                max_requests: 2048
+                max_retries: 32
+          outlier_detection:
+            consecutive_5xx: 3
+            consecutive_gateway_failure: 3
+            enforcing_consecutive_5xx: 100
+            interval: 5s
+            base_ejection_time: 15s
+            max_ejection_percent: 50
           typed_extension_protocol_options:
             envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
               "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
               explicit_http_config:
-                http2_protocol_options: {}
+                http2_protocol_options:
+                  connection_keepalive:
+                    interval: 30s
+                    timeout: 10s
           transport_socket:
             name: envoy.transport_sockets.tls
             typed_config:
@@ -259,6 +706,7 @@ data:
               common_tls_context:
                 tls_params:
                   tls_minimum_protocol_version: TLSv1_3
+                  tls_maximum_protocol_version: TLSv1_3
                 tls_certificates:
                   - certificate_chain:
                       filename: /certs/svid.crt
@@ -278,7 +726,7 @@ data:
                   - endpoint:
                       address:
                         socket_address:
-                          address: tracker-service.npon-apps.svc.cluster.local
+                          address: tracker-service-headless.npon-apps.svc.cluster.local
                           port_value: 15443
 
   envoy-account.yaml: |
@@ -338,11 +786,6 @@ data:
                         - name: local_account
                           domains: ["*"]
                           routes:
-                            - match:
-                                prefix: "/internal/"
-                              route:
-                                cluster: local_app_h2c
-                                timeout: 60s
                             - match:
                                 prefix: "/.well-known/"
                               route:
@@ -424,6 +867,7 @@ data:
       clusters:
         - name: envoy_admin
           type: STATIC
+          connect_timeout: 1s
           lb_policy: ROUND_ROBIN
           load_assignment:
             cluster_name: envoy_admin
@@ -437,12 +881,23 @@ data:
 
         - name: local_app_h2c
           type: STATIC
+          connect_timeout: 1s
           lb_policy: ROUND_ROBIN
+          circuit_breakers:
+            thresholds:
+              - priority: DEFAULT
+                max_connections: 1024
+                max_pending_requests: 1024
+                max_requests: 2048
+                max_retries: 32
           typed_extension_protocol_options:
             envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
               "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
               explicit_http_config:
-                http2_protocol_options: {}
+                http2_protocol_options:
+                  connection_keepalive:
+                    interval: 30s
+                    timeout: 10s
           load_assignment:
             cluster_name: local_app_h2c
             endpoints:
@@ -455,12 +910,30 @@ data:
 
         - name: trackerservice_mtls
           type: STRICT_DNS
+          connect_timeout: 2s
           lb_policy: ROUND_ROBIN
+          circuit_breakers:
+            thresholds:
+              - priority: DEFAULT
+                max_connections: 1024
+                max_pending_requests: 1024
+                max_requests: 2048
+                max_retries: 32
+          outlier_detection:
+            consecutive_5xx: 3
+            consecutive_gateway_failure: 3
+            enforcing_consecutive_5xx: 100
+            interval: 5s
+            base_ejection_time: 15s
+            max_ejection_percent: 50
           typed_extension_protocol_options:
             envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
               "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
               explicit_http_config:
-                http2_protocol_options: {}
+                http2_protocol_options:
+                  connection_keepalive:
+                    interval: 30s
+                    timeout: 10s
           transport_socket:
             name: envoy.transport_sockets.tls
             typed_config:
@@ -468,6 +941,7 @@ data:
               common_tls_context:
                 tls_params:
                   tls_minimum_protocol_version: TLSv1_3
+                  tls_maximum_protocol_version: TLSv1_3
                 tls_certificates:
                   - certificate_chain:
                       filename: /certs/svid.crt
@@ -487,7 +961,7 @@ data:
                   - endpoint:
                       address:
                         socket_address:
-                          address: tracker-service.npon-apps.svc.cluster.local
+                          address: tracker-service-headless.npon-apps.svc.cluster.local
                           port_value: 15443
 
   envoy-tracker.yaml: |
@@ -558,38 +1032,6 @@ data:
                         typed_config:
                           "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
 
-        - name: outbound_mtls_accountservice
-          address:
-            socket_address:
-              address: 127.0.0.1
-              port_value: 15004
-          per_connection_buffer_limit_bytes: 31457280
-          filter_chains:
-            - filters:
-                - name: envoy.filters.network.http_connection_manager
-                  typed_config:
-                    "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
-                    stat_prefix: outbound_account_v3
-                    http2_protocol_options: {}
-                    request_timeout: 60s
-                    stream_idle_timeout: 60s
-                    route_config:
-                      name: account_route
-                      virtual_hosts:
-                        - name: account_service
-                          domains: ["*"]
-                          request_headers_to_remove: ["x-forwarded-client-cert"]
-                          routes:
-                            - match:
-                                prefix: "/"
-                              route:
-                                cluster: accountservice_mtls
-                                timeout: 60s
-                    http_filters:
-                      - name: envoy.filters.http.router
-                        typed_config:
-                          "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
-
         - name: healthz_probe
           address:
             socket_address:
@@ -623,6 +1065,7 @@ data:
       clusters:
         - name: envoy_admin
           type: STATIC
+          connect_timeout: 1s
           lb_policy: ROUND_ROBIN
           load_assignment:
             cluster_name: envoy_admin
@@ -636,12 +1079,23 @@ data:
 
         - name: local_app_h2c
           type: STATIC
+          connect_timeout: 1s
           lb_policy: ROUND_ROBIN
+          circuit_breakers:
+            thresholds:
+              - priority: DEFAULT
+                max_connections: 1024
+                max_pending_requests: 1024
+                max_requests: 2048
+                max_retries: 32
           typed_extension_protocol_options:
             envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
               "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
               explicit_http_config:
-                http2_protocol_options: {}
+                http2_protocol_options:
+                  connection_keepalive:
+                    interval: 30s
+                    timeout: 10s
           load_assignment:
             cluster_name: local_app_h2c
             endpoints:
@@ -651,40 +1105,3 @@ data:
                         socket_address:
                           address: 127.0.0.1
                           port_value: 40003
-
-        - name: accountservice_mtls
-          type: STRICT_DNS
-          lb_policy: ROUND_ROBIN
-          typed_extension_protocol_options:
-            envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
-              "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
-              explicit_http_config:
-                http2_protocol_options: {}
-          transport_socket:
-            name: envoy.transport_sockets.tls
-            typed_config:
-              "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
-              common_tls_context:
-                tls_params:
-                  tls_minimum_protocol_version: TLSv1_3
-                tls_certificates:
-                  - certificate_chain:
-                      filename: /certs/svid.crt
-                    private_key:
-                      filename: /certs/svid.key
-                validation_context:
-                  trusted_ca:
-                    filename: /certs/ca.crt
-                  match_typed_subject_alt_names:
-                    - san_type: URI
-                      matcher:
-                        exact: "spiffe://cluster.local/ns/npon-apps/sa/account-service"
-          load_assignment:
-            cluster_name: accountservice_mtls
-            endpoints:
-              - lb_endpoints:
-                  - endpoint:
-                      address:
-                        socket_address:
-                          address: account-service.npon-apps.svc.cluster.local
-                          port_value: 15443

@@ -4,6 +4,7 @@ using Controllers.NpOn.SSO.Requests;
 using Controllers.NpOn.SSO.Validators;
 using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Queries;
 using MicroServices.Account.Definitions.NpOn.AccountEnum;
+using MicroServices.Account.Definitions.NpOn.ShareAccountConstant;
 using MicroServices.Account.Service.NpOn.IAccountService;
 using Microsoft.AspNetCore.Mvc;
 using NpOn.Grpc.Contracts;
@@ -12,8 +13,6 @@ using NpOn.Security.Jwt.Services;
 
 namespace Controllers.NpOn.SSO.Controllers;
 
-[PermissionController(EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
-[PermissionRequired]
 public sealed class AccountInfoController(
     ContextService contextService,
     IAccountInfoService accountInfoService,
@@ -22,6 +21,8 @@ public sealed class AccountInfoController(
 {
     private readonly ContextService _contextService = contextService;
 
+    [PermissionController(AccountPermissionCodes.AccountInfoRead, EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
+    [PermissionRequired]
     [HttpPost]
     public async Task<CommonApiResponse<object>> GetAccountInfo()
     {
@@ -54,6 +55,8 @@ public sealed class AccountInfoController(
         }).ConfigureAwait(false);
     }
 
+    [PermissionController(AccountPermissionCodes.AccountInfoManage, EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
+    [PermissionRequired]
     [HttpPost]
     public async Task<CommonApiResponse<string>> AddOrChangeAccountInfo([FromBody] AccountInfoAddOrChangeRequest request)
     {
@@ -87,6 +90,8 @@ public sealed class AccountInfoController(
         }).ConfigureAwait(false);
     }
 
+    [PermissionController(AccountPermissionCodes.AccountAddressManage, EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
+    [PermissionRequired]
     [HttpPost]
     public async Task<CommonApiResponse<string>> AddOrChangeAccountAddress(
         [FromBody] AccountAddressesAddOrChangeRequest request)

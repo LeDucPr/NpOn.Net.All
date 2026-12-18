@@ -4,8 +4,10 @@ namespace NpOn.Security.Jwt.Options;
 
 /// <summary>
 /// Options configuring pure V3 asymmetric JWT + JWKS validation and fail-closed edge revocation caching.
+/// Properties expose mutable <c>set</c> accessors for <c>IOptions&lt;T&gt;</c> configuration binding and
+/// programmatic <c>Configure(Action&lt;EdgeSecurityOptions&gt;)</c> delegates.
 /// </summary>
-public sealed record EdgeSecurityOptions
+public sealed record EdgeSecurityOptions : IValidatableObject
 {
     public const string SectionName = "EdgeSecurity";
 
@@ -15,8 +17,11 @@ public sealed record EdgeSecurityOptions
     [Required]
     public string Audience { get; set; } = "npon-api";
 
-    [Required]
-    public string JwksUri { get; set; } = "http://account-service.npon-apps.svc.cluster.local:40104/.well-known/jwks.json";
+    /// <summary>
+    /// Config-driven JWKS endpoint URI (defaults to <see cref="string.Empty"/>; no hardcoded cluster DNS).
+    /// When empty and no signing keys are injected via <c>IJwksKeyProvider.UpdateKeys</c>, middleware fails closed.
+    /// </summary>
+    public string JwksUri { get; set; } = string.Empty;
 
     public bool RequireHttpsMetadata { get; set; }
     public bool FailClosedOnStoreOutage { get; set; } = true;
@@ -48,6 +53,19 @@ public sealed record EdgeSecurityOptions
     public string[] AnonymousPathPrefixes { get; set; } = ["/.well-known/jwks.json", "/healthz", "/metrics"];
     public string? SnapshotUri { get; set; }
     public string? PermissionSyncUri { get; set; }
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (!string.IsNullOrWhiteSpace(JwksUri) &&
+            (!Uri.TryCreate(JwksUri, UriKind.Absolute, out Uri? jwksUri) ||
+             (!jwksUri.Scheme.Equals(Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) &&
+              !jwksUri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))))
+        {
+            yield return new ValidationResult(
+                $"JwksUri '{JwksUri}' must be a valid absolute HTTP or HTTPS URI when configured.",
+                [nameof(JwksUri)]);
+        }
+    }
 }
 
 /// <summary>

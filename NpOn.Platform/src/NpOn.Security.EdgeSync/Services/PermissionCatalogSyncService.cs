@@ -12,11 +12,12 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NpOn.Security.Jwt.Attributes;
 using NpOn.Security.Jwt.Options;
+using NpOn.Security.Jwt.Services;
 
-namespace NpOn.Security.Jwt.Services;
+namespace NpOn.Security.EdgeSync.Services;
 
 /// <summary>
-/// Default HTTP <see cref="IPermissionCatalogSyncTransport"/> posting the host's canonical
+/// Optional HTTP <see cref="IPermissionCatalogSyncTransport"/> posting the host's canonical
 /// sorted permission catalog batch to <see cref="EdgeSecurityOptions.PermissionSyncUri"/>.
 /// </summary>
 public sealed class HttpPermissionCatalogSyncTransport(
@@ -71,14 +72,18 @@ public sealed class HttpPermissionCatalogSyncTransport(
 
 /// <summary>
 /// Scans MVC controllers and <see cref="ServiceContractAttribute"/> gRPC services for
-/// <see cref="PermissionControllerAttribute"/> + <see cref="PermissionRequiredAttribute"/>,
-/// builds canonically sorted entries using <see cref="PermissionControllerCodeFormatter"/>,
-/// and computes a deterministic RFC 4122 v5 UUID <c>version_id</c> from the SHA-256 content hash.
+/// <see cref="PermissionControllerAttribute"/> + optional <see cref="PermissionRequiredAttribute"/>,
+/// builds canonically sorted entries using <see cref="PermissionControllerCodeFormatter"/>
+/// (honoring explicit host-agnostic <see cref="PermissionControllerAttribute.Code"/> and
+/// <see cref="OperationContractAttribute.Name"/>), and computes a deterministic RFC 4122 v5 UUID
+/// <c>version_id</c> from the SHA-256 content hash.
 /// </summary>
 public sealed class PermissionCatalogSyncService(
     IPermissionCatalogSyncTransport? transport = null,
     ILogger<PermissionCatalogSyncService>? logger = null)
 {
+    private const string InterServiceOnlyAttributeName = "InterServiceOnlyAttribute";
+
     private readonly ILogger<PermissionCatalogSyncService> _logger =
         logger ?? NullLogger<PermissionCatalogSyncService>.Instance;
 
@@ -107,9 +112,6 @@ public sealed class PermissionCatalogSyncService(
             foreach (Type type in GetLoadableTypes(assembly))
             {
                 if (!type.IsClass || type.IsAbstract)
-                    continue;
-
-                if (HasSkipMarker(type))
                     continue;
 
                 bool isMvcController = IsMvcController(type);
@@ -216,10 +218,19 @@ public sealed class PermissionCatalogSyncService(
         Type[] serviceContracts,
         Dictionary<string, PermissionCatalogEntry> entriesByCode)
     {
+        bool classSkipped = HasSkipMarker(serviceType);
+        PermissionControllerAttribute? classPermCtrl =
+            serviceType.GetCustomAttribute<PermissionControllerAttribute>(inherit: true);
+        PermissionRequiredAttribute? classPermReq =
+            serviceType.GetCustomAttribute<PermissionRequiredAttribute>(inherit: true);
+
         foreach (Type iface in serviceContracts)
         {
-            if (HasSkipMarker(iface))
-                continue;
+            bool ifaceSkipped = HasSkipMarker(iface);
+            PermissionControllerAttribute? ifacePermCtrl =
+                iface.GetCustomAttribute<PermissionControllerAttribute>(inherit: true);
+            PermissionRequiredAttribute? ifacePermReq =
+                iface.GetCustomAttribute<PermissionRequiredAttribute>(inherit: true);
 
             InterfaceMapping map = serviceType.GetInterfaceMap(iface);
             for (int i = 0; i < map.InterfaceMethods.Length; i++)
@@ -227,38 +238,53 @@ public sealed class PermissionCatalogSyncService(
                 MethodInfo ifaceMethod = map.InterfaceMethods[i];
                 MethodInfo targetMethod = map.TargetMethods[i];
 
-                if (ifaceMethod.GetCustomAttribute<OperationContractAttribute>(inherit: true) is null)
+                OperationContractAttribute? opContract = ifaceMethod.GetCustomAttribute<OperationContractAttribute>(inherit: true);
+                if (opContract is null)
                     continue;
 
                 if (HasSkipMarker(targetMethod) || HasSkipMarker(ifaceMethod))
                     continue;
 
-                PermissionControllerAttribute? permCtrl =
+                PermissionControllerAttribute? methodPermCtrl =
                     targetMethod.GetCustomAttribute<PermissionControllerAttribute>(inherit: true)
-                    ?? serviceType.GetCustomAttribute<PermissionControllerAttribute>(inherit: true)
-                    ?? ifaceMethod.GetCustomAttribute<PermissionControllerAttribute>(inherit: true)
-                    ?? iface.GetCustomAttribute<PermissionControllerAttribute>(inherit: true);
+                    ?? ifaceMethod.GetCustomAttribute<PermissionControllerAttribute>(inherit: true);
+                PermissionRequiredAttribute? methodPermReq =
+                    targetMethod.GetCustomAttribute<PermissionRequiredAttribute>(inherit: true)
+                    ?? ifaceMethod.GetCustomAttribute<PermissionRequiredAttribute>(inherit: true);
 
+                // Method-level [PermissionController] / [PermissionRequired] overrides class-level [AllowAnonymous]/[InterServiceOnly].
+                bool hasMethodPermissionOverride = methodPermCtrl is not null || methodPermReq is not null;
+                if ((classSkipped || ifaceSkipped) && !hasMethodPermissionOverride)
+                    continue;
+
+                PermissionControllerAttribute? permCtrl = methodPermCtrl ?? classPermCtrl ?? ifacePermCtrl;
                 if (permCtrl is null)
                     continue;
 
-                PermissionRequiredAttribute? permReq =
-                    targetMethod.GetCustomAttribute<PermissionRequiredAttribute>(inherit: true)
-                    ?? serviceType.GetCustomAttribute<PermissionRequiredAttribute>(inherit: true)
-                    ?? ifaceMethod.GetCustomAttribute<PermissionRequiredAttribute>(inherit: true)
-                    ?? iface.GetCustomAttribute<PermissionRequiredAttribute>(inherit: true);
+                PermissionRequiredAttribute? permReq = methodPermReq ?? classPermReq ?? ifacePermReq;
+                long requiredMask = permReq?.PermissionMask ?? 0L;
+
+                // Reconciled rule: only catalog-sync endpoints with a non-zero permission mask or explicit logical Code.
+                if (!HasCatalogablePermissionPolicy(permCtrl, requiredMask))
+                    continue;
+
+                string operationName = PermissionControllerCodeFormatter.ResolveGrpcOperationName(
+                    opContract.Name,
+                    targetMethod,
+                    ifaceMethod);
 
                 string code = PermissionControllerCodeFormatter.Format(
+                    permCtrl,
                     hostCode,
                     PermissionControllerCodeFormatter.FormatControllerOrServiceName(serviceType),
-                    targetMethod.Name);
+                    operationName);
 
                 entriesByCode[code] = new PermissionCatalogEntry
                 {
                     HostCode = hostCode,
                     Code = code,
                     Permission = permCtrl.PermissionMask,
-                    RequiredPermission = permReq?.PermissionMask ?? 0L,
+                    RequiredPermission = requiredMask,
                     Description = permReq?.Description
                 };
             }
@@ -270,6 +296,11 @@ public sealed class PermissionCatalogSyncService(
         string hostCode,
         Dictionary<string, PermissionCatalogEntry> entriesByCode)
     {
+        bool classSkipped = HasSkipMarker(controllerType);
+        PermissionControllerAttribute? classPermCtrl =
+            controllerType.GetCustomAttribute<PermissionControllerAttribute>(inherit: true);
+        PermissionRequiredAttribute? classPermReq =
+            controllerType.GetCustomAttribute<PermissionRequiredAttribute>(inherit: true);
         string controllerSegment = PermissionControllerCodeFormatter.FormatControllerOrServiceName(controllerType);
 
         foreach (MethodInfo method in controllerType.GetMethods(BindingFlags.Public | BindingFlags.Instance))
@@ -290,30 +321,40 @@ public sealed class PermissionCatalogSyncService(
             if (HasSkipMarker(method))
                 continue;
 
-            PermissionControllerAttribute? permCtrl =
-                method.GetCustomAttribute<PermissionControllerAttribute>(inherit: true)
-                ?? controllerType.GetCustomAttribute<PermissionControllerAttribute>(inherit: true);
+            PermissionControllerAttribute? methodPermCtrl =
+                method.GetCustomAttribute<PermissionControllerAttribute>(inherit: true);
+            PermissionRequiredAttribute? methodPermReq =
+                method.GetCustomAttribute<PermissionRequiredAttribute>(inherit: true);
 
+            if (classSkipped && methodPermCtrl is null && methodPermReq is null)
+                continue;
+
+            PermissionControllerAttribute? permCtrl = methodPermCtrl ?? classPermCtrl;
             if (permCtrl is null)
                 continue;
 
-            PermissionRequiredAttribute? permReq =
-                method.GetCustomAttribute<PermissionRequiredAttribute>(inherit: true)
-                ?? controllerType.GetCustomAttribute<PermissionRequiredAttribute>(inherit: true);
+            PermissionRequiredAttribute? permReq = methodPermReq ?? classPermReq;
+            long requiredMask = permReq?.PermissionMask ?? 0L;
+
+            if (!HasCatalogablePermissionPolicy(permCtrl, requiredMask))
+                continue;
 
             string actionName = method.GetCustomAttribute<ActionNameAttribute>(inherit: true)?.Name ?? method.Name;
-            string code = PermissionControllerCodeFormatter.Format(hostCode, controllerSegment, actionName);
+            string code = PermissionControllerCodeFormatter.Format(permCtrl, hostCode, controllerSegment, actionName);
 
             entriesByCode[code] = new PermissionCatalogEntry
             {
                 HostCode = hostCode,
                 Code = code,
                 Permission = permCtrl.PermissionMask,
-                RequiredPermission = permReq?.PermissionMask ?? 0L,
+                RequiredPermission = requiredMask,
                 Description = permReq?.Description
             };
         }
     }
+
+    private static bool HasCatalogablePermissionPolicy(PermissionControllerAttribute permCtrl, long requiredMask)
+        => permCtrl.PermissionMask != 0L || requiredMask != 0L || !string.IsNullOrWhiteSpace(permCtrl.Code);
 
     private static bool IsMvcController(Type type) =>
         typeof(ControllerBase).IsAssignableFrom(type) ||
@@ -322,7 +363,8 @@ public sealed class PermissionCatalogSyncService(
 
     private static bool HasSkipMarker(MemberInfo member) =>
         member.GetCustomAttributes(inherit: true)
-            .Any(static a => a is IAllowAnonymous || a is InterServiceOnlyAttribute);
+            .Any(static a => a is IAllowAnonymous ||
+                             string.Equals(a.GetType().Name, InterServiceOnlyAttributeName, StringComparison.Ordinal));
 
     private static IEnumerable<Type> GetLoadableTypes(Assembly assembly)
     {

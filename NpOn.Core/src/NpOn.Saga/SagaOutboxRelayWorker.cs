@@ -68,6 +68,7 @@ public sealed class SagaOutboxRelayWorker : BackgroundService
     private const int MinPollIntervalMs = 50;
     private const int MaxBackoffDelayMs = 10_000;
     private const int MaxBackoffShift = 6;
+    private const double BackoffJitterRatio = 0.20d;
 
     private readonly ISagaOutboxStore? _outboxStore;
     private readonly ISagaOutboxTransport? _transport;
@@ -77,6 +78,8 @@ public sealed class SagaOutboxRelayWorker : BackgroundService
     private readonly ILogger<SagaOutboxRelayWorker>? _logger;
     private readonly ISagaTelemetryObserver? _telemetryObserver;
     private readonly ConcurrentDictionary<string, string> _returnedMessages = new(StringComparer.Ordinal);
+
+    internal Func<double> JitterSampleProvider { get; init; } = static () => Random.Shared.NextDouble();
 
     private volatile bool _topologyDeclared;
     private DateTime _lastStaleRecoveryUtc = DateTime.MinValue;
@@ -170,7 +173,7 @@ public sealed class SagaOutboxRelayWorker : BackgroundService
             }
 
             int delayMs = cycleFailed
-                ? ComputeBackoffDelayMs(_options.PollIntervalMs, consecutiveFailures)
+                ? ComputeBackoffDelayMs(_options.PollIntervalMs, consecutiveFailures, JitterSampleProvider())
                 : Math.Max(MinPollIntervalMs, _options.PollIntervalMs);
 
             try
@@ -185,6 +188,9 @@ public sealed class SagaOutboxRelayWorker : BackgroundService
     }
 
     internal static int ComputeBackoffDelayMs(int pollIntervalMs, int consecutiveFailures)
+        => ComputeBackoffDelayMs(pollIntervalMs, consecutiveFailures, Random.Shared.NextDouble());
+
+    internal static int ComputeBackoffDelayMs(int pollIntervalMs, int consecutiveFailures, double jitterSample)
     {
         int basePollMs = Math.Max(MinPollIntervalMs, pollIntervalMs);
         if (consecutiveFailures <= 0)
@@ -192,7 +198,14 @@ public sealed class SagaOutboxRelayWorker : BackgroundService
 
         int shift = Math.Min(consecutiveFailures, MaxBackoffShift);
         long scaled = (long)basePollMs * (1L << shift);
-        return (int)Math.Min(scaled, MaxBackoffDelayMs);
+        int cappedBase = (int)Math.Min(scaled, MaxBackoffDelayMs);
+
+        // Apply bounded ±20% jitter so multiple replicas do not synchronize retry storms
+        // while never dropping below basePollMs or exceeding MaxBackoffDelayMs.
+        double clampedSample = Math.Clamp(jitterSample, 0.0d, 1.0d);
+        double factor = 1.0d + ((clampedSample * 2.0d) - 1.0d) * BackoffJitterRatio;
+        int jittered = (int)Math.Round(cappedBase * factor, MidpointRounding.AwayFromZero);
+        return Math.Clamp(jittered, basePollMs, MaxBackoffDelayMs);
     }
 
     public async Task<int> RecoverStaleClaimsAsync(CancellationToken cancellationToken = default)

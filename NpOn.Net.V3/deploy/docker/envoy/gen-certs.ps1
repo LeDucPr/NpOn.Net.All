@@ -91,15 +91,17 @@ subjectAltName=$($sanParts -join ",")
         }
 
         if ($Target -eq "all" -or $Target -eq "docker") {
+            Issue-MeshSvid -FilePrefix "envoy-edge" -ServiceAccount "envoy-edge" -Ns $Namespace -ExtraDns @("npon-v3-envoy-edge")
             Issue-MeshSvid -FilePrefix "sso" -ServiceAccount "sso" -Ns $Namespace -ExtraDns @("envoy-sso")
             Issue-MeshSvid -FilePrefix "accountservice" -ServiceAccount "accountservice" -Ns $Namespace -ExtraDns @("envoy-account")
             Issue-MeshSvid -FilePrefix "trackerservice" -ServiceAccount "trackerservice" -Ns $Namespace -ExtraDns @("envoy-tracker")
         }
 
         if ($Target -eq "all" -or $Target -eq "k8s") {
-            Issue-MeshSvid -FilePrefix "k8s-sso-controller" -ServiceAccount "sso-controller" -Ns $K8sNamespace -ExtraDns @("sso-controller.$K8sNamespace.svc.cluster.local")
-            Issue-MeshSvid -FilePrefix "k8s-account-service" -ServiceAccount "account-service" -Ns $K8sNamespace -ExtraDns @("account-service.$K8sNamespace.svc.cluster.local")
-            Issue-MeshSvid -FilePrefix "k8s-tracker-service" -ServiceAccount "tracker-service" -Ns $K8sNamespace -ExtraDns @("tracker-service.$K8sNamespace.svc.cluster.local")
+            Issue-MeshSvid -FilePrefix "k8s-envoy-edge-gateway" -ServiceAccount "envoy-edge-gateway" -Ns $K8sNamespace -ExtraDns @("envoy-edge-gateway.$K8sNamespace.svc.cluster.local", "envoy-edge")
+            Issue-MeshSvid -FilePrefix "k8s-sso-controller" -ServiceAccount "sso-controller" -Ns $K8sNamespace -ExtraDns @("sso-controller.$K8sNamespace.svc.cluster.local", "sso-controller-headless", "sso-controller-headless.$K8sNamespace.svc.cluster.local")
+            Issue-MeshSvid -FilePrefix "k8s-account-service" -ServiceAccount "account-service" -Ns $K8sNamespace -ExtraDns @("account-service.$K8sNamespace.svc.cluster.local", "account-service-headless", "account-service-headless.$K8sNamespace.svc.cluster.local")
+            Issue-MeshSvid -FilePrefix "k8s-tracker-service" -ServiceAccount "tracker-service" -Ns $K8sNamespace -ExtraDns @("tracker-service.$K8sNamespace.svc.cluster.local", "tracker-service-headless", "tracker-service-headless.$K8sNamespace.svc.cluster.local")
         }
     }
     finally {

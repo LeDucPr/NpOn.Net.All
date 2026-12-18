@@ -9,10 +9,15 @@ namespace NpOn.Security.Jwt.Services;
 
 /// <summary>
 /// Provides asymmetric JWKS signing keys with single-flight coalesced refresh,
-/// rotation overlap retention, and last-known-good preservation during outages.
+/// rotation overlap retention, cooldown storm protection, and last-known-good preservation during outages.
 /// </summary>
 public interface IJwksKeyProvider
 {
+    /// <summary>
+    /// Allocation-free check indicating whether at least one unexpired signing key is currently cached.
+    /// </summary>
+    bool HasCachedSigningKeys => false;
+
     ValueTask<IReadOnlyCollection<SecurityKey>> GetSigningKeysAsync(
         string? kid = null,
         CancellationToken cancellationToken = default);
@@ -24,7 +29,7 @@ public interface IJwksKeyProvider
 
 public sealed class JwksKeyProvider : IJwksKeyProvider, IDisposable
 {
-    private sealed record RetainedKeyEntry(SecurityKey Key, DateTimeOffset RetainUntilUtc);
+    private sealed record RetainedKeyEntry(SecurityKey Key, long RetainUntilUtcTicks);
 
     private readonly IOptionsMonitor<EdgeSecurityOptions>? _optionsMonitor;
     private readonly EdgeSecurityOptions _fallbackOptions;
@@ -34,10 +39,14 @@ public sealed class JwksKeyProvider : IJwksKeyProvider, IDisposable
 
     private readonly ConcurrentDictionary<string, RetainedKeyEntry> _keys = new(StringComparer.Ordinal);
     private readonly Lock _flightLock = new();
+    private readonly Lock _keyMutationLock = new();
     private Task<IReadOnlyCollection<SecurityKey>>? _inflightRefresh;
 
-    private DateTimeOffset _lastSuccessUtc = DateTimeOffset.MinValue;
-    private DateTimeOffset _lastAttemptUtc = DateTimeOffset.MinValue;
+    private RetainedKeyEntry[] _retainedSnapshot = [];
+    private SecurityKey[] _activeKeysCache = [];
+    private long _earliestRetainExpiryUtcTicks = long.MaxValue;
+    private long _lastSuccessUtcTicks;
+    private long _lastAttemptUtcTicks;
 
     public JwksKeyProvider(
         IOptionsMonitor<EdgeSecurityOptions>? optionsMonitor = null,
@@ -63,6 +72,28 @@ public sealed class JwksKeyProvider : IJwksKeyProvider, IDisposable
         }
     }
 
+    public bool HasCachedSigningKeys
+    {
+        get
+        {
+            RetainedKeyEntry[] entries = Volatile.Read(ref _retainedSnapshot);
+            if (entries.Length == 0)
+                return false;
+
+            long nowTicks = DateTimeOffset.UtcNow.UtcTicks;
+            if (nowTicks < Volatile.Read(ref _earliestRetainExpiryUtcTicks))
+                return true;
+
+            for (int i = 0; i < entries.Length; i++)
+            {
+                if (entries[i].RetainUntilUtcTicks > nowTicks)
+                    return true;
+            }
+
+            return false;
+        }
+    }
+
     public IReadOnlyCollection<SecurityKey> GetSigningKeys(string? kid = null)
     {
         return GetSigningKeysAsync(kid, CancellationToken.None).AsTask().GetAwaiter().GetResult();
@@ -74,16 +105,40 @@ public sealed class JwksKeyProvider : IJwksKeyProvider, IDisposable
     {
         EdgeSecurityOptions opts = _optionsMonitor?.CurrentValue ?? _fallbackOptions;
         DateTimeOffset nowUtc = DateTimeOffset.UtcNow;
+        long nowTicks = nowUtc.UtcTicks;
 
-        bool hasKeys = !_keys.IsEmpty;
-        bool cacheExpired = nowUtc - _lastSuccessUtc >= TimeSpan.FromSeconds(Math.Max(5, opts.JwksRefreshIntervalSeconds));
+        bool hasKeys = HasCachedSigningKeys;
+        long lastSuccessTicks = Volatile.Read(ref _lastSuccessUtcTicks);
+        long lastAttemptTicks = Volatile.Read(ref _lastAttemptUtcTicks);
+
+        bool cacheExpired = lastSuccessTicks == 0 ||
+                            nowTicks - lastSuccessTicks >= TimeSpan.FromSeconds(Math.Max(5, opts.JwksRefreshIntervalSeconds)).Ticks;
         bool unknownKid = !string.IsNullOrWhiteSpace(kid) && !_keys.ContainsKey(kid);
-        bool cooldownElapsed = nowUtc - _lastAttemptUtc >= TimeSpan.FromSeconds(Math.Max(1, opts.JwksRefreshCooldownSeconds));
+        bool cooldownElapsed = lastAttemptTicks == 0 ||
+                               nowTicks - lastAttemptTicks >= TimeSpan.FromSeconds(Math.Max(1, opts.JwksRefreshCooldownSeconds)).Ticks;
 
-        if (!hasKeys || cacheExpired || (unknownKid && cooldownElapsed))
+        if (!hasKeys)
         {
-            Task<IReadOnlyCollection<SecurityKey>> refreshTask = GetOrStartSingleFlightRefresh(opts, cancellationToken);
-            if (!hasKeys || unknownKid)
+            Task<IReadOnlyCollection<SecurityKey>>? inflight = TryJoinOrStartRefresh(
+                opts,
+                allowStart: cooldownElapsed,
+                cancellationToken);
+
+            if (inflight is not null)
+            {
+                return new ValueTask<IReadOnlyCollection<SecurityKey>>(inflight);
+            }
+
+            return ValueTask.FromResult<IReadOnlyCollection<SecurityKey>>(Array.Empty<SecurityKey>());
+        }
+
+        if ((cacheExpired || unknownKid) && cooldownElapsed)
+        {
+            Task<IReadOnlyCollection<SecurityKey>>? refreshTask = TryJoinOrStartRefresh(
+                opts,
+                allowStart: true,
+                cancellationToken);
+            if (unknownKid && refreshTask is not null)
             {
                 return new ValueTask<IReadOnlyCollection<SecurityKey>>(refreshTask);
             }
@@ -96,11 +151,18 @@ public sealed class JwksKeyProvider : IJwksKeyProvider, IDisposable
     {
         ArgumentNullException.ThrowIfNull(keys);
         EdgeSecurityOptions opts = _optionsMonitor?.CurrentValue ?? _fallbackOptions;
-        ApplyFetchedKeys(keys.ToList(), opts, DateTimeOffset.UtcNow);
+        DateTimeOffset nowUtc = DateTimeOffset.UtcNow;
+        SecurityKey[] keyArray = keys as SecurityKey[] ?? keys.ToArray();
+        ApplyFetchedKeys(keyArray, opts, nowUtc);
+        if (keyArray.Length > 0)
+        {
+            Interlocked.Exchange(ref _lastSuccessUtcTicks, nowUtc.UtcTicks);
+        }
     }
 
-    private Task<IReadOnlyCollection<SecurityKey>> GetOrStartSingleFlightRefresh(
+    private Task<IReadOnlyCollection<SecurityKey>>? TryJoinOrStartRefresh(
         EdgeSecurityOptions opts,
+        bool allowStart,
         CancellationToken cancellationToken)
     {
         lock (_flightLock)
@@ -110,6 +172,21 @@ public sealed class JwksKeyProvider : IJwksKeyProvider, IDisposable
                 return _inflightRefresh;
             }
 
+            if (!allowStart)
+            {
+                return null;
+            }
+
+            // Re-check cooldown inside the single-flight lock so concurrent cold-start callers cannot bypass it.
+            long nowTicks = DateTimeOffset.UtcNow.UtcTicks;
+            long lastAttemptTicks = Volatile.Read(ref _lastAttemptUtcTicks);
+            long cooldownTicks = TimeSpan.FromSeconds(Math.Max(1, opts.JwksRefreshCooldownSeconds)).Ticks;
+            if (lastAttemptTicks != 0 && nowTicks - lastAttemptTicks < cooldownTicks)
+            {
+                return null;
+            }
+
+            Interlocked.Exchange(ref _lastAttemptUtcTicks, nowTicks);
             _inflightRefresh = RefreshFromJwksUriAsync(opts, cancellationToken);
             return _inflightRefresh;
         }
@@ -120,7 +197,6 @@ public sealed class JwksKeyProvider : IJwksKeyProvider, IDisposable
         CancellationToken cancellationToken)
     {
         DateTimeOffset nowUtc = DateTimeOffset.UtcNow;
-        _lastAttemptUtc = nowUtc;
 
         try
         {
@@ -147,8 +223,9 @@ public sealed class JwksKeyProvider : IJwksKeyProvider, IDisposable
 
             if (signingKeys.Count > 0)
             {
-                ApplyFetchedKeys(signingKeys.ToArray(), opts, DateTimeOffset.UtcNow);
-                _lastSuccessUtc = DateTimeOffset.UtcNow;
+                DateTimeOffset completedUtc = DateTimeOffset.UtcNow;
+                ApplyFetchedKeys(signingKeys.ToArray(), opts, completedUtc);
+                Interlocked.Exchange(ref _lastSuccessUtcTicks, completedUtc.UtcTicks);
             }
             else
             {
@@ -171,47 +248,81 @@ public sealed class JwksKeyProvider : IJwksKeyProvider, IDisposable
         if (fetchedKeys.Count == 0)
             return;
 
-        var fetchedKids = new HashSet<string>(StringComparer.Ordinal);
-        foreach (SecurityKey key in fetchedKeys)
+        lock (_keyMutationLock)
         {
-            string keyId = ResolveKeyIdentifier(key);
-            fetchedKids.Add(keyId);
-            _keys[keyId] = new RetainedKeyEntry(key, DateTimeOffset.MaxValue);
-        }
-
-        TimeSpan overlapWindow = TimeSpan.FromSeconds(Math.Max(60, opts.KeyOverlapRetentionSeconds));
-        foreach (KeyValuePair<string, RetainedKeyEntry> existing in _keys)
-        {
-            if (fetchedKids.Contains(existing.Key))
-                continue;
-
-            if (existing.Value.RetainUntilUtc == DateTimeOffset.MaxValue)
+            var fetchedKids = new HashSet<string>(StringComparer.Ordinal);
+            foreach (SecurityKey key in fetchedKeys)
             {
-                _keys[existing.Key] = existing.Value with { RetainUntilUtc = nowUtc.Add(overlapWindow) };
+                string keyId = ResolveKeyIdentifier(key);
+                fetchedKids.Add(keyId);
+                _keys[keyId] = new RetainedKeyEntry(key, long.MaxValue);
             }
-            else if (existing.Value.RetainUntilUtc <= nowUtc)
+
+            long nowTicks = nowUtc.UtcTicks;
+            long retainUntilTicks = nowUtc.AddSeconds(Math.Max(60, opts.KeyOverlapRetentionSeconds)).UtcTicks;
+
+            foreach (KeyValuePair<string, RetainedKeyEntry> existing in _keys)
             {
-                _keys.TryRemove(existing.Key, out _);
+                if (fetchedKids.Contains(existing.Key))
+                    continue;
+
+                if (existing.Value.RetainUntilUtcTicks == long.MaxValue)
+                {
+                    _keys[existing.Key] = existing.Value with { RetainUntilUtcTicks = retainUntilTicks };
+                }
+                else if (existing.Value.RetainUntilUtcTicks <= nowTicks)
+                {
+                    _keys.TryRemove(existing.Key, out _);
+                }
             }
+
+            RebuildActiveSnapshotsLocked(nowTicks);
         }
     }
 
     private IReadOnlyCollection<SecurityKey> SnapshotActiveKeys(DateTimeOffset nowUtc)
     {
-        var active = new List<SecurityKey>(_keys.Count);
+        long nowTicks = nowUtc.UtcTicks;
+        if (nowTicks < Volatile.Read(ref _earliestRetainExpiryUtcTicks))
+        {
+            return Volatile.Read(ref _activeKeysCache);
+        }
+
+        lock (_keyMutationLock)
+        {
+            foreach (KeyValuePair<string, RetainedKeyEntry> kvp in _keys)
+            {
+                if (kvp.Value.RetainUntilUtcTicks <= nowTicks)
+                {
+                    _keys.TryRemove(kvp.Key, out _);
+                }
+            }
+
+            RebuildActiveSnapshotsLocked(nowTicks);
+            return _activeKeysCache;
+        }
+    }
+
+    private void RebuildActiveSnapshotsLocked(long nowTicks)
+    {
+        var entries = new List<RetainedKeyEntry>(_keys.Count);
+        var keys = new List<SecurityKey>(_keys.Count);
+        long earliestExpiry = long.MaxValue;
+
         foreach (KeyValuePair<string, RetainedKeyEntry> kvp in _keys)
         {
-            if (kvp.Value.RetainUntilUtc > nowUtc)
+            if (kvp.Value.RetainUntilUtcTicks > nowTicks)
             {
-                active.Add(kvp.Value.Key);
-            }
-            else
-            {
-                _keys.TryRemove(kvp.Key, out _);
+                entries.Add(kvp.Value);
+                keys.Add(kvp.Value.Key);
+                if (kvp.Value.RetainUntilUtcTicks < earliestExpiry)
+                    earliestExpiry = kvp.Value.RetainUntilUtcTicks;
             }
         }
 
-        return active;
+        Volatile.Write(ref _retainedSnapshot, entries.ToArray());
+        Volatile.Write(ref _activeKeysCache, keys.ToArray());
+        Volatile.Write(ref _earliestRetainExpiryUtcTicks, earliestExpiry);
     }
 
     private static string ResolveKeyIdentifier(SecurityKey key)

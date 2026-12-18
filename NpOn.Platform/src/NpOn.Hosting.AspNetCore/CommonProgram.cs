@@ -120,9 +120,15 @@ public abstract class CommonProgram
 
         services.AddOptions<InterServiceAuthOptions>()
             .BindConfiguration(InterServiceAuthOptions.SectionName)
+            .PostConfigure<IOptions<HostingAppOptions>>((authOpts, appOpts) =>
+            {
+                if (string.IsNullOrWhiteSpace(authOpts.ServiceName) && !string.IsNullOrWhiteSpace(appOpts.Value.Name))
+                    authOpts.ServiceName = appOpts.Value.Name.Trim();
+            })
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
+        services.AddHealthChecks();
         services.AddHttpContextAccessor();
         services.AddNpOnLogging(_configuration, _hostEnvironment);
 

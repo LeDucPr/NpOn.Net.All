@@ -5,6 +5,7 @@ MODE="docker"
 OVERLAY="local-dev"
 WITH_INFRA=false
 NO_BUILD=false
+WITH_ENVOY=false
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -24,6 +25,10 @@ while [[ $# -gt 0 ]]; do
       NO_BUILD=true
       shift
       ;;
+    --envoy)
+      WITH_ENVOY=true
+      shift
+      ;;
     *)
       echo "Unknown option: $1" >&2
       exit 1
@@ -32,9 +37,9 @@ while [[ $# -gt 0 ]]; do
 done
 
 case "${OVERLAY}" in
-  local-dev|optional-providers|envoy-mesh|prod|kafka-redpanda) ;;
+  local-dev|optional-providers|envoy-mesh|prod|prod-envoy-mesh|kafka-redpanda) ;;
   *)
-    echo "Unsupported overlay '${OVERLAY}'. Expected: local-dev|optional-providers|envoy-mesh|prod|kafka-redpanda" >&2
+    echo "Unsupported overlay '${OVERLAY}'. Expected: local-dev|optional-providers|envoy-mesh|prod|prod-envoy-mesh|kafka-redpanda" >&2
     exit 1
     ;;
 esac
@@ -45,6 +50,11 @@ ALL_ROOT="$(cd -- "${V3_ROOT}/.." && pwd)"
 DOCKER_DIR="${V3_ROOT}/deploy/docker"
 K8S_OVERLAY_DIR="${V3_ROOT}/deploy/kubernetes/overlays/${OVERLAY}"
 LOCAL_FEED_DIR="${ALL_ROOT}/.npon/packages"
+RESOLVED_LOCAL_FEED=""
+IS_MONOREPO=false
+if [[ -d "${ALL_ROOT}/NpOn.Core" && -d "${ALL_ROOT}/NpOn.Core.Infras" && -d "${ALL_ROOT}/NpOn.Platform" && -f "${ALL_ROOT}/scripts/pack-feed.sh" ]]; then
+  IS_MONOREPO=true
+fi
 
 compute_sha256_file() {
   local f="$1"
@@ -58,9 +68,13 @@ compute_sha256_file() {
 }
 
 compute_upstream_content_hash8() {
+  local build_cfg="${1:-Release}"
   local tmp_manifest
   tmp_manifest="$(mktemp)"
   trap 'rm -f "${tmp_manifest}"' RETURN
+
+  # Must match scripts/pack-feed.sh manifest format (configuration + non-test source files + README.md).
+  printf 'configuration:%s\n' "${build_cfg}" >> "${tmp_manifest}"
 
   (
     cd "${ALL_ROOT}"
@@ -68,8 +82,8 @@ compute_upstream_content_hash8() {
     for repo in NpOn.Core NpOn.Core.Infras NpOn.Platform; do
       if [[ -d "${repo}" ]]; then
         find "${repo}" \
-          \( -name bin -o -name obj -o -name .git \) -prune -o \
-          -type f \( -name '*.cs' -o -name '*.csproj' -o -name '*.props' -o -name '*.targets' -o -name '*.slnx' -o -name '*.sql' \) -print
+          \( -name bin -o -name obj -o -name .git -o -name tests \) -prune -o \
+          -type f \( -name '*.cs' -o -name '*.csproj' -o -name '*.props' -o -name '*.targets' -o -name '*.slnx' -o -name '*.sql' -o -name 'README.md' \) -print
       fi
     done | LC_ALL=C sort | while IFS= read -r file; do
       local fhash
@@ -83,27 +97,39 @@ compute_upstream_content_hash8() {
   printf '%s' "${total_hash:0:8}"
 }
 
-ensure_local_nuget_feed() {
-  local expected_sha8 expected_ver marker_path current_ver=""
-  expected_sha8="$(compute_upstream_content_hash8)"
-  expected_ver="3.0.0-dev.${expected_sha8}"
-  marker_path="${LOCAL_FEED_DIR}/.npon-feed-version"
-  if [[ -f "${marker_path}" ]]; then
-    current_ver="$(tr -d '[:space:]' < "${marker_path}")"
-  fi
+resolve_nuget_feed() {
+  if [[ "${IS_MONOREPO}" == "true" ]]; then
+    local expected_sha8 expected_ver marker_path current_ver=""
+    expected_sha8="$(compute_upstream_content_hash8 Release)"
+    expected_ver="3.0.0-dev.${expected_sha8}"
+    marker_path="${LOCAL_FEED_DIR}/.npon-feed-version"
+    if [[ -f "${marker_path}" ]]; then
+      current_ver="$(tr -d '[:space:]' < "${marker_path}")"
+    fi
 
-  if [[ "${current_ver}" == "${expected_ver}" ]]; then
-    echo "[dev-up] Local NuGet feed up-to-date (${current_ver})."
+    if [[ "${current_ver}" == "${expected_ver}" ]]; then
+      echo "[dev-up] Monorepo local NuGet feed up-to-date (${current_ver})."
+    else
+      echo "[dev-up] Packing monorepo local NuGet feed (${expected_ver}, previous='${current_ver}')..."
+      bash "${ALL_ROOT}/scripts/pack-feed.sh" --configuration Release --feed "${LOCAL_FEED_DIR}" --version "${expected_ver}"
+    fi
+    RESOLVED_LOCAL_FEED="${LOCAL_FEED_DIR}"
+    export NPON_LOCAL_FEED="${RESOLVED_LOCAL_FEED}"
     return
   fi
 
-  if [[ ! -f "${ALL_ROOT}/scripts/pack-feed.sh" ]]; then
-    echo "Missing pack-feed.sh at ${ALL_ROOT}/scripts/pack-feed.sh (feed expected=${expected_ver}, current=${current_ver})" >&2
-    exit 1
+  if [[ -n "${NPON_LOCAL_FEED:-}" ]] && [[ -d "${NPON_LOCAL_FEED}" ]] && ls "${NPON_LOCAL_FEED}"/*.nupkg >/dev/null 2>&1; then
+    RESOLVED_LOCAL_FEED="${NPON_LOCAL_FEED}"
+    echo "[dev-up] Standalone mode: using local NuGet feed at ${RESOLVED_LOCAL_FEED}."
+    return
   fi
 
-  echo "[dev-up] Packing local NuGet feed (${expected_ver}, previous='${current_ver}')..."
-  bash "${ALL_ROOT}/scripts/pack-feed.sh" --configuration Release --feed "${LOCAL_FEED_DIR}" --version "${expected_ver}"
+  RESOLVED_LOCAL_FEED=""
+  if [[ -n "${NPON_NUGET_TOKEN:-}" ]]; then
+    echo "[dev-up] Standalone mode: using authenticated npon-github NuGet feed via BuildKit secret."
+  else
+    echo "[dev-up] Standalone mode: no sibling repos or NPON_LOCAL_FEED found; building against npon-github (set NPON_NUGET_TOKEN or NPON_LOCAL_FEED if private packages are required)."
+  fi
 }
 
 resolve_host_ip() {
@@ -187,7 +213,11 @@ cd "${V3_ROOT}"
 case "${MODE}" in
   down)
     if command -v docker >/dev/null 2>&1; then
-      docker compose --env-file "${DOCKER_ENV}" -f "${DOCKER_DIR}/compose.yaml" down || true
+      down_compose_files=("-f" "${DOCKER_DIR}/compose.yaml")
+      if [[ "${WITH_ENVOY}" == "true" ]]; then
+        down_compose_files+=("-f" "${DOCKER_DIR}/compose.envoy.yaml")
+      fi
+      docker compose --env-file "${DOCKER_ENV}" "${down_compose_files[@]}" down || true
     fi
     if command -v kubectl >/dev/null 2>&1; then
       kubectl delete -k "${K8S_OVERLAY_DIR}" --ignore-not-found=true || true
@@ -195,7 +225,11 @@ case "${MODE}" in
     ;;
   status)
     if command -v docker >/dev/null 2>&1; then
-      docker compose --env-file "${DOCKER_ENV}" -f "${DOCKER_DIR}/compose.yaml" ps || true
+      status_compose_files=("-f" "${DOCKER_DIR}/compose.yaml")
+      if [[ "${WITH_ENVOY}" == "true" ]]; then
+        status_compose_files+=("-f" "${DOCKER_DIR}/compose.envoy.yaml")
+      fi
+      docker compose --env-file "${DOCKER_ENV}" "${status_compose_files[@]}" ps || true
     fi
     if command -v kubectl >/dev/null 2>&1; then
       kubectl get pods,svc -n npon-apps || true
@@ -210,23 +244,54 @@ case "${MODE}" in
         fi
       done
     fi
+    envoy_compose_args=()
+    if [[ "${WITH_ENVOY}" == "true" ]]; then
+      ENVOY_DIR="${DOCKER_DIR}/envoy"
+      ENVOY_CERTS_DIR="${ENVOY_DIR}/certs"
+      if [[ ! -f "${ENVOY_CERTS_DIR}/envoy-edge.crt" || ! -f "${ENVOY_CERTS_DIR}/sso.crt" || ! -f "${ENVOY_CERTS_DIR}/accountservice.crt" || ! -f "${ENVOY_CERTS_DIR}/trackerservice.crt" ]]; then
+        bash "${ENVOY_DIR}/gen-certs.sh" --target docker
+      fi
+      envoy_compose_args=("-f" "${DOCKER_DIR}/compose.envoy.yaml")
+    fi
     if [[ "${NO_BUILD}" == "true" ]]; then
-      docker compose --env-file "${DOCKER_ENV}" -f "${DOCKER_DIR}/compose.yaml" up -d
+      docker compose --env-file "${DOCKER_ENV}" -f "${DOCKER_DIR}/compose.yaml" "${envoy_compose_args[@]}" up -d
     else
-      ensure_local_nuget_feed
+      resolve_nuget_feed
       bash "${SCRIPT_DIR}/build-query-catalogs.sh"
-      docker compose --env-file "${DOCKER_ENV}" -f "${DOCKER_DIR}/compose.yaml" up -d --build
+      compose_files=("-f" "${DOCKER_DIR}/compose.yaml")
+      if [[ -n "${RESOLVED_LOCAL_FEED}" ]]; then
+        compose_files+=("-f" "${DOCKER_DIR}/compose.local-feed.yaml")
+      elif [[ -n "${NPON_NUGET_TOKEN:-}" && -f "${DOCKER_DIR}/compose.github-feed.yaml" ]]; then
+        compose_files+=("-f" "${DOCKER_DIR}/compose.github-feed.yaml")
+      fi
+      if [[ ${#envoy_compose_args[@]} -gt 0 ]]; then
+        compose_files+=("${envoy_compose_args[@]}")
+      fi
+      DOCKER_BUILDKIT=1 docker compose --env-file "${DOCKER_ENV}" "${compose_files[@]}" up -d --build
     fi
     echo "[dev-up] Docker Compose stack started."
     ;;
   k3s)
     if [[ "${NO_BUILD}" != "true" ]]; then
-      ensure_local_nuget_feed
+      resolve_nuget_feed
       bash "${SCRIPT_DIR}/build-query-catalogs.sh"
 
-      docker build --build-context "npon-feed=${LOCAL_FEED_DIR}" -f "src/Services/Account/Service/NpOn.AccountService/Dockerfile" -t npon-v3-account:latest .
-      docker build --build-context "npon-feed=${LOCAL_FEED_DIR}" -f "src/Services/Tracker/Service/NpOn.TrackerService/Dockerfile" -t npon-v3-tracker:latest .
-      docker build --build-context "npon-feed=${LOCAL_FEED_DIR}" -f "src/Gateways/NpOn.SSO/Dockerfile" -t npon-v3-sso:latest .
+      docker_build_args=()
+      if [[ -n "${RESOLVED_LOCAL_FEED}" ]]; then
+        docker_build_args+=("--build-context" "npon-feed=${RESOLVED_LOCAL_FEED}")
+      elif [[ -n "${NPON_NUGET_TOKEN:-}" ]]; then
+        docker_build_args+=("--secret" "id=npon_nuget_token,env=NPON_NUGET_TOKEN")
+        if [[ -n "${NPON_NUGET_USER:-}" ]]; then
+          docker_build_args+=("--build-arg" "NPON_NUGET_USER=${NPON_NUGET_USER}")
+        fi
+        if [[ -n "${NUGET_SOURCE_URL:-}" ]]; then
+          docker_build_args+=("--build-arg" "NUGET_SOURCE_URL=${NUGET_SOURCE_URL}")
+        fi
+      fi
+
+      DOCKER_BUILDKIT=1 docker build "${docker_build_args[@]}" -f "src/Services/Account/Service/NpOn.AccountService/Dockerfile" -t npon-v3-account:latest .
+      DOCKER_BUILDKIT=1 docker build "${docker_build_args[@]}" -f "src/Services/Tracker/Service/NpOn.TrackerService/Dockerfile" -t npon-v3-tracker:latest .
+      DOCKER_BUILDKIT=1 docker build "${docker_build_args[@]}" -f "src/Gateways/NpOn.SSO/Dockerfile" -t npon-v3-sso:latest .
 
       if command -v k3s >/dev/null 2>&1; then
         for img in npon-v3-account:latest npon-v3-tracker:latest npon-v3-sso:latest; do
@@ -278,12 +343,16 @@ case "${MODE}" in
       "--from-literal=CLICKHOUSE_USER=${SECRETS_MAP[CLICKHOUSE_USER]}" \
       "--from-literal=CLICKHOUSE_PASSWORD=${SECRETS_MAP[CLICKHOUSE_PASSWORD]}"
 
-    if [[ "${OVERLAY}" == "envoy-mesh" ]]; then
+    if [[ "${OVERLAY}" == "envoy-mesh" || "${OVERLAY}" == "prod-envoy-mesh" ]]; then
       ENVOY_DIR="${V3_ROOT}/deploy/docker/envoy"
       ENVOY_CERTS_DIR="${ENVOY_DIR}/certs"
-      if [[ ! -f "${ENVOY_CERTS_DIR}/k8s-account-service.crt" ]]; then
+      if [[ ! -f "${ENVOY_CERTS_DIR}/k8s-account-service.crt" || ! -f "${ENVOY_CERTS_DIR}/k8s-envoy-edge-gateway.crt" ]]; then
         bash "${ENVOY_DIR}/gen-certs.sh" --target k8s
       fi
+      sync_k8s_secret_literals "npon-apps" "npon-mesh-certs-edge" \
+        "--from-file=ca.crt=${ENVOY_CERTS_DIR}/ca.crt" \
+        "--from-file=svid.crt=${ENVOY_CERTS_DIR}/k8s-envoy-edge-gateway.crt" \
+        "--from-file=svid.key=${ENVOY_CERTS_DIR}/k8s-envoy-edge-gateway.key"
       sync_k8s_secret_literals "npon-apps" "npon-mesh-certs-sso" \
         "--from-file=ca.crt=${ENVOY_CERTS_DIR}/ca.crt" \
         "--from-file=svid.crt=${ENVOY_CERTS_DIR}/k8s-sso-controller.crt" \

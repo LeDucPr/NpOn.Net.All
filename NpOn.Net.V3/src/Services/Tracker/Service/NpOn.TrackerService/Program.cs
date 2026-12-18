@@ -1,5 +1,4 @@
 using Common.Applications.ApplicationsExtensions.NpOn.ClickHouseAppExtUse;
-using Common.Applications.ApplicationsExtensions.NpOn.RedisAppExtUse;
 using Common.Extensions.NpOn.CommonEnums;
 using Common.Extensions.NpOn.CommonEnums.AppConfigEnums;
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
@@ -7,7 +6,7 @@ using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 using Common.Infrastructures.DbFactories.NpOn.ClickHouseFactory;
 using MicroServices.Tracker.Service.NpOn.ITrackerService;
-using MicroServices.Tracker.Service.NpOn.TrackerService.Security;
+using MicroServices.Tracker.Service.NpOn.TrackerService.Health;
 using MicroServices.Tracker.Service.NpOn.TrackerService.Services;
 using MicroServices.Tracker.StorageAdapter.NpOn.TrackerStorageAdapter;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -18,7 +17,6 @@ using NpOn.Hosting.AspNetCore;
 using NpOn.Hosting.AspNetCore.Extensions;
 using NpOn.Hosting.AspNetCore.Options;
 using NpOn.LocalQueryCatalog;
-using NpOn.Security.Jwt;
 using ProtoBuf.Grpc.Server;
 
 namespace MicroServices.Tracker.Service.NpOn.TrackerService;
@@ -90,23 +88,10 @@ public sealed class Program : GrpcWorkerProgram
                 sp.GetRequiredService<ILocalQueryCatalogClient>()));
         }
 
-        bool isUseRedis = configuration?.GetValue("Databases:Redis:Enabled", false) ?? false;
-        if (isUseRedis)
-        {
-            dataBuilder.AddRedis();
-        }
-
         bool isUseKafka = configuration?.GetValue("Messaging:Kafka:Enabled", false) ?? false;
         if (isUseKafka)
         {
             services.AddNpOnKafka();
-        }
-
-        bool isUseRabbitMq = configuration?.GetValue("Messaging:RabbitMq:Enabled", true) ?? true;
-        if (isUseRabbitMq)
-        {
-            services.AddNpOnRabbitMq();
-            services.TryAddSingleton<IEdgeAuthInvalidationTransport, TrackerRabbitMqEdgeAuthInvalidationTransport>();
         }
 
         services.AddSingleton<ITrackerLogIngestionQueue, TrackerLogPartitionedQueue>();
@@ -121,10 +106,8 @@ public sealed class Program : GrpcWorkerProgram
 
         services.AddTransient<ITrackerLogService, TrackerLogService>();
 
-        // Service-entry gRPC authorization + Edge auth sync (zero AccountService coupling) + sorted catalog sync
-        services.AddNpOnGrpcAuthorization(configuration);
-        services.AddNpOnEdgeAuthSync(configuration);
-        services.AddNpOnPermissionCatalogSync(configuration);
+        // Static Stability: TrackerService is S2S-only (GrpcServerAuthMiddleware + [InterServiceOnly])
+        // with zero AccountService, JWKS, or RabbitMQ control-plane coupling.
         services.AddNpOnReadinessCheck<TrackerServiceReadinessCheck>();
 
         return Task.CompletedTask;

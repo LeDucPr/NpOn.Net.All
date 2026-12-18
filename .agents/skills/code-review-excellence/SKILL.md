@@ -11,8 +11,9 @@ Quy chuẩn review mã nguồn này tổng hợp **Google Engineering Practices*
 
 ## 1. Kiểm Soát Ranh Giới Kiến Trúc & 4-Repo DAG
 
-- [ ] **DAG Integrity**: `NpOn.Core` không kéo driver/AspNetCore; `NpOn.Platform` chỉ phụ thuộc `NpOn.Core` (không phụ thuộc `NpOn.Core.Infras` hay `NpOn.Net.V3`); Messaging (`Kafka`, `RabbitMq`, `ZeroMq`, `Mqtt`, `Nats`) không kéo `NpOn.Data`.
-- [ ] **Gateway Isolation & Stateless Edge Auth**: `NpOn.SSO` (và mọi BFF) KHÔNG chứa bất kỳ tham chiếu nào tới DB driver (`Npgsql`, `SqlConnection`, `NpOn.Data.*`). Xác thực JWT qua JWKS + Push Revocation (`NpOn.Security.Jwt`, fail-closed), giao tiếp backend qua **Pure Code-First gRPC** (`protobuf-net.Grpc`).
+- [ ] **DAG Integrity**: `NpOn.Core` (5) không kéo driver/AspNetCore; `NpOn.Platform` (6: `Grpc`, `Hosting.AspNetCore`, `Security.Jwt`, `Security.Grpc`, `Security.EdgeSync`, `Observability.Tracker`) chỉ phụ thuộc `NpOn.Core` (**zero** `NpOn.Core.Infras`, **zero** `NpOn.Data*`/`NpOn.Saga`); Messaging (`Kafka`, `RabbitMq`, `ZeroMq`, `Mqtt`, `Nats`) không kéo `NpOn.Data`.
+- [ ] **Gateway Isolation & Stateless Edge Auth**: `NpOn.SSO` (và mọi BFF) KHÔNG chứa bất kỳ tham chiếu **trực tiếp hay chuyển tiếp** nào tới DB driver hoặc `NpOn.Data*`. Xác thực JWT qua JWKS + Push Revocation (`NpOn.Security.{Jwt,Grpc,EdgeSync}` + `NpOn.EdgeAuth.RabbitMq`, fail-closed), giao tiếp backend qua **Pure Code-First gRPC** (`protobuf-net.Grpc`). `TrackerService` có **zero coupling** tới `AccountService`/RabbitMQ/`NpOn.Security.Jwt`.
+- [ ] **Code-First gRPC Contract Evolution & Dead-Pod Resilience**: `[DataMember(Order = N)]` là bất biến (cấm đánh số lại/tái dùng tag cũ; dùng chiến lược mở rộng `v2` song song); retry client chỉ áp dụng cho `StatusCode.Unavailable` qua `NpOnGrpcOptions` (cấm retry `Unimplemented`/`Internal`/`ProtoException`); `ResilientGrpcInterceptor` luôn tổng hợp envelope thất bại khác `null` và không đưa lỗi lệch hợp đồng vào Saga Outbox; `CommonController` gắn `X-Upstream-Grpc-Status` + `EErrorCode` chuẩn không lộ `Status.Detail`.
 - [ ] **Database-per-Service**: Microservices tự sở hữu schema, migration và câu SQL/CQL parameterized nội tại.
 - [ ] **Domain & DTO Immutability**: Options và Result DTO mới ưu tiên `record` với `init-only`; riêng `*RModel` được Dynamic IL Emit ánh xạ trực tiếp và Protobuf DTO giữ khả năng tương thích sau khi pass toàn bộ `DynamicObjectMapper` và `ProtobufRoundTrip` tests.
 - [ ] **Central Package Management**: Không có thẻ `<PackageReference>` nào chứa `Version="..."` trong bất kỳ `.csproj` nào.
@@ -23,7 +24,7 @@ Quy chuẩn review mã nguồn này tổng hợp **Google Engineering Practices*
 
 - [ ] **Cấm Reflection trên Hot-Path**: Tuyệt đối không dùng `Type.GetProperty()`, `PropertyInfo.SetValue()`, hoặc serializer reflection chậm trên hot-path. Bắt buộc dùng **Dynamic IL Emit** (`DynamicMethod`).
 - [ ] **IL Evaluation Stack Balance**: Tiêu thụ hết giá trị đã push lên stack, gọi `OpCodes.Pop` khi discard return value, `OpCodes.Box` khi chuyển Value Type sang `object`.
-- [ ] **Buffer & Wrapper Pooling**: Mượn từ `ArrayPool<T>.Shared` hoặc `IObjectPoolStore` và hoàn trả trong `finally`.
+- [ ] **Buffer, Wrapper & Driver Disposal Safety**: Mượn từ `ArrayPool<object?>.Shared` hoặc `IObjectPoolStore` và hoàn trả trong `finally` với `clearArray: true` (cho mảng chứa ref managed); mọi `Dispose()`/`DisposeAsync()` của driver/wrapper/block/channel dùng `Interlocked.Exchange` chống double-return; tránh hoisted closure trong `ConcurrentDictionary.GetOrAdd` trên hot-path (dùng `static` factory + `[NoInlining]` slow-path); rollback giao dịch dùng `CancellationToken.None`.
 - [ ] **Zero GC Leak**: Vòng lặp 10,000 iterations đạt `OpsPerSec > 10,000` và **GC Gen2 = 0**.
 
 ---
@@ -74,11 +75,13 @@ Quy chuẩn review mã nguồn này tổng hợp **Google Engineering Practices*
 | Thuật ngữ Tiếng Anh | Dịch sang Tiếng Việt | Mô tả Tiếng Việt |
 | :--- | :--- | :--- |
 | **Captive Dependency** | Phụ thuộc bị giam cầm vòng đời | Lỗi DI khi `Singleton` giữ `Scoped` hoặc `IDisposable` `Transient`, gây lỗi đồng thời và rò rỉ tài nguyên. |
+| **Contract Mismatch Fail-Fast** | Cắt lỗi nhanh khi lệch hợp đồng | Không retry và không ghi Saga Outbox khi gặp `StatusCode.Unimplemented` hoặc `ProtoException`. |
 | **Dynamic IL Emit** | Sinh mã trung gian IL động lúc chạy | Tạo delegate ánh xạ bằng `DynamicMethod` đạt tốc độ native, tuyệt đối không thay bằng Reflection trên hot-path. |
 | **Early Return** | Thoát hàm sớm | Trả về ngay đầu hàm khi không thỏa điều kiện để giữ luồng xử lý chính phẳng và dễ đọc. |
 | **Fluent Extension Methods** | Phương thức mở rộng gọi chuỗi liên tiếp | Chuỗi gọi `AddNpOn*().With*()` / `UseNpOn*()` / `MapNpOn*()` chuẩn .NET không dùng `out` param. |
-| **Gateway Isolation** | Cô lập cổng giao tiếp Gateway | Đảm bảo `NpOn.SSO` không chứa bất kỳ driver DB hay logic lưu trữ trực tiếp nào. |
+| **Gateway Isolation** | Cô lập cổng giao tiếp Gateway | Đảm bảo `NpOn.SSO` không chứa bất kỳ driver DB hay `NpOn.Data*` trực tiếp hoặc chuyển tiếp nào. |
 | **Guard Clauses** | Mệnh đề kiểm tra biên đầu hàm | Kiểm tra điều kiện bất hợp lệ ngay đầu phương thức (`ThrowIfNull`) để giảm lồng ghép sâu. |
+| **Idempotent Disposal** | Giải phóng tài nguyên lũy đẳng | Bảo vệ `Dispose()`/`DisposeAsync()` bằng `Interlocked.Exchange` chống double-return trên pool/channel. |
 | **Junior Readability** | Độ dễ đọc cho lập trình viên mới | Yêu cầu code phẳng ($\le 3$ cấp), guard clauses rõ ràng, `throw;` chuẩn và có XML docs. |
 | **Magic Numbers** | Con số ma thuật vô nghĩa | Số nguyên trần thay cho trạng thái/loại hành động, bị cấm để nhường chỗ cho Strongly-Typed Enums. |
 | **Optimistic Concurrency Control (OCC)** | Kiểm soát xung đột đồng thời lạc quan | Xác minh `version` khi cập nhật thực thể Saga để ngăn ghi đè sai thứ tự mà không cần khóa phân tán. |

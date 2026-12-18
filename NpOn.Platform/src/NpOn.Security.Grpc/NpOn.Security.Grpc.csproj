@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>NpOn.Security.Grpc</PackageId>
+    <AssemblyName>NpOn.Security.Grpc</AssemblyName>
+    <RootNamespace>NpOn.Security.Grpc</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Grpc.AspNetCore" />
+    <PackageReference Include="Grpc.Core.Api" />
+    <PackageReference Include="System.ServiceModel.Primitives" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../NpOn.Grpc/NpOn.Grpc.csproj" />
+    <ProjectReference Include="../NpOn.Security.Jwt/NpOn.Security.Jwt.csproj" />
+  </ItemGroup>
+
+</Project>

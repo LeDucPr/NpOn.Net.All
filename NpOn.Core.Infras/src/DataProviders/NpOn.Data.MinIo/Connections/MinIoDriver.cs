@@ -13,6 +13,7 @@ namespace Common.Infrastructures.NpOn.MinIoExtCm.Connections;
 
 public class MinIoDriver : NpOnDbDriver
 {
+    private int _driverDisposed;
     private IMinioClient? _client;
 
     public sealed override string Name { get; set; } = "NpOn-V2.MinIoDriver";
@@ -32,6 +33,7 @@ public class MinIoDriver : NpOnDbDriver
 
     public override Task ConnectAsync(CancellationToken cancellationToken)
     {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _driverDisposed) != 0, this);
         if (IsValidSession) return Task.CompletedTask;
 
         var opt = MinIoOption;
@@ -47,9 +49,30 @@ public class MinIoDriver : NpOnDbDriver
         if (opt.UseSsl)
             builder = builder.WithSSL();
 
-        _client = builder.Build();
-        Name = $"MinIO S3 ({endpoint})";
+        var created = builder.Build();
+        if (Volatile.Read(ref _driverDisposed) != 0)
+        {
+            try { created.Dispose(); } catch { }
+            throw new ObjectDisposedException(nameof(MinIoDriver));
+        }
+
+        if (Interlocked.CompareExchange(ref _client, created, null) != null)
+        {
+            // Another concurrent caller already connected; dispose the duplicate client cleanly.
+            try { created.Dispose(); } catch { }
+        }
+        else
+        {
+            Name = $"MinIO S3 ({endpoint})";
+        }
+
         return Task.CompletedTask;
+    }
+
+    protected override async ValueTask DisposeAsyncCore()
+    {
+        Volatile.Write(ref _driverDisposed, 1);
+        await base.DisposeAsyncCore().ConfigureAwait(false);
     }
 
     public override Task DisconnectAsync()
@@ -71,7 +94,8 @@ public class MinIoDriver : NpOnDbDriver
 
     public override async Task<INpOnWrapperResult> Execute(IBaseNpOnDbCommand? command)
     {
-        if (!IsValidSession || _client == null)
+        var client = Volatile.Read(ref _client);
+        if (client == null)
             return new MinIoWrapperResult().SetFail(EDbError.Connection);
 
         if (command is not MinIoCommand minIoCmd)
@@ -88,14 +112,14 @@ public class MinIoDriver : NpOnDbDriver
         {
             return minIoCmd.Operation switch
             {
-                EMinIoOperation.EnsureBucket => await EnsureBucketAsync(bucket, minIoCmd.ObjectLockConfig != null),
-                EMinIoOperation.PutObject => await PutObjectAsync(bucket, minIoCmd),
-                EMinIoOperation.GetObject => await GetObjectAsync(bucket, minIoCmd.ObjectKey),
-                EMinIoOperation.StatObject => await StatObjectAsync(bucket, minIoCmd.ObjectKey),
-                EMinIoOperation.RemoveObject => await RemoveObjectAsync(bucket, minIoCmd.ObjectKey),
-                EMinIoOperation.ListObjects => await ListObjectsAsync(bucket, minIoCmd.Prefix, minIoCmd.Recursive),
-                EMinIoOperation.SetObjectRetention => await SetObjectRetentionAsync(bucket, minIoCmd),
-                EMinIoOperation.SetLegalHold => await SetLegalHoldAsync(bucket, minIoCmd),
+                EMinIoOperation.EnsureBucket => await EnsureBucketAsync(client, bucket, minIoCmd.ObjectLockConfig != null),
+                EMinIoOperation.PutObject => await PutObjectAsync(client, bucket, minIoCmd),
+                EMinIoOperation.GetObject => await GetObjectAsync(client, bucket, minIoCmd.ObjectKey),
+                EMinIoOperation.StatObject => await StatObjectAsync(client, bucket, minIoCmd.ObjectKey),
+                EMinIoOperation.RemoveObject => await RemoveObjectAsync(client, bucket, minIoCmd.ObjectKey),
+                EMinIoOperation.ListObjects => await ListObjectsAsync(client, bucket, minIoCmd.Prefix, minIoCmd.Recursive),
+                EMinIoOperation.SetObjectRetention => await SetObjectRetentionAsync(client, bucket, minIoCmd),
+                EMinIoOperation.SetLegalHold => await SetLegalHoldAsync(client, bucket, minIoCmd),
                 _ => new MinIoWrapperResult().SetFail(EDbError.CommandNotSupported)
             };
         }
@@ -109,15 +133,15 @@ public class MinIoDriver : NpOnDbDriver
         }
     }
 
-    private async Task<INpOnWrapperResult> EnsureBucketAsync(string bucket, bool withObjectLock)
+    private static async Task<INpOnWrapperResult> EnsureBucketAsync(IMinioClient client, string bucket, bool withObjectLock)
     {
-        var exists = await _client!.BucketExistsAsync(new BucketExistsArgs().WithBucket(bucket));
+        var exists = await client.BucketExistsAsync(new BucketExistsArgs().WithBucket(bucket));
         if (!exists)
         {
             var makeArgs = new MakeBucketArgs().WithBucket(bucket);
             if (withObjectLock)
                 makeArgs = makeArgs.WithObjectLock();
-            await _client.MakeBucketAsync(makeArgs);
+            await client.MakeBucketAsync(makeArgs);
         }
 
         return new MinIoWrapperResult().SetObject(new MinIoObjectMetadata
@@ -128,7 +152,7 @@ public class MinIoDriver : NpOnDbDriver
         });
     }
 
-    private async Task<INpOnWrapperResult> PutObjectAsync(string bucket, MinIoCommand cmd)
+    private async Task<INpOnWrapperResult> PutObjectAsync(IMinioClient client, string bucket, MinIoCommand cmd)
     {
         if (string.IsNullOrWhiteSpace(cmd.ObjectKey) || cmd.Payload == null)
             return new MinIoWrapperResult().SetFail(EDbError.CommandParam);
@@ -144,7 +168,7 @@ public class MinIoDriver : NpOnDbDriver
         if (cmd.Metadata is { Count: > 0 })
             putArgs = putArgs.WithHeaders(cmd.Metadata);
 
-        var response = await _client!.PutObjectAsync(putArgs);
+        var response = await client.PutObjectAsync(putArgs);
 
         var lockCfg = cmd.ObjectLockConfig ?? MinIoOption.ObjectLock;
         DateTime? retainUntil = null;
@@ -155,7 +179,7 @@ public class MinIoDriver : NpOnDbDriver
                 ? ObjectRetentionMode.COMPLIANCE
                 : ObjectRetentionMode.GOVERNANCE;
 
-            await _client.SetObjectRetentionAsync(new SetObjectRetentionArgs()
+            await client.SetObjectRetentionAsync(new SetObjectRetentionArgs()
                 .WithBucket(bucket)
                 .WithObject(cmd.ObjectKey)
                 .WithRetentionMode(mode)
@@ -163,7 +187,7 @@ public class MinIoDriver : NpOnDbDriver
 
             if (lockCfg.LegalHoldEnabled)
             {
-                await _client.SetObjectLegalHoldAsync(new SetObjectLegalHoldArgs()
+                await client.SetObjectLegalHoldAsync(new SetObjectLegalHoldArgs()
                     .WithBucket(bucket)
                     .WithObject(cmd.ObjectKey)
                     .WithLegalHold(true));
@@ -185,13 +209,13 @@ public class MinIoDriver : NpOnDbDriver
         });
     }
 
-    private async Task<INpOnWrapperResult> GetObjectAsync(string bucket, string objectKey)
+    private static async Task<INpOnWrapperResult> GetObjectAsync(IMinioClient client, string bucket, string objectKey)
     {
         if (string.IsNullOrWhiteSpace(objectKey))
             return new MinIoWrapperResult().SetFail(EDbError.CommandParam);
 
         using var ms = new MemoryStream();
-        var stat = await _client!.GetObjectAsync(new GetObjectArgs()
+        var stat = await client.GetObjectAsync(new GetObjectArgs()
             .WithBucket(bucket)
             .WithObject(objectKey)
             .WithCallbackStream(stream => stream.CopyTo(ms)));
@@ -208,12 +232,12 @@ public class MinIoDriver : NpOnDbDriver
         }, ms.ToArray());
     }
 
-    private async Task<INpOnWrapperResult> StatObjectAsync(string bucket, string objectKey)
+    private static async Task<INpOnWrapperResult> StatObjectAsync(IMinioClient client, string bucket, string objectKey)
     {
         if (string.IsNullOrWhiteSpace(objectKey))
             return new MinIoWrapperResult().SetFail(EDbError.CommandParam);
 
-        var stat = await _client!.StatObjectAsync(new StatObjectArgs()
+        var stat = await client.StatObjectAsync(new StatObjectArgs()
             .WithBucket(bucket)
             .WithObject(objectKey));
 
@@ -229,12 +253,12 @@ public class MinIoDriver : NpOnDbDriver
         });
     }
 
-    private async Task<INpOnWrapperResult> RemoveObjectAsync(string bucket, string objectKey)
+    private static async Task<INpOnWrapperResult> RemoveObjectAsync(IMinioClient client, string bucket, string objectKey)
     {
         if (string.IsNullOrWhiteSpace(objectKey))
             return new MinIoWrapperResult().SetFail(EDbError.CommandParam);
 
-        await _client!.RemoveObjectAsync(new RemoveObjectArgs()
+        await client.RemoveObjectAsync(new RemoveObjectArgs()
             .WithBucket(bucket)
             .WithObject(objectKey));
 
@@ -245,7 +269,7 @@ public class MinIoDriver : NpOnDbDriver
         });
     }
 
-    private async Task<INpOnWrapperResult> ListObjectsAsync(string bucket, string? prefix, bool recursive)
+    private static async Task<INpOnWrapperResult> ListObjectsAsync(IMinioClient client, string bucket, string? prefix, bool recursive)
     {
         var items = new List<MinIoObjectMetadata>();
         var listArgs = new ListObjectsArgs()
@@ -254,7 +278,7 @@ public class MinIoDriver : NpOnDbDriver
         if (!string.IsNullOrWhiteSpace(prefix))
             listArgs = listArgs.WithPrefix(prefix);
 
-        await foreach (var item in _client!.ListObjectsEnumAsync(listArgs))
+        await foreach (var item in client.ListObjectsEnumAsync(listArgs))
         {
             items.Add(new MinIoObjectMetadata
             {
@@ -269,7 +293,7 @@ public class MinIoDriver : NpOnDbDriver
         return new MinIoWrapperResult().SetObjects(items);
     }
 
-    private async Task<INpOnWrapperResult> SetObjectRetentionAsync(string bucket, MinIoCommand cmd)
+    private static async Task<INpOnWrapperResult> SetObjectRetentionAsync(IMinioClient client, string bucket, MinIoCommand cmd)
     {
         if (string.IsNullOrWhiteSpace(cmd.ObjectKey) || cmd.ObjectLockConfig == null)
             return new MinIoWrapperResult().SetFail(EDbError.CommandParam);
@@ -279,7 +303,7 @@ public class MinIoDriver : NpOnDbDriver
             ? ObjectRetentionMode.COMPLIANCE
             : ObjectRetentionMode.GOVERNANCE;
 
-        await _client!.SetObjectRetentionAsync(new SetObjectRetentionArgs()
+        await client.SetObjectRetentionAsync(new SetObjectRetentionArgs()
             .WithBucket(bucket)
             .WithObject(cmd.ObjectKey)
             .WithRetentionMode(mode)
@@ -294,12 +318,12 @@ public class MinIoDriver : NpOnDbDriver
         });
     }
 
-    private async Task<INpOnWrapperResult> SetLegalHoldAsync(string bucket, MinIoCommand cmd)
+    private static async Task<INpOnWrapperResult> SetLegalHoldAsync(IMinioClient client, string bucket, MinIoCommand cmd)
     {
         if (string.IsNullOrWhiteSpace(cmd.ObjectKey) || cmd.ObjectLockConfig == null)
             return new MinIoWrapperResult().SetFail(EDbError.CommandParam);
 
-        await _client!.SetObjectLegalHoldAsync(new SetObjectLegalHoldArgs()
+        await client.SetObjectLegalHoldAsync(new SetObjectLegalHoldArgs()
             .WithBucket(bucket)
             .WithObject(cmd.ObjectKey)
             .WithLegalHold(cmd.ObjectLockConfig.LegalHoldEnabled));

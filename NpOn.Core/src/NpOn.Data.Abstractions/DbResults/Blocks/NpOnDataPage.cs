@@ -6,7 +6,7 @@ public sealed class NpOnDataPage : IDisposable
     public int ChannelCount { get; }
     public IReadOnlyList<INpOnBlock> Blocks { get; }
     public IReadOnlyDictionary<string, int> NameToIndexMap { get; }
-    private bool _disposed;
+    private int _disposed;
 
     public NpOnDataPage(int rowCount, IReadOnlyList<INpOnBlock> blocks, IReadOnlyDictionary<string, int> nameToIndexMap)
     {
@@ -18,8 +18,7 @@ public sealed class NpOnDataPage : IDisposable
 
     public void Dispose()
     {
-        if (_disposed) return;
-        _disposed = true;
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         for (int i = 0; i < Blocks.Count; i++)
         {
             Blocks[i].Dispose();

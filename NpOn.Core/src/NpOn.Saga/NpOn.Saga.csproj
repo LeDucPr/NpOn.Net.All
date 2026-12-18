@@ -19,4 +19,8 @@
     <ProjectReference Include="../NpOn.Messaging.Abstractions/NpOn.Messaging.Abstractions.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="NpOn.Core.Tests" />
+  </ItemGroup>
+
 </Project>

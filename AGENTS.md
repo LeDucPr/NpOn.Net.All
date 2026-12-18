@@ -18,9 +18,9 @@ Hệ thống `NpOn.Net V3` tách biệt rạch ròi 4 repository độc lập d�
                  ┌────────────────────┴────────────────────┐
                  │                                         │
 ┌────────────────┴──────────────────┐    ┌─────────────────┴─────────────────┐
-│   Repo 2: NpOn.Core.Infras (21)   │    │     Repo 3: NpOn.Platform (4)     │
+│   Repo 2: NpOn.Core.Infras (21)   │    │     Repo 3: NpOn.Platform (6)     │
 │  13 DataProviders + 5 Messaging   │    │  NpOn.Grpc, NpOn.Hosting.AspNetCore│
-│  (decoupled from NpOn.Data)       │    │  NpOn.Security.Jwt (JWKS + Push)  │
+│  (decoupled from NpOn.Data)       │    │  NpOn.Security.{Jwt,Grpc,EdgeSync}│
 │  + 3 Saga Concrete Adapters       │    │  NpOn.Observability.Tracker       │
 └────────────────▲──────────────────┘    └─────────────────▲─────────────────┘
                  │      (Platform KHÔNG phụ thuộc          │
@@ -31,34 +31,42 @@ Hệ thống `NpOn.Net V3` tách biệt rạch ròi 4 repository độc lập d�
                     │  Repo 4: NpOn.Net.V3 (Services)   │
                     │  NpOn.SSO (Thin Edge Gateway)     │
                     │  AccountService | TrackerService  │
+                    │  Shared: NpOn.EdgeAuth.RabbitMq   │
                     └───────────────────────────────────┘
 ```
 
 ### 1.1 Quy Ước Ranh Giới 4 Repository
-- **`NpOn.Core/` (5 packages)**: Pure .NET CLR kernel (`NpOn.Core`, `NpOn.Data.Abstractions`, `NpOn.Data`, `NpOn.Messaging.Abstractions`, `NpOn.Saga`). **Tuyệt đối cấm** DB/broker driver, cấm `Microsoft.AspNetCore.App`, cấm `Microsoft.NET.Sdk.Web`.
-- **`NpOn.Core.Infras/` (21 packages)**: Chỉ phụ thuộc `NpOn.Core`. Gồm **13 DataProviders** (`Postgres`, `Redis`, `ClickHouse`, `Cassandra` + 9 specialized: `DuckDb`, `ElasticSearch`, `MinIo`, `MongoDb`, `Mssql`, `MySql`, `Neo4j`, `Sqlite`, `YugaByte`), **5 Messaging Providers** (`Kafka`, `RabbitMq`, `ZeroMq`, `Mqtt`, `Nats` — hoàn toàn độc lập khỏi `NpOn.Data`), và **3 Saga Adapters** (`NpOn.Saga.Postgres`, `NpOn.Saga.ClickHouse`, `NpOn.Saga.RabbitMq`).
-- **`NpOn.Platform/` (4 packages)**: Cross-cutting ASP.NET Core / Kestrel / gRPC / Security / Observability (`NpOn.Grpc`, `NpOn.Hosting.AspNetCore`, `NpOn.Security.Jwt`, `NpOn.Observability.Tracker`). Dùng `Microsoft.NET.Sdk` + `<FrameworkReference Include="Microsoft.AspNetCore.App" />` (**cấm** `Microsoft.NET.Sdk.Web`), chỉ phụ thuộc `NpOn.Core` (cấm phụ thuộc `NpOn.Core.Infras`).
-- **`NpOn.Net.V3/`**: Gateways/BFFs (`NpOn.SSO` sử dụng `HttpEdgeProgram`, zero DB drivers), Microservices (`AccountService`, `TrackerService` sử dụng `GrpcWorkerProgram`), Shared Service Contracts (5 contracts Account + 6 contracts Tracker), và Test/Benchmark Suites (`NpOn.Architecture.Tests`, `NpOn.Integration.Tests`, `NpOn.OmsDapper`).
+- **`NpOn.Core/` (5 packages)**: Pure .NET CLR kernel (`NpOn.Core`, `NpOn.Data.Abstractions`, `NpOn.Data`, `NpOn.Messaging.Abstractions`, `NpOn.Saga`). **Tuyệt đối cấm** DB/broker driver, cấm `Microsoft.AspNetCore.App`, cấm `Microsoft.NET.Sdk.Web`. Cổng `ISagaTelemetryObserver` nằm ở `NpOn.Core` kèm `[assembly: TypeForwardedTo(...)]` từ `NpOn.Saga` để `NpOn.Platform` không kéo chuyển tiếp `NpOn.Data`. `NpOn.Saga` dùng chuẩn `AddOptions<T>()` + `IValidateOptions<T>` + `ValidateOnStart()` và `SagaOutboxRelayWorker` có ±20% bounded jitter.
+- **`NpOn.Core.Infras/` (21 packages)**: Chỉ phụ thuộc `NpOn.Core`. Gồm **13 DataProviders** (`Postgres`, `Redis` dùng Lua script nguyên tử `ScriptEvaluateAsync` + `IRedisAtomicOperations` tương thích SemVer 3.0.0 — zero non-atomic `KeyExpireAsync`, `ClickHouse`, `Cassandra` + 9 specialized: `DuckDb`, `ElasticSearch`, `MinIo`, `MongoDb`, `Mssql`, `MySql`, `Neo4j`, `Sqlite`, `YugaByte`), **5 Messaging Providers** (`Kafka`, `RabbitMq`, `ZeroMq`, `Mqtt`, `Nats` — hoàn toàn độc lập khỏi `NpOn.Data`), và **3 Saga Adapters** (`NpOn.Saga.Postgres` chuẩn hóa đường dẫn POSIX `Migrations/V001__saga_core.sql` + `<EmbeddedResource>` dự phòng, `NpOn.Saga.ClickHouse`, `NpOn.Saga.RabbitMq`).
+- **`NpOn.Platform/` (6 packages)**: Cross-cutting ASP.NET Core / Kestrel / gRPC / Security / Observability (`NpOn.Grpc`, `NpOn.Hosting.AspNetCore`, `NpOn.Security.Jwt`, `NpOn.Security.Grpc`, `NpOn.Security.EdgeSync`, `NpOn.Observability.Tracker`). Dùng `Microsoft.NET.Sdk` + `<FrameworkReference Include="Microsoft.AspNetCore.App" />` (**cấm** `Microsoft.NET.Sdk.Web`), chỉ phụ thuộc `NpOn.Core` (**cấm** phụ thuộc `NpOn.Core.Infras`, **zero** trực tiếp hay chuyển tiếp `NpOn.Data*`/`NpOn.Saga`). Bao gồm `InterServiceAuthOptions.RestApiPathPrefixes` (`["/api", "/v1", "/v2", "/v3"]`), `GrpcServerAuthMiddleware` pass-through `404` cho HTTP không khớp endpoint trên mixed host (giữ gRPC & strict host Fail-Closed `401`), `GrpcOperationVersionAttribute` & `GrpcContractVersionTelemetryInterceptor`, và readiness probe (`/healthz/ready`) nối `IReadinessCheck` lên `Microsoft.Extensions.Diagnostics.HealthChecks.IHealthCheck` (`NpOnReadinessHealthCheck`), chạy song song có timeout bounded và ẩn chi tiết ngoại lệ (`"check_failed"` / `"check_timed_out"`).
+- **`NpOn.Net.V3/`**: Gateways/BFFs (`NpOn.SSO` sử dụng `HttpEdgeProgram`, routing `/v1/...`, `/api/v1/...`, `/api/...`, **zero** DB drivers và **zero** `NpOn.Data*` cả trực tiếp lẫn chuyển tiếp trong `project.assets.json` / assembly closure), Shared V3 Adapter (`NpOn.EdgeAuth.RabbitMq` dùng chung giữa `NpOn.SSO` và `AccountService`, zero DB drivers), Microservices (`AccountService`, `TrackerService` sử dụng `GrpcWorkerProgram` — `TrackerService` có **zero coupling** với `AccountService`/RabbitMQ/`NpOn.Security.Jwt`/`EdgeSecurity:*`, chỉ dùng `NpOn.Grpc` + `[InterServiceOnly]`), Hạ tầng Envoy `v1.33` (`envoy.edge.yaml`, K8s `overlays/envoy-mesh` & `overlays/prod-envoy-mesh` với `-headless` Services), Shared Service Contracts (5 contracts Account gồm `AccountPermissionCodes` host-agnostic + 6 contracts Tracker), và Test/Benchmark Suites (`NpOn.Architecture.Tests` gồm `GrpcExpandAndContractGuardTests` + `grpc-contract-snapshot.json`, `NpOn.Integration.Tests`, `NpOn.OmsDapper`).
 
-### 1.2 Pure Code-First gRPC (`protobuf-net.Grpc`) & Dual-Pipeline
-- Giao tiếp đồng bộ S2S sử dụng **100% Pure Code-First `protobuf-net.Grpc`** (`[ServiceContract]`, `[OperationContract]`, `[DataContract]`, `[DataMember(Order = N)]`).
-- Cấm tạo hoặc duy trì file `.proto` thủ công tách rời khỏi mã C#.
+### 1.2 Pure Code-First gRPC (`protobuf-net.Grpc`), Dual-Pipeline & Contract Resilience
+- Giao tiếp đồng bộ S2S sử dụng **100% Pure Code-First `protobuf-net.Grpc`** (`[ServiceContract]`, `[OperationContract]`, `[DataContract]`, `[DataMember(Order = N)]`). `[DataMember(Order = N)]` là **bất biến** — mọi nâng cấp phá vỡ hợp đồng phải mở rộng theo chiến lược **Expand-and-Contract 3 bước** (Expand: thêm operation `v2` song song; Migrate: theo dõi metric OpenTelemetry `npon_grpc_operation_calls_total` từ `GrpcContractVersionTelemetryInterceptor` + `[GrpcOperationVersion]` + header `x-grpc-deprecated-operation`/`x-grpc-sunset-replacement` và Prometheus alert `DeprecatedGrpcOperationReceivingTraffic` cho tới khi `sum(rate(npon_grpc_operation_calls_total{contract_deprecated="true"}[7d])) == 0`; Contract: mới được gỡ `v1`). Snapshot bất biến `grpc-contract-snapshot.json` được kiểm tra tự động bởi `GrpcExpandAndContractGuardTests`.
+- Cấm tạo hoặc duy trì file `.proto` thủ công tách rời khỏi mã C#, và **cấm** thêm endpoint ad-hoc HTTP JSON `/internal/*` trên microservice (`AccountService` chỉ giữ chuẩn OIDC `/.well-known/jwks.json`, `/healthz*`, `/metrics`, và Pure Code-First gRPC).
+- **Chịu lỗi chết Pod (`v1`) & lệch hợp đồng gRPC**: Retry client cấu hình qua `NpOnGrpcOptions` (`MaxRetryAttempts = 3`, `InitialRetryBackoffMs = 200`, `MaxRetryBackoffMs = 1000`, `RetryBackoffMultiplier = 1.5`) và **chỉ retry `StatusCode.Unavailable`** (tuyệt đối không retry `Unimplemented`, `InvalidArgument`, `PermissionDenied`, `Unauthenticated`, `Internal`). `ResilientGrpcInterceptor` phát hiện `Unimplemented`/`ProtoException`/wire `Internal` (`[GRPC CONTRACT MISMATCH]`, không ghi Saga Outbox) và luôn tổng hợp envelope thất bại khác `null`; `CommonController.HandlerException` ánh xạ `RpcException`/`ProtoException` sang `EErrorCode` chuẩn kèm header `X-Upstream-Grpc-Status` (ẩn `Status.Detail`).
 - Cổng Gateway/BFF mở song song HTTP/1.1 REST JSON cho client ngoài và HTTP/2 Binary gRPC (`30 MB` / `60s`) cho S2S / gRPC client.
+- **Envoy `v1.33` Edge Gateway & Hardened L7 Service Mesh**:
+  - `envoy.edge.yaml` (`:10000` edge public + `:15021/healthz/ready`, admin `127.0.0.1:9901`) định tuyến `/v1/...`, `/api/v1/...`, `/api/...` tới `sso_rest_cluster`, `/.well-known/jwks.json` tới `accountservice_mtls`, public gRPC tới `sso_grpc_mtls`, bắt catch-all `404` JSON, áp dụng `envoy.filters.http.local_ratelimit` và `local_reply_config` JSON chuẩn `CommonApiResponse` cho `503` (kèm `Retry-After: 5`), `504`, `429` (`Retry-After: 1`).
+  - Tất cả Envoy sidecar/edge cluster (`v1.33`) dùng `connect_timeout` (`2s` upstream / `1s` local), `circuit_breakers`, `outlier_detection`, HTTP/2 `http2_protocol_options.connection_keepalive` (`30s`/`10s`), `:15021/healthz/ready`, và Kubernetes Headless Services (`*-headless`, `clusterIP: None` + `STRICT_DNS` + `ROUND_ROBIN`) trên cả `overlays/envoy-mesh` và `overlays/prod-envoy-mesh` (`runAsNonRoot`, `optional: false` `mesh-certs`, Ingress $\rightarrow$ `envoy-edge-gateway:10000`). Bảo toàn **zero** cluster tới `AccountService`/RabbitMQ trong `envoy.tracker.yaml` / `envoy-tracker.yaml`.
 
 ### 1.3 Database-per-Service Ownership & Stateless Edge Auth
-- **Database-per-Service**: Mỗi microservice (`AccountService`, `TrackerService`, domain services) tự sở hữu toàn bộ schema, migrations và câu truy vấn parameterized SQL/CQL cục bộ; **không** phụ thuộc vào dịch vụ catalog SQL trung tâm lúc chạy.
-- **Stateless Edge Auth (`NpOn.Security.Jwt` + `NpOn.SSO`)**:
-  - `AccountService` ký JWT ngắn hạn bằng khóa bất đối xứng (**ES256 / RS256**) và công bố `/.well-known/jwks.json` (hỗ trợ key overlap $\ge 2\times$ TTL, single-flight refresh, last-known-good fallback).
-  - Thu hồi phiên qua **Push Revocation** (Transactional Outbox + Redis/Dragonfly Pub/Sub + L1 cache + Redis hydration) thay cho gọi gRPC đồng bộ mỗi request.
-  - **Fail-Closed bắt buộc**: Từ chối (`401`/`403`/`503`) ngay khi chữ ký lỗi, token bị thu hồi, hoặc mất kết nối kho thu hồi quá ngưỡng an toàn.
+- **Database-per-Service**: Mỗi microservice (`AccountService`, `TrackerService`, domain services) tự sở hữu toàn bộ schema, migrations và câu truy vấn parameterized SQL/CQL cục bộ (kiểm chứng SHA-256 qua `build-query-catalogs.* --verify-only`); **không** phụ thuộc vào dịch vụ catalog SQL trung tâm lúc chạy.
+- **Stateless Edge Auth (`NpOn.Security.Jwt`, `NpOn.Security.Grpc`, `NpOn.Security.EdgeSync`, `NpOn.EdgeAuth.RabbitMq` + `NpOn.SSO`)**:
+  - `AccountService` ký JWT ngắn hạn bằng khóa bất đối xứng (**ES256 / RS256**) và công bố `/.well-known/jwks.json` (hỗ trợ key overlap $\ge 2\times$ TTL, zero-alloc `HasCachedSigningKeys`, single-flight refresh kèm cold-start failure cooldown, last-known-good fallback).
+  - Thu hồi phiên và cập nhật quyền qua **Push Revocation** (Transactional Outbox + RabbitMQ fanout qua `NpOn.EdgeAuth.RabbitMq` + L1 $O(1)$ `ConcurrentDictionary` push-overlay cache + gRPC snapshot hydration qua `EdgeAuthSyncHostedService` kế thừa `BackgroundService`) thay cho gọi gRPC đồng bộ mỗi request.
+  - Dùng **Host-Agnostic Logical Permission Codes** (`[PermissionController(AccountPermissionCodes.*, ...)]`) đồng nhất giữa `NpOn.SSO` và `AccountService`; bảo mật mức method thắng `[AllowAnonymous]` mức class.
+  - **Fail-Closed bắt buộc**: Từ chối (`401`/`403`/`503`) ngay khi chữ ký lỗi, token bị thu hồi, chưa hydrate, vượt capacity, chưa có JWKS key, hoặc stale quá `MaxStaleWindowSeconds`; readiness probe (`/healthz/ready`) kiểm tra đủ cả hydration và JWKS keys.
 
 ---
 
 ## 2. Cơ Chế Đóng Gói NuGet, Inner-Loop & Lệnh Đa Nền Tảng
 
-- **Đóng gói chuẩn NuGet (`.nupkg` + `.snupkg`)**:
+- **Đóng gói chuẩn NuGet (`.nupkg` + `.snupkg`) & Standalone Per-Repo Restore**:
   - Mỗi repo sở hữu `Directory.Build.props`, `Directory.Build.targets`, `Directory.Packages.props`, `NuGet.Config`, và `<Repo>.slnx` độc lập để chạy riêng lẻ trong CI (GitHub Packages) hoặc nội bộ workspace (`.npon/packages`).
-  - Dùng **SemVer bất biến** (`3.0.0-local.<timestamp>` hoặc tag SemVer trong CI); không dùng version tĩnh tái ghi đè hay xóa thủ công cache toàn cục.
+  - **Standalone Restore Invariant**: `(cd NpOn.Net.V3 && dotnet restore NpOn.Net.V3.slnx)` (tương tự cho `NpOn.Platform`, `NpOn.Core.Infras`) **không cần `--configfile ../NuGet.Config`** phải chạy sạch (`exit 0`) với `<packageSourceMapping>` chống dependency confusion active và không gây `NU1301` ở standalone CI.
+  - **Output vs Upstream Version Decoupling**: `<Version>`/`<PackageVersion>` trong `Directory.Build.props` chỉ áp dụng cho gói đầu ra của repo hiện tại (`$(NpOnPackageVersion)`), tách bạch khỏi 3 biến tiêu thụ thượng nguồn độc lập (`NpOnCoreVersion`, `NpOnCoreInfrasVersion`, `NpOnPlatformVersion`) trong `Directory.Packages.props` và CI workflows.
+  - Dùng **SemVer bất biến** có hash bao gồm `Configuration` (`Debug`/`Release`) + `README.md` và loại trừ `*/tests/*` (`pack-feed.*` & `dev-up.*`); không ghi token plaintext vào tracked `NuGet.Config`.
 - **Hai chế độ tham chiếu đồng nhất**:
   1. **NuGet Feed Mode** (`UseLocalProjectReferences=false`, mặc định): `scripts/pack-feed` đóng gói theo thứ tự topo `NpOn.Core` $\rightarrow$ `.npon/packages` $\rightarrow$ `NpOn.Core.Infras` & `NpOn.Platform`, rồi build/test `NpOn.Net.V3`.
   2. **Local ProjectReference Mode** (`UseLocalProjectReferences=true`): `Directory.Build.targets` trong các repo hạ nguồn đồng loạt chuyển `<PackageReference Include="NpOn.*" />` thành `<ProjectReference>` khi repo anh em tồn tại, đảm bảo nhất quán đồ thị chuyển tiếp.
@@ -116,9 +124,9 @@ Mỗi thay đổi trước khi hợp nhất phải vượt qua đầy đủ 5 gi
 
 ## 6. Kiến Trúc Saga Phân Tán Không Khóa & Native Merge Audit (`NpOn.Saga` + `NpOn.Saga.*`)
 
-- **Không dùng Distributed Lock**: Áp dụng Saga Local Transactions với Eventual Consistency.
-- **3 Lớp Bảo Vệ Xung Đột (OCC + Outbox + Inbox)**: Kiểm tra `WHERE version = @expected_version`, ghi Outbox cùng ACID transaction với `Partition Key = entity_key`, và Inbox Causality Guard (`pre_version == last_applied_version`).
-- **Tối ưu `MERGE` & Audit**: `RETURNING (xmax = 0)`, `NpgsqlBinaryImporter` (`COPY ... FROM STDIN BINARY`), `ClickHouseBulkCopy`, `System.Threading.Channels` lock-free batching, và Delta-Only Audit (`NoOp` bỏ qua ghi).
+- **Không dùng Redis Distributed Lock**: Áp dụng Saga Local Transactions với Eventual Consistency, PostgreSQL transactional advisory lock (`pg_advisory_xact_lock` qua `WithLock(...)`) kết hợp bounded 256-stripe `KeyedStripedLockPool` (**cấm** Redis `SET NX` polling lock và sync-over-async `Dispose()`). Mọi cập nhật cache/version Redis chỉ chạy **sau khi `saga.CommitAsync(...)` thành công**.
+- **3 Lớp Bảo Vệ Xung Đột (OCC + Outbox + Inbox)**: Kiểm tra `WHERE version = @expected_version`, ghi Outbox cùng ACID transaction với `Partition Key = entity_key` (`SagaOutboxRelayWorker` dùng exponential backoff + ±20% jitter và chuẩn `IValidateOptions<T>` + `ValidateOnStart()`), và Inbox Causality Guard (`pre_version == last_applied_version`).
+- **Atomic Lua Redis & Tối ưu `MERGE` / Audit**: Redis dùng `ScriptEvaluateAsync` Lua scripts (`IRedisAtomicOperations` + `ERedisExpiryMode`, **zero** non-atomic `KeyExpireAsync`); PostgreSQL dùng `RETURNING (xmax = 0)`, `NpgsqlBinaryImporter`, `ClickHouseBulkCopy`, `System.Threading.Channels` lock-free batching, và Delta-Only Audit (`NoOp` bỏ qua ghi).
 
 ---
 
@@ -180,16 +188,21 @@ Mỗi thay đổi trước khi hợp nhất phải vượt qua đầy đủ 5 gi
 
 | Thuật ngữ Tiếng Anh | Dịch sang Tiếng Việt | Mô tả Tiếng Việt |
 | :--- | :--- | :--- |
-| **Acyclic DAG** | Đồ thị phụ thuộc có hướng không chu trình | Kiến trúc 4 repo một chiều từ `NpOn.Core` xuống `NpOn.Net.V3`, không vòng lặp phụ thuộc. |
+| **Acyclic DAG** | Đồ thị phụ thuộc có hướng không chu trình | Kiến trúc 4 repo một chiều từ `NpOn.Core` (5) xuống `NpOn.Core.Infras` (21) & `NpOn.Platform` (6) xuống `NpOn.Net.V3`. |
+| **Atomic Lua Redis Script** | Kịch bản Lua nguyên tử trên Redis | Thực thi `INCRBY`/`HSET`/`SADD`/`ZADD` kèm TTL trong một lời gọi `ScriptEvaluateAsync`, triệt tiêu key không TTL khi crash. |
 | **Central Package Management (CPM)** | Quản lý gói NuGet tập trung | Khai báo phiên bản gói tại `Directory.Packages.props` của từng repo, cấm `Version=` ở `.csproj`. |
 | **Code-First gRPC** | gRPC ưu tiên mã nguồn C# | Hợp đồng dịch vụ dùng `[ServiceContract]` và `[DataContract]` với `protobuf-net.Grpc`. |
 | **Database-per-Service Ownership** | Quyền sở hữu CSDL theo từng dịch vụ | Mỗi microservice tự quản lý schema, migration và câu SQL/CQL nội tại của mình. |
 | **Driver Parity** | Tính đối xứng chuẩn mực giữa driver DB | Đảm bảo ScyllaDB/Cassandra (`NpOn.Data.Cassandra`) đạt chuẩn 22 kiểu CQL và null-safety như Postgres. |
 | **Dynamic IL Emit** | Sinh mã trung gian IL động lúc chạy | Tạo mã ánh xạ tốc độ native qua `DynamicMethod` và cache vào `WrapperCacheStore`. |
-| **Fail-Closed Policy** | Chính sách từ chối an toàn khi lỗi | Từ chối request (`401`/`403`/`503`) khi không xác minh được token hoặc kho thu hồi mất kết nối. |
-| **Immutable SemVer** | Phiên bản ngữ nghĩa bất biến | Đánh số phiên bản duy nhất cho `.nupkg` để tương thích cache CI và GitHub Packages. |
-| **Push Revocation** | Thu hồi phiên tức thời dạng đẩy | Phát sự kiện thu hồi qua Transactional Outbox + Redis Pub/Sub tới Edge Gateway cache. |
+| **Envoy L7 Headless Mesh** | Lưới dịch vụ L7 Envoy qua Headless DNS | Cân bằng tải L7 từng request qua `STRICT_DNS` + `-headless` (`clusterIP: None`), `circuit_breakers`, `outlier_detection` và HTTP/2 keepalive trên Envoy `v1.33`. |
+| **Expand-and-Contract Guard** | Hàng rào tiến hóa hợp đồng 3 bước | Đảm bảo bất biến `[DataMember(Order = N)]` qua `grpc-contract-snapshot.json` và cổng zero-traffic `npon_grpc_operation_calls_total`. |
+| **Fail-Closed Policy** | Chính sách từ chối an toàn khi lỗi | Từ chối request (`401`/`403`/`503`) khi không xác minh được token hoặc kho thu hồi/JWKS mất kết nối. |
+| **Host-Agnostic Permission Code** | Mã quyền logic độc lập với Host | Hằng số quyền dùng chung (`AccountPermissionCodes.*`) giữa `NpOn.SSO` và `AccountService` để ngoại lệ quyền khớp cả 2 lớp. |
+| **Immutable SemVer** | Phiên bản ngữ nghĩa bất biến | Đánh số phiên bản duy nhất (gồm hash `Configuration`) cho `.nupkg` để tránh đụng cache Debug/Release. |
+| **Push Revocation** | Thu hồi phiên tức thời dạng đẩy | Phát sự kiện thu hồi qua Transactional Outbox + RabbitMQ fanout (`NpOn.EdgeAuth.RabbitMq`) tới L1 $O(1)$ cache tại Edge. |
 | **Quota Guard** | Hàng rào bảo vệ hạn mức tài nguyên | Quy tắc cấm tự tạo tiến trình nền ngoài yêu cầu và bắt buộc dọn sạch cuối mỗi phiên. |
-| **Stateless Edge Auth** | Xác thực không trạng thái tại cổng biên | Xác minh JWT bất đối xứng bằng JWKS + Push Revocation trong RAM, không gọi gRPC đồng bộ mỗi request. |
+| **Standalone Per-Repo Restore** | Khôi phục gói độc lập theo từng repo | Cho phép `cd <Repo> && dotnet restore` thành công không cần `--configfile ../NuGet.Config` nhưng vẫn giữ `<packageSourceMapping>`. |
+| **Stateless Edge Auth** | Xác thực không trạng thái tại cổng biên | Xác minh JWT bất đối xứng bằng JWKS + Push Revocation trong RAM (`NpOn.Security.{Jwt,Grpc,EdgeSync}`), không gọi gRPC mỗi request. |
 | **Strongly-Typed Enum** | Kiểu liệt kê định kiểu mạnh | Enum có `[Display(Name = "...")]` bằng tiếng Anh thay thế hoàn toàn số nguyên trần. |
 | **Zero-Allocation** | Không cấp phát bộ nhớ rác | Dùng `IObjectPoolStore`, `ArrayPool<object?>.Shared` và `[LoggerMessage]` giữ `GC Gen2 = 0`. |

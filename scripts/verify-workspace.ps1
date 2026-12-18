@@ -19,7 +19,7 @@ if ($Help.IsPresent) {
 
 function Normalize-Slashes {
     param([string]$PathValue)
-    return $PathValue.Replace('\', '/')
+    return $PathValue.Replace('\', '/').TrimEnd('/')
 }
 
 function Invoke-DotNet {
@@ -35,23 +35,36 @@ Push-Location $workspaceRoot
 try {
     $defaultFeedDir = Normalize-Slashes ([System.IO.Path]::GetFullPath([System.IO.Path]::Combine($workspaceRoot, ".npon/packages")))
     if (-not [string]::IsNullOrWhiteSpace($Feed)) {
-        $feedDir = Normalize-Slashes $Feed
+        $feedDir = $Feed
     }
     elseif (-not [string]::IsNullOrWhiteSpace($env:NPON_LOCAL_FEED)) {
-        $feedDir = Normalize-Slashes $env:NPON_LOCAL_FEED
+        $feedDir = $env:NPON_LOCAL_FEED
     }
     else {
         $feedDir = $defaultFeedDir
     }
     if (-not [System.IO.Path]::IsPathRooted($feedDir)) {
-        $feedDir = Normalize-Slashes ([System.IO.Path]::GetFullPath([System.IO.Path]::Combine($workspaceRoot, $feedDir)))
+        $feedDir = [System.IO.Path]::GetFullPath([System.IO.Path]::Combine($workspaceRoot, $feedDir))
     }
+    else {
+        $feedDir = [System.IO.Path]::GetFullPath($feedDir)
+    }
+    $feedDir = Normalize-Slashes $feedDir
 
     $repos = @(
         "NpOn.Core/NpOn.Core.slnx",
         "NpOn.Core.Infras/NpOn.Core.Infras.slnx",
         "NpOn.Platform/NpOn.Platform.slnx",
         "NpOn.Net.V3/NpOn.Net.V3.slnx"
+    )
+
+    $expectedPlatformPackages = @(
+        "NpOn.Grpc",
+        "NpOn.Hosting.AspNetCore",
+        "NpOn.Observability.Tracker",
+        "NpOn.Security.Jwt",
+        "NpOn.Security.Grpc",
+        "NpOn.Security.EdgeSync"
     )
 
     Write-Host "==> [Hygiene] Checking workspace root MSBuild isolation, LF endings, syntax & path rules..."
@@ -87,7 +100,7 @@ try {
             throw ("CRLF detected in LF-required file: " + $filePath)
         }
         if ($null -ne $bashCmd) {
-            $relPosix = Normalize-Slashes ($filePath.Substring($workspaceRoot.Length).TrimStart('\', '/'))
+            $relPosix = ($filePath.Substring($workspaceRoot.Length).TrimStart('\', '/')).Replace('\', '/')
             & bash -n $relPosix
             if ($LASTEXITCODE -ne 0) {
                 throw ("bash -n syntax check failed for: " + $relPosix)
@@ -124,7 +137,7 @@ try {
         $repoDir = [System.IO.Path]::Combine($workspaceRoot, $repo)
         if ([System.IO.Directory]::Exists($repoDir)) {
             foreach ($f in [System.IO.Directory]::EnumerateFiles($repoDir, "*", [System.IO.SearchOption]::AllDirectories)) {
-                $rel = Normalize-Slashes ($f.Substring($workspaceRoot.Length).TrimStart('\', '/'))
+                $rel = ($f.Substring($workspaceRoot.Length).TrimStart('\', '/')).Replace('\', '/')
                 if ($rel -match '(^|/)(bin|obj|\.git)(/|$)') { continue }
                 $ext = [System.IO.Path]::GetExtension($f)
                 if (@(".csproj", ".props", ".targets", ".slnx") -contains $ext) {
@@ -181,22 +194,109 @@ try {
             throw "Unable to determine packed NpOn.* version. Pass -Version or run without -SkipPack."
         }
 
+        foreach ($platPkg in $expectedPlatformPackages) {
+            $expectedNupkg = [System.IO.Path]::Combine($feedDir, ($platPkg + "." + $resolvedVersion + ".nupkg"))
+            if (-not [System.IO.File]::Exists($expectedNupkg)) {
+                throw ("Expected packed Platform package missing: " + $expectedNupkg)
+            }
+        }
+
+        $feedConfigPath = [System.IO.Path]::Combine($feedDir, "nuget.feed.config")
+        if ([System.IO.Directory]::Exists($feedDir) -and -not [System.IO.File]::Exists($feedConfigPath)) {
+            $feedConfigContent = @"
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <packageSources>
+    <clear />
+    <add key="npon-local" value="." />
+    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+  </packageSources>
+  <packageSourceMapping>
+    <packageSource key="npon-local">
+      <package pattern="NpOn.*" />
+    </packageSource>
+    <packageSource key="nuget.org">
+      <package pattern="*" />
+    </packageSource>
+  </packageSourceMapping>
+</configuration>
+"@
+            $feedConfigContent = $feedConfigContent.Replace("`r`n", "`n")
+            [System.IO.File]::WriteAllText($feedConfigPath, $feedConfigContent, (New-Object System.Text.UTF8Encoding($false)))
+        }
+
         $configFile = "NuGet.Config"
-        $customConfig = [System.IO.Path]::Combine($workspaceRoot, ".npon", "nuget.local.config")
-        if ($feedDir -ne $defaultFeedDir -and [System.IO.File]::Exists($customConfig)) {
+        if ($feedDir -ne $defaultFeedDir) {
+            $nponDir = [System.IO.Path]::Combine($workspaceRoot, ".npon")
+            $null = [System.IO.Directory]::CreateDirectory($nponDir)
             $configFile = ".npon/nuget.local.config"
+            $configContent = @"
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <packageSources>
+    <clear />
+    <add key="npon-local" value="$feedDir" />
+    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+  </packageSources>
+  <packageSourceMapping>
+    <packageSource key="npon-local">
+      <package pattern="NpOn.*" />
+    </packageSource>
+    <packageSource key="nuget.org">
+      <package pattern="*" />
+    </packageSource>
+  </packageSourceMapping>
+</configuration>
+"@
+            $configContent = $configContent.Replace("`r`n", "`n")
+            [System.IO.File]::WriteAllText([System.IO.Path]::Combine($workspaceRoot, $configFile), $configContent, (New-Object System.Text.UTF8Encoding($false)))
+        }
+
+        Write-Host "--> [Feed Mode] Standalone per-repo restore check (without --configfile)..."
+        $prevLocalFeed = $env:NPON_LOCAL_FEED
+        try {
+            foreach ($standaloneRepo in @("NpOn.Core.Infras", "NpOn.Platform", "NpOn.Net.V3")) {
+                Write-Host ("    -> cd {0} && dotnet restore {0}.slnx (no --configfile)" -f $standaloneRepo)
+                if ($feedDir -ne $defaultFeedDir) {
+                    $env:NPON_LOCAL_FEED = $feedDir
+                }
+                else {
+                    Remove-Item Env:NPON_LOCAL_FEED -ErrorAction SilentlyContinue
+                }
+                Push-Location ([System.IO.Path]::Combine($workspaceRoot, $standaloneRepo))
+                try {
+                    Invoke-DotNet @(
+                        "restore", ($standaloneRepo + ".slnx"),
+                        "--no-http-cache",
+                        "-p:UseLocalProjectReferences=false",
+                        ("-p:NpOnCoreVersion=" + $resolvedVersion),
+                        ("-p:NpOnCoreInfrasVersion=" + $resolvedVersion),
+                        ("-p:NpOnPlatformVersion=" + $resolvedVersion)
+                    )
+                }
+                finally {
+                    Pop-Location
+                }
+            }
+        }
+        finally {
+            if ($null -eq $prevLocalFeed) {
+                Remove-Item Env:NPON_LOCAL_FEED -ErrorAction SilentlyContinue
+            }
+            else {
+                $env:NPON_LOCAL_FEED = $prevLocalFeed
+            }
         }
 
         $props = @(
             "-p:UseLocalProjectReferences=false",
-            ("-p:NpOnPackageVersion=" + $resolvedVersion),
             ("-p:NpOnCoreVersion=" + $resolvedVersion),
             ("-p:NpOnCoreInfrasVersion=" + $resolvedVersion),
             ("-p:NpOnPlatformVersion=" + $resolvedVersion)
         )
 
         foreach ($sln in $repos) {
-            Write-Host ("--> [Feed Mode] Restore, Build & Test: {0} (Version={1})" -f $sln, $resolvedVersion)
+            Write-Host ("--> [Feed Mode] Restore, Build & Test: {0} (Upstream={1})" -f $sln, $resolvedVersion)
             Invoke-DotNet (@("restore", $sln, "--configfile", $configFile, "--no-http-cache") + $props)
             Invoke-DotNet (@("build", $sln, "-c", $Configuration, "--no-restore") + $props)
             $testArgs = @("test", $sln, "-c", $Configuration, "--no-build") + $props

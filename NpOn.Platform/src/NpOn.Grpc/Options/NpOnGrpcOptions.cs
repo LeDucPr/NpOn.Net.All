@@ -23,6 +23,10 @@ public sealed record NpOnGrpcOptions
 {
     public const string SectionName = "Grpc";
     public const int DefaultDnsRefreshSeconds = 30;
+    public const int DefaultMaxRetryAttempts = 3;
+    public const int DefaultInitialRetryBackoffMs = 200;
+    public const int DefaultMaxRetryBackoffMs = 1000;
+    public const double DefaultRetryBackoffMultiplier = 1.5;
 
     public bool StandardMode { get; set; } = true;
 
@@ -72,6 +76,31 @@ public sealed record NpOnGrpcOptions
     /// </summary>
     public bool AllowUntrustedServerCertificatesInDev { get; set; }
 
+    /// <summary>
+    /// Gets or sets the maximum gRPC client retry attempts for transient <c>StatusCode.Unavailable</c> failures
+    /// (set to <c>1</c> to disable retries; default: <c>3</c>). Non-transient/contract errors are never retried.
+    /// </summary>
+    [Range(1, 10)]
+    public int MaxRetryAttempts { get; set; } = DefaultMaxRetryAttempts;
+
+    /// <summary>
+    /// Gets or sets the initial gRPC client retry backoff delay in milliseconds (default: <c>200</c> ms).
+    /// </summary>
+    [Range(10, 30000)]
+    public int InitialRetryBackoffMs { get; set; } = DefaultInitialRetryBackoffMs;
+
+    /// <summary>
+    /// Gets or sets the maximum gRPC client retry backoff delay in milliseconds (default: <c>1000</c> ms).
+    /// </summary>
+    [Range(10, 60000)]
+    public int MaxRetryBackoffMs { get; set; } = DefaultMaxRetryBackoffMs;
+
+    /// <summary>
+    /// Gets or sets the exponential backoff multiplier between retry attempts (default: <c>1.5</c>).
+    /// </summary>
+    [Range(1.0, 5.0)]
+    public double RetryBackoffMultiplier { get; set; } = DefaultRetryBackoffMultiplier;
+
     public GrpcKeepAliveOptions KeepAlive { get; set; } = new();
 }
 
@@ -82,6 +111,7 @@ public sealed record ResilientGrpcClientOptions
 {
     public bool IsOptional { get; set; } = true;
     public bool AllowGracefulDegradation { get; set; } = true;
+    public bool DegradeOnContractMismatch { get; set; } = true;
     public bool EnableSagaOutboxFallback { get; set; }
     [Range(0, 20)]
     public int MaxRetries { get; set; } = 3;
@@ -128,12 +158,14 @@ public sealed record InterServiceJwtOptions
 public sealed record InterServiceAuthOptions
 {
     public const string SectionName = "InterService";
+    public static readonly string[] DefaultRestApiPathPrefixes = ["/api", "/v1", "/v2", "/v3"];
 
     public EInterServiceAuthMode AuthMode { get; set; } = EInterServiceAuthMode.Jwt;
     public bool RequireAuth { get; set; } = true;
     public bool UseMtls { get; set; }
     public string? AllowedIdentities { get; set; }
     public string ServiceName { get; set; } = string.Empty;
+    public string[] RestApiPathPrefixes { get; set; } = [.. DefaultRestApiPathPrefixes];
     public InterServiceMeshOptions ServiceMesh { get; set; } = new();
     public InterServiceCertificateOptions Certificate { get; set; } = new();
     public InterServiceJwtOptions Jwt { get; set; } = new();

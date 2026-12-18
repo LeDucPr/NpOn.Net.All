@@ -11,19 +11,21 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using NpOn.Grpc.Auth;
 using NpOn.Grpc.Options;
+using NpOn.Security.Jwt;
 using NpOn.Security.Jwt.Attributes;
 using NpOn.Security.Jwt.Middlewares;
 using NpOn.Security.Jwt.Options;
 using NpOn.Security.Jwt.Services;
 
-namespace NpOn.Security.Jwt.Interceptors;
+namespace NpOn.Security.Grpc.Interceptors;
 
 /// <summary>
 /// Server-side gRPC interceptor enforcing V3 fail-closed JWT validation, revocation checks,
 /// <c>perm_ver</c> staleness rejection (<c>Unauthenticated</c> + <c>www-authenticate</c> trailer),
 /// <see cref="InterServiceOnlyAttribute"/> S2S isolation, and <see cref="PermissionControllerAttribute"/> +
-/// <see cref="PermissionRequiredAttribute"/> evaluation with zero per-call reflection.
+/// optional <see cref="PermissionRequiredAttribute"/> evaluation with zero per-call reflection.
 /// </summary>
 public sealed class GrpcPermissionAuthorizationInterceptor(
     ITokenRevocationCache revocationCache,
@@ -95,7 +97,8 @@ public sealed class GrpcPermissionAuthorizationInterceptor(
         if (meta.IsInterServiceOnly)
         {
             bool requireS2sAuth = interServiceAuthOptions?.Value.RequireAuth ?? true;
-            bool s2sAuthenticated = !requireS2sAuth || (httpContext?.Items.ContainsKey("AuthMethod") == true);
+            bool s2sAuthenticated = !requireS2sAuth ||
+                                    (httpContext?.Items.ContainsKey(GrpcAuthHttpContextKeys.AuthMethod) == true);
             if (!s2sAuthenticated)
             {
                 throw new RpcException(new Status(
@@ -117,10 +120,16 @@ public sealed class GrpcPermissionAuthorizationInterceptor(
         }
 
         EdgeSecurityOptions opts = securityOptions.Value;
+        bool hasSigningKeys = jwksKeyProvider.HasCachedSigningKeys;
+        if (!hasSigningKeys && opts.FailClosedOnStoreOutage)
+        {
+            hasSigningKeys = (await jwksKeyProvider
+                .GetSigningKeysAsync(kid: null, context.CancellationToken)
+                .ConfigureAwait(false)).Count > 0;
+        }
+
         if (revocationCache.IsCapacityExceeded ||
-            (opts.FailClosedOnStoreOutage &&
-             (IsStoreOutage(opts) ||
-              (await jwksKeyProvider.GetSigningKeysAsync(kid: null, context.CancellationToken).ConfigureAwait(false)).Count == 0)))
+            (opts.FailClosedOnStoreOutage && (IsStoreOutage(opts) || !hasSigningKeys)))
         {
             throw new RpcException(new Status(
                 StatusCode.Unavailable,
@@ -192,7 +201,7 @@ public sealed class GrpcPermissionAuthorizationInterceptor(
 
         if (meta.PermissionController is not null)
         {
-            if (meta.PermissionRequired is null || string.IsNullOrWhiteSpace(meta.ControllerCode))
+            if (string.IsNullOrWhiteSpace(meta.ControllerCode))
             {
                 throw new RpcException(new Status(
                     StatusCode.PermissionDenied,
@@ -206,11 +215,13 @@ public sealed class GrpcPermissionAuthorizationInterceptor(
                 long.TryParse(rawPermission, NumberStyles.Integer, CultureInfo.InvariantCulture, out permissionMask);
             }
 
+            long actionPermissionMask = meta.PermissionRequired?.PermissionMask ?? 0L;
+
             bool authorized = await permissionEvaluator.IsAuthorizedAsync(
                 sub,
                 permissionMask,
                 meta.PermissionController.PermissionMask,
-                meta.PermissionRequired.PermissionMask,
+                actionPermissionMask,
                 meta.ControllerCode,
                 permVer,
                 context.CancellationToken).ConfigureAwait(false);
@@ -245,42 +256,101 @@ public sealed class GrpcPermissionAuthorizationInterceptor(
 
     private static GrpcMethodAuthMetadata BuildMethodAuthMetadata(string fullMethodPath, Endpoint endpoint)
     {
-        bool isAllowAnonymous = endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null;
-        bool isInterServiceOnly = endpoint.Metadata.GetMetadata<InterServiceOnlyAttribute>() is not null;
-        PermissionControllerAttribute? permissionController = endpoint.Metadata
-            .GetOrderedMetadata<PermissionControllerAttribute>()
-            .LastOrDefault();
-        PermissionRequiredAttribute? permissionRequired = endpoint.Metadata
-            .GetOrderedMetadata<PermissionRequiredAttribute>()
-            .LastOrDefault();
-
         GrpcMethodMetadata? grpcMeta = endpoint.Metadata.GetMetadata<GrpcMethodMetadata>();
         Type? serviceType = grpcMeta?.ServiceType;
-        string methodName = grpcMeta?.Method.Name ?? ExtractMethodNameFromPath(fullMethodPath);
-        string canonicalMethodName = methodName;
+        string rawMethodName = grpcMeta?.Method.Name ?? ExtractMethodNameFromPath(fullMethodPath);
 
-        if (serviceType is not null && !string.IsNullOrWhiteSpace(methodName))
+        MethodInfo? implMethod = null;
+        MethodInfo? contractMethod = null;
+        if (serviceType is not null && !string.IsNullOrWhiteSpace(rawMethodName))
         {
-            MethodInfo? implMethod = ResolveImplementationMethod(serviceType, methodName);
-            MethodInfo? contractMethod = ResolveContractMethod(serviceType, implMethod, methodName);
-            if (implMethod is not null)
-                canonicalMethodName = implMethod.Name;
-
-            isAllowAnonymous |= HasAttribute<IAllowAnonymous>(implMethod, serviceType, contractMethod);
-            isInterServiceOnly |= HasAttribute<InterServiceOnlyAttribute>(implMethod, serviceType, contractMethod);
-            permissionController ??= FindMostSpecificAttribute<PermissionControllerAttribute>(
-                implMethod,
-                serviceType,
-                contractMethod);
-            permissionRequired ??= FindMostSpecificAttribute<PermissionRequiredAttribute>(
-                implMethod,
-                serviceType,
-                contractMethod);
+            (contractMethod, implMethod) = ResolveContractAndImplementationMethods(serviceType, rawMethodName);
         }
 
-        string controllerCode = serviceType is not null && !string.IsNullOrWhiteSpace(canonicalMethodName)
-            ? PermissionControllerCodeFormatter.Format(serviceType, canonicalMethodName)
-            : string.Empty;
+        PermissionControllerAttribute? methodPermCtrl =
+            implMethod?.GetCustomAttribute<PermissionControllerAttribute>(inherit: true)
+            ?? contractMethod?.GetCustomAttribute<PermissionControllerAttribute>(inherit: true);
+        PermissionRequiredAttribute? methodPermReq =
+            implMethod?.GetCustomAttribute<PermissionRequiredAttribute>(inherit: true)
+            ?? contractMethod?.GetCustomAttribute<PermissionRequiredAttribute>(inherit: true);
+        bool methodInterServiceOnly =
+            HasMemberAttribute<InterServiceOnlyAttribute>(implMethod)
+            || HasMemberAttribute<InterServiceOnlyAttribute>(contractMethod);
+        bool methodAuthorize =
+            HasMemberAttribute<IAuthorizeData>(implMethod)
+            || HasMemberAttribute<IAuthorizeData>(contractMethod);
+        bool methodAllowAnonymous =
+            HasMemberAttribute<IAllowAnonymous>(implMethod)
+            || HasMemberAttribute<IAllowAnonymous>(contractMethod);
+
+        PermissionControllerAttribute? typePermCtrl =
+            serviceType?.GetCustomAttribute<PermissionControllerAttribute>(inherit: true)
+            ?? contractMethod?.DeclaringType?.GetCustomAttribute<PermissionControllerAttribute>(inherit: true);
+        PermissionRequiredAttribute? typePermReq =
+            serviceType?.GetCustomAttribute<PermissionRequiredAttribute>(inherit: true)
+            ?? contractMethod?.DeclaringType?.GetCustomAttribute<PermissionRequiredAttribute>(inherit: true);
+        bool typeInterServiceOnly =
+            HasMemberAttribute<InterServiceOnlyAttribute>(serviceType)
+            || HasMemberAttribute<InterServiceOnlyAttribute>(contractMethod?.DeclaringType);
+        bool typeAllowAnonymous =
+            HasMemberAttribute<IAllowAnonymous>(serviceType)
+            || HasMemberAttribute<IAllowAnonymous>(contractMethod?.DeclaringType);
+
+        // Precedence: method-level security attributes ([PermissionController]/[PermissionRequired]/[InterServiceOnly]/[Authorize])
+        // ALWAYS override class-level [AllowAnonymous]; method-level [AllowAnonymous] overrides class-level security.
+        bool hasMethodSecurity = methodPermCtrl is not null || methodPermReq is not null || methodInterServiceOnly || methodAuthorize;
+
+        bool isAllowAnonymous;
+        bool isInterServiceOnly;
+        if (methodAllowAnonymous && !hasMethodSecurity)
+        {
+            isAllowAnonymous = true;
+            isInterServiceOnly = false;
+        }
+        else if (hasMethodSecurity)
+        {
+            isAllowAnonymous = false;
+            isInterServiceOnly = methodInterServiceOnly;
+        }
+        else if (serviceType is not null)
+        {
+            isAllowAnonymous = typeAllowAnonymous;
+            isInterServiceOnly = !isAllowAnonymous && typeInterServiceOnly;
+        }
+        else
+        {
+            isAllowAnonymous = ResolveEndpointMetadataAllowAnonymous(endpoint);
+            isInterServiceOnly = !isAllowAnonymous && endpoint.Metadata.GetMetadata<InterServiceOnlyAttribute>() is not null;
+        }
+
+        PermissionControllerAttribute? permissionController = methodPermCtrl
+            ?? typePermCtrl
+            ?? endpoint.Metadata.GetOrderedMetadata<PermissionControllerAttribute>().LastOrDefault();
+
+        PermissionRequiredAttribute? permissionRequired = methodPermReq
+            ?? typePermReq
+            ?? endpoint.Metadata.GetOrderedMetadata<PermissionRequiredAttribute>().LastOrDefault();
+
+        string? operationContractName = contractMethod?.GetCustomAttribute<OperationContractAttribute>(inherit: true)?.Name;
+        string canonicalMethodName = PermissionControllerCodeFormatter.ResolveGrpcOperationName(
+            operationContractName,
+            implMethod,
+            contractMethod,
+            rawMethodName);
+
+        string controllerCode;
+        if (!string.IsNullOrWhiteSpace(permissionController?.Code))
+        {
+            controllerCode = permissionController.Code.Trim();
+        }
+        else if (serviceType is not null && !string.IsNullOrWhiteSpace(canonicalMethodName))
+        {
+            controllerCode = PermissionControllerCodeFormatter.Format(permissionController, serviceType, canonicalMethodName);
+        }
+        else
+        {
+            controllerCode = string.Empty;
+        }
 
         return new GrpcMethodAuthMetadata(
             isAllowAnonymous,
@@ -290,29 +360,63 @@ public sealed class GrpcPermissionAuthorizationInterceptor(
             controllerCode);
     }
 
-    private static bool HasAttribute<TAttr>(
-        MethodInfo? implMethod,
-        Type serviceType,
-        MethodInfo? contractMethod) where TAttr : class
+    private static bool ResolveEndpointMetadataAllowAnonymous(Endpoint endpoint)
     {
-        if (implMethod?.GetCustomAttributes(inherit: true).OfType<TAttr>().Any() == true)
-            return true;
-        if (serviceType.GetCustomAttributes(inherit: true).OfType<TAttr>().Any())
-            return true;
-        if (contractMethod?.GetCustomAttributes(inherit: true).OfType<TAttr>().Any() == true)
-            return true;
-        return contractMethod?.DeclaringType?.GetCustomAttributes(inherit: true).OfType<TAttr>().Any() == true;
+        bool anonymous = false;
+        foreach (object item in endpoint.Metadata)
+        {
+            if (item is IAllowAnonymous)
+                anonymous = true;
+            else if (item is PermissionControllerAttribute or PermissionRequiredAttribute or InterServiceOnlyAttribute or IAuthorizeData)
+                anonymous = false;
+        }
+
+        return anonymous;
     }
 
-    private static TAttr? FindMostSpecificAttribute<TAttr>(
-        MethodInfo? implMethod,
+    private static bool HasMemberAttribute<TAttr>(MemberInfo? member) where TAttr : class
+        => member?.GetCustomAttributes(inherit: true).OfType<TAttr>().Any() == true;
+
+    private static (MethodInfo? ContractMethod, MethodInfo? ImplMethod) ResolveContractAndImplementationMethods(
         Type serviceType,
-        MethodInfo? contractMethod) where TAttr : Attribute
+        string methodName)
     {
-        return implMethod?.GetCustomAttribute<TAttr>(inherit: true)
-               ?? serviceType.GetCustomAttribute<TAttr>(inherit: true)
-               ?? contractMethod?.GetCustomAttribute<TAttr>(inherit: true)
-               ?? contractMethod?.DeclaringType?.GetCustomAttribute<TAttr>(inherit: true);
+        string asyncCandidate = methodName.EndsWith("Async", StringComparison.Ordinal)
+            ? methodName
+            : $"{methodName}Async";
+
+        foreach (Type iface in serviceType.GetInterfaces())
+        {
+            if (iface.GetCustomAttribute<ServiceContractAttribute>(inherit: true) is null)
+                continue;
+
+            InterfaceMapping map = serviceType.GetInterfaceMap(iface);
+            for (int i = 0; i < map.InterfaceMethods.Length; i++)
+            {
+                MethodInfo ifaceMethod = map.InterfaceMethods[i];
+                MethodInfo targetMethod = map.TargetMethods[i];
+                OperationContractAttribute? opContract = ifaceMethod.GetCustomAttribute<OperationContractAttribute>(inherit: true);
+                if (opContract is null)
+                    continue;
+
+                if (!string.IsNullOrWhiteSpace(opContract.Name) &&
+                    string.Equals(opContract.Name.Trim(), methodName, StringComparison.Ordinal))
+                {
+                    return (ifaceMethod, targetMethod);
+                }
+
+                if (string.Equals(ifaceMethod.Name, methodName, StringComparison.Ordinal) ||
+                    string.Equals(ifaceMethod.Name, asyncCandidate, StringComparison.Ordinal) ||
+                    string.Equals(targetMethod.Name, methodName, StringComparison.Ordinal) ||
+                    string.Equals(targetMethod.Name, asyncCandidate, StringComparison.Ordinal))
+                {
+                    return (ifaceMethod, targetMethod);
+                }
+            }
+        }
+
+        MethodInfo? fallbackImpl = ResolveImplementationMethod(serviceType, methodName);
+        return (null, fallbackImpl);
     }
 
     private static MethodInfo? ResolveImplementationMethod(Type serviceType, string methodName)
@@ -331,34 +435,6 @@ public sealed class GrpcPermissionAuthorizationInterceptor(
         {
             if (string.Equals(method.Name, asyncName, StringComparison.Ordinal))
                 return method;
-        }
-
-        return null;
-    }
-
-    private static MethodInfo? ResolveContractMethod(
-        Type serviceType,
-        MethodInfo? implMethod,
-        string methodName)
-    {
-        foreach (Type iface in serviceType.GetInterfaces())
-        {
-            if (iface.GetCustomAttribute<ServiceContractAttribute>(inherit: true) is null)
-                continue;
-
-            InterfaceMapping map = serviceType.GetInterfaceMap(iface);
-            for (int i = 0; i < map.InterfaceMethods.Length; i++)
-            {
-                MethodInfo ifaceMethod = map.InterfaceMethods[i];
-                MethodInfo targetMethod = map.TargetMethods[i];
-                if (implMethod is not null && targetMethod == implMethod)
-                    return ifaceMethod;
-                if (string.Equals(ifaceMethod.Name, methodName, StringComparison.Ordinal) ||
-                    string.Equals(ifaceMethod.Name, $"{methodName}Async", StringComparison.Ordinal))
-                {
-                    return ifaceMethod;
-                }
-            }
         }
 
         return null;

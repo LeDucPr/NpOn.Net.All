@@ -382,7 +382,10 @@ public sealed class RabbitMqSagaOutboxTransport : ISagaOutboxTransport, IDisposa
             args.BasicProperties.Headers.TryGetValue("x-outbox-id", out var rawOutboxId) &&
             rawOutboxId != null)
         {
-            if (long.TryParse(rawOutboxId.ToString(), out long parsedId))
+            string? rawText = rawOutboxId is byte[] rawBytes
+                ? Encoding.UTF8.GetString(rawBytes)
+                : rawOutboxId.ToString();
+            if (long.TryParse(rawText, out long parsedId))
                 outboxId = parsedId;
         }
 
@@ -407,8 +410,13 @@ public sealed class RabbitMqSagaOutboxTransport : ISagaOutboxTransport, IDisposa
         IChannel channel,
         IChannel? previous) : IAsyncDisposable
     {
+        private int _disposed;
+
         public async ValueTask DisposeAsync()
         {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
+                return;
+
             owner._batchChannel.Value = previous;
             if (owner._rabbitMqConnection != null)
             {

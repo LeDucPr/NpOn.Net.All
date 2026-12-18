@@ -1,8 +1,8 @@
 using MicroServices.Tracker.Contract.NpOn.TrackerServiceCommand.Commands;
 using MicroServices.Tracker.Service.NpOn.ITrackerService;
+using NpOn.Grpc.Auth;
 using NpOn.Grpc.Contracts;
 using NpOn.Hosting.AspNetCore.Services;
-using NpOn.Security.Jwt.Attributes;
 
 namespace MicroServices.Tracker.Service.NpOn.TrackerService.Services;
 

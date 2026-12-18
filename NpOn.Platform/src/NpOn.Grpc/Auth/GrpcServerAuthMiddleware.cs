@@ -25,6 +25,7 @@ public class GrpcServerAuthMiddleware
     private readonly IReadOnlyList<IpCidrRule> _trustedProxies;
     private readonly HashSet<string>? _allowedIdentities;
     private readonly bool _protectAllNonAnonymousEndpoints;
+    private readonly PathString[] _restApiPathPrefixes;
 
     public GrpcServerAuthMiddleware(
         RequestDelegate next,
@@ -42,7 +43,9 @@ public class GrpcServerAuthMiddleware
             InterServiceAuthConfigHelper.GetAllowedIdentities(authOptions?.Value),
             protectAllNonAnonymousEndpoints: false,
             tokenService: tokenService,
-            certificateService: certificateService)
+            certificateService: certificateService,
+            authOptions: authOptions,
+            restApiPathPrefixes: authOptions?.Value.RestApiPathPrefixes)
     {
     }
 
@@ -56,7 +59,9 @@ public class GrpcServerAuthMiddleware
         IReadOnlyCollection<string>? allowedIdentities = null,
         bool protectAllNonAnonymousEndpoints = false,
         IInterServiceTokenService? tokenService = null,
-        IInterServiceCertificateService? certificateService = null)
+        IInterServiceCertificateService? certificateService = null,
+        IOptions<InterServiceAuthOptions>? authOptions = null,
+        IReadOnlyCollection<string>? restApiPathPrefixes = null)
     {
         _next = next;
         _logger = logger;
@@ -79,6 +84,10 @@ public class GrpcServerAuthMiddleware
                 allowedIdentities.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()),
                 StringComparer.OrdinalIgnoreCase)
             : null;
+
+        IReadOnlyCollection<string>? configuredPrefixes = restApiPathPrefixes ?? authOptions?.Value.RestApiPathPrefixes;
+        _restApiPathPrefixes = NormalizeRestApiPathPrefixes(
+            configuredPrefixes ?? InterServiceAuthOptions.DefaultRestApiPathPrefixes);
     }
 
     public async Task InvokeAsync(HttpContext context)
@@ -97,9 +106,9 @@ public class GrpcServerAuthMiddleware
         }
 
         bool isGrpc = context.Request.ContentType?.StartsWith("application/grpc", StringComparison.OrdinalIgnoreCase) == true;
-        bool isRestApi = context.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase);
+        bool isRestApi = IsRestApiPath(context.Request.Path);
 
-        if (!_protectAllNonAnonymousEndpoints && !isGrpc && isRestApi)
+        if (!_protectAllNonAnonymousEndpoints && !isGrpc && (isRestApi || endpoint is null))
         {
             await _next(context).ConfigureAwait(false);
             return;
@@ -152,10 +161,10 @@ public class GrpcServerAuthMiddleware
             return false;
         }
 
-        context.Items["AuthMethod"] = "mTLS";
-        context.Items["ClientCertSubject"] = clientCert.Subject;
+        context.Items[GrpcAuthHttpContextKeys.AuthMethod] = "mTLS";
+        context.Items[GrpcAuthHttpContextKeys.ClientCertSubject] = clientCert.Subject;
         if (!string.IsNullOrWhiteSpace(identity))
-            context.Items["ServiceName"] = identity;
+            context.Items[GrpcAuthHttpContextKeys.ServiceName] = identity;
 
         return true;
     }
@@ -195,11 +204,11 @@ public class GrpcServerAuthMiddleware
             return false;
         }
 
-        context.Items["AuthMethod"] = "ServiceMesh";
+        context.Items[GrpcAuthHttpContextKeys.AuthMethod] = "ServiceMesh";
         if (!string.IsNullOrWhiteSpace(spiffeId))
-            context.Items["SpiffeId"] = spiffeId;
+            context.Items[GrpcAuthHttpContextKeys.SpiffeId] = spiffeId;
         if (!string.IsNullOrWhiteSpace(serviceName))
-            context.Items["ServiceName"] = serviceName;
+            context.Items[GrpcAuthHttpContextKeys.ServiceName] = serviceName;
 
         return true;
     }
@@ -240,9 +249,44 @@ public class GrpcServerAuthMiddleware
             return false;
         }
 
-        context.Items["AuthMethod"] = "JWT";
-        context.Items["ServiceName"] = resolvedService;
+        context.Items[GrpcAuthHttpContextKeys.AuthMethod] = "JWT";
+        context.Items[GrpcAuthHttpContextKeys.ServiceName] = resolvedService;
         return true;
+    }
+
+    private bool IsRestApiPath(PathString requestPath)
+    {
+        foreach (PathString prefix in _restApiPathPrefixes)
+        {
+            if (requestPath.StartsWithSegments(prefix, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static PathString[] NormalizeRestApiPathPrefixes(IReadOnlyCollection<string> prefixes)
+    {
+        if (prefixes.Count == 0)
+            return [];
+
+        var normalized = new List<PathString>(prefixes.Count);
+        foreach (string raw in prefixes)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+                continue;
+
+            string trimmed = raw.Trim().TrimEnd('/');
+            if (string.IsNullOrEmpty(trimmed))
+                continue;
+
+            if (!trimmed.StartsWith('/'))
+                trimmed = "/" + trimmed;
+
+            normalized.Add(new PathString(trimmed));
+        }
+
+        return [.. normalized];
     }
 
     private bool IsIdentityAllowed(params string?[] candidates)

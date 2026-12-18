@@ -2,10 +2,20 @@
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
-    <NpOnPackageVersion Condition="'$(NpOnPackageVersion)' == ''">3.0.0</NpOnPackageVersion>
-    <NpOnCoreVersion Condition="'$(NpOnCoreVersion)' == ''">$(NpOnPackageVersion)</NpOnCoreVersion>
-    <NpOnCoreInfrasVersion Condition="'$(NpOnCoreInfrasVersion)' == ''">$(NpOnPackageVersion)</NpOnCoreInfrasVersion>
-    <NpOnPlatformVersion Condition="'$(NpOnPlatformVersion)' == ''">$(NpOnPackageVersion)</NpOnPlatformVersion>
+  </PropertyGroup>
+  <!-- Local feed version fallback for upstream NpOn.* consumption only (never mutates output Version/PackageVersion) -->
+  <PropertyGroup Condition="'$(UseLocalProjectReferences)' != 'true' and '$(NpOnDisableLocalFeed)' != 'true'">
+    <_NpOnFeedVersionMarker Condition="'$(NPON_LOCAL_FEED)' != ''">$([System.IO.Path]::Combine('$(NPON_LOCAL_FEED)', '.npon-feed-version'))</_NpOnFeedVersionMarker>
+    <_NpOnFeedVersionMarker Condition="'$(_NpOnFeedVersionMarker)' == '' or !Exists('$(_NpOnFeedVersionMarker)')">$(MSBuildThisFileDirectory)../.npon/packages/.npon-feed-version</_NpOnFeedVersionMarker>
+    <_NpOnLocalFeedVersion Condition="Exists('$(_NpOnFeedVersionMarker)')">$([System.IO.File]::ReadAllText('$(_NpOnFeedVersionMarker)').Trim())</_NpOnLocalFeedVersion>
+  </PropertyGroup>
+  <PropertyGroup>
+    <_NpOnDefaultUpstreamVersion Condition="'$(NpOnUpstreamVersion)' != ''">$(NpOnUpstreamVersion)</_NpOnDefaultUpstreamVersion>
+    <_NpOnDefaultUpstreamVersion Condition="'$(_NpOnDefaultUpstreamVersion)' == '' and '$(_NpOnLocalFeedVersion)' != ''">$(_NpOnLocalFeedVersion)</_NpOnDefaultUpstreamVersion>
+    <_NpOnDefaultUpstreamVersion Condition="'$(_NpOnDefaultUpstreamVersion)' == ''">3.0.0</_NpOnDefaultUpstreamVersion>
+    <NpOnCoreVersion Condition="'$(NpOnCoreVersion)' == ''">$(_NpOnDefaultUpstreamVersion)</NpOnCoreVersion>
+    <NpOnCoreInfrasVersion Condition="'$(NpOnCoreInfrasVersion)' == ''">$(_NpOnDefaultUpstreamVersion)</NpOnCoreInfrasVersion>
+    <NpOnPlatformVersion Condition="'$(NpOnPlatformVersion)' == ''">$(_NpOnDefaultUpstreamVersion)</NpOnPlatformVersion>
   </PropertyGroup>
   <ItemGroup>
     <!-- Core / Framework / Serialization / gRPC / Auth / Config -->
@@ -92,6 +102,8 @@
     <PackageVersion Include="NpOn.Grpc" Version="$(NpOnPlatformVersion)" />
     <PackageVersion Include="NpOn.Hosting.AspNetCore" Version="$(NpOnPlatformVersion)" />
     <PackageVersion Include="NpOn.Observability.Tracker" Version="$(NpOnPlatformVersion)" />
+    <PackageVersion Include="NpOn.Security.EdgeSync" Version="$(NpOnPlatformVersion)" />
+    <PackageVersion Include="NpOn.Security.Grpc" Version="$(NpOnPlatformVersion)" />
     <PackageVersion Include="NpOn.Security.Jwt" Version="$(NpOnPlatformVersion)" />
   </ItemGroup>
 </Project>

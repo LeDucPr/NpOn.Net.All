@@ -1,11 +1,15 @@
 [CmdletBinding()]
 param(
-    [string]$BaseUrl = "http://localhost:14023",
+    [string]$BaseUrl = "",
+    [switch]$Envoy,
     [string]$UserName = $env:NPON_E2E_USERNAME,
     [string]$Password = $env:NPON_E2E_PASSWORD
 )
 
 $ErrorActionPreference = "Stop"
+if ([string]::IsNullOrWhiteSpace($BaseUrl)) {
+    $BaseUrl = if ($Envoy.IsPresent) { "http://localhost:10000" } else { "http://localhost:14023" }
+}
 $passed = 0
 $failed = 0
 
@@ -81,6 +85,33 @@ try {
 }
 catch {
     Write-Result "GET /api/v3/GatewayHealth/ping" $false $_.Exception.Message
+}
+
+if ($Envoy.IsPresent) {
+    try {
+        $v1PingRes = Invoke-Api -Method "Get" -Uri "$BaseUrl/v1/GatewayHealth/ping"
+        Write-Result "GET /v1/GatewayHealth/ping" ($v1PingRes.status -eq "ok") "$($v1PingRes.mode)"
+    }
+    catch {
+        Write-Result "GET /v1/GatewayHealth/ping" $false $_.Exception.Message
+    }
+
+    try {
+        $jwksRes = Invoke-Api -Method "Get" -Uri "$BaseUrl/.well-known/jwks.json"
+        Write-Result "GET /.well-known/jwks.json (Envoy Edge mTLS -> AccountService)" ($null -ne $jwksRes.keys)
+    }
+    catch {
+        Write-Result "GET /.well-known/jwks.json (Envoy Edge mTLS -> AccountService)" $false $_.Exception.Message
+    }
+
+    try {
+        $null = Invoke-Api -Method "Get" -Uri "$BaseUrl/v1/nonexistent"
+        Write-Result "GET /v1/nonexistent (Envoy Edge catch-all -> 404)" $false "Expected 404"
+    }
+    catch {
+        $code = Get-HttpStatusCode $_
+        Write-Result "GET /v1/nonexistent (Envoy Edge catch-all -> 404)" ($code -eq 404 -or $_.Exception.Message -match "404") "HTTP $code"
+    }
 }
 
 # 2. Ephemeral Signup (when credentials are not provided via env)

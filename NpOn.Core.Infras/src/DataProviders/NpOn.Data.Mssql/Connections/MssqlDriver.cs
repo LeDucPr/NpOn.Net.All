@@ -78,6 +78,8 @@ public class MssqlDriver : NpOnDbDriver
         return keys;
     }
 
+    private static readonly int[] DeadConnectionErrors = [-2, 2, 53, 10053, 10054, 10060, 10061, 40143, 40197, 40501, 40613];
+
     public override async Task ConnectAsync(CancellationToken cancellationToken)
     {
         if (IsValidSession) return;
@@ -96,11 +98,19 @@ public class MssqlDriver : NpOnDbDriver
         }
 
         var hardenedConnStr = HardenConnectionString(Option.ConnectionString ?? string.Empty);
-        Connection = new SqlConnection(hardenedConnStr);
-        await Connection.OpenAsync(cancellationToken).ConfigureAwait(false);
-
-        Version = Connection.ServerVersion.AsEmptyString();
-        Name = $"MSSQL Server {Connection.DataSource}";
+        var conn = new SqlConnection(hardenedConnStr);
+        try
+        {
+            await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
+            Connection = conn;
+            Version = conn.ServerVersion.AsEmptyString();
+            Name = $"MSSQL Server {conn.DataSource}";
+        }
+        catch
+        {
+            try { await conn.DisposeAsync().ConfigureAwait(false); } catch { }
+            throw;
+        }
     }
 
     public override async Task DisconnectAsync()
@@ -259,14 +269,23 @@ public class MssqlDriver : NpOnDbDriver
             if (ResultSetPool != null)
             {
                 resultSet = ResultSetPool.Get();
-                resultSet.Reset();
-                resultSet.ReturnToPool = w => ResultSetPool.Return(w);
-            }
-            else
-            {
-                resultSet = new MssqlResultSetWrapper();
+                try
+                {
+                    resultSet.Reset();
+                    resultSet.Init(reader);
+                    resultSet.ReturnToPool = w => ResultSetPool.Return(w);
+                    return resultSet;
+                }
+                catch
+                {
+                    resultSet.Reset();
+                    resultSet.ReturnToPool = null;
+                    ResultSetPool.Return(resultSet);
+                    throw;
+                }
             }
 
+            resultSet = new MssqlResultSetWrapper();
             resultSet.Init(reader);
             return resultSet;
         }
@@ -564,10 +583,8 @@ public class MssqlDriver : NpOnDbDriver
         // 10060: Connection timed out (Network timeout)
         // 10061: Connection refused (Server down or not listening on port)
         // 40xxx: Transient / connection drop errors commonly encountered on Azure SQL
-        int[] deadConnectionErrors = { -2, 2, 53, 10053, 10054, 10060, 10061, 40143, 40197, 40501, 40613 };
-
         // Class >= 20 indicates severe errors that cause SQL Server to automatically close the current connection
-        return deadConnectionErrors.Contains(ex.Number) || ex.Class >= 20;
+        return Array.IndexOf(DeadConnectionErrors, ex.Number) >= 0 || ex.Class >= 20;
     }
 
     #endregion

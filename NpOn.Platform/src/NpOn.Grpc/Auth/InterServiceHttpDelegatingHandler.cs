@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Net;
 using System.Security.Cryptography.X509Certificates;
 using Common.Extensions.NpOn.CommonEnums.AppConfigEnums;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
@@ -13,13 +12,13 @@ namespace NpOn.Grpc.Auth;
 
 /// <summary>
 /// Outbound HTTP delegating handler attaching inter-service authentication credentials and trace headers
-/// for S2S HTTP calls (e.g., <c>/internal/edge-auth-snapshot</c>, <c>/internal/permission-catalog/sync</c>)
-/// across <see cref="EInterServiceAuthMode.Jwt"/>, <see cref="EInterServiceAuthMode.Mtls"/>, and <see cref="EInterServiceAuthMode.ServiceMesh"/>.
+/// for S2S HTTP calls across <see cref="EInterServiceAuthMode.Jwt"/>, <see cref="EInterServiceAuthMode.Mtls"/>,
+/// and <see cref="EInterServiceAuthMode.ServiceMesh"/>.
+/// Fails closed if configured for <see cref="EInterServiceAuthMode.Jwt"/> without an <see cref="IInterServiceTokenService"/>.
 /// </summary>
 public sealed class InterServiceHttpDelegatingHandler(
     IOptionsMonitor<InterServiceAuthOptions>? authOptionsMonitor = null,
     IInterServiceTokenService? tokenService = null,
-    IConfiguration? configuration = null,
     IHostEnvironment? hostEnvironment = null) : DelegatingHandler
 {
     protected override Task<HttpResponseMessage> SendAsync(
@@ -31,8 +30,14 @@ public sealed class InterServiceHttpDelegatingHandler(
         InterServiceAuthOptions authOpts = authOptionsMonitor?.CurrentValue ?? new InterServiceAuthOptions();
         EInterServiceAuthMode authMode = authOpts.ResolveEffectiveAuthMode();
 
-        if (authMode == EInterServiceAuthMode.Jwt && tokenService is not null)
+        if (authMode == EInterServiceAuthMode.Jwt)
         {
+            if (tokenService is null)
+            {
+                throw new InvalidOperationException(
+                    "Inter-service HTTP authentication is configured in Jwt mode, but IInterServiceTokenService is not registered. Refusing to send an unauthenticated inter-service request.");
+            }
+
             string serviceName = ResolveServiceName(authOpts);
             string token = tokenService.GenerateToken(serviceName);
             request.Headers.Remove(DefaultHeaderConstant.GrpcInterServiceAuthToken);
@@ -69,10 +74,6 @@ public sealed class InterServiceHttpDelegatingHandler(
     {
         if (!string.IsNullOrWhiteSpace(authOpts.ServiceName))
             return authOpts.ServiceName.Trim();
-
-        string? appName = configuration?["App:Name"];
-        if (!string.IsNullOrWhiteSpace(appName))
-            return appName.Trim();
 
         if (!string.IsNullOrWhiteSpace(hostEnvironment?.ApplicationName))
             return hostEnvironment.ApplicationName.Trim();

@@ -20,6 +20,8 @@
     <PackageReference Include="NpOn.Grpc" />
     <PackageReference Include="NpOn.Hosting.AspNetCore" />
     <PackageReference Include="NpOn.Security.Jwt" />
+    <PackageReference Include="NpOn.Security.Grpc" />
+    <PackageReference Include="NpOn.Security.EdgeSync" />
     <PackageReference Include="NpOn.Observability.Tracker" />
   </ItemGroup>
 

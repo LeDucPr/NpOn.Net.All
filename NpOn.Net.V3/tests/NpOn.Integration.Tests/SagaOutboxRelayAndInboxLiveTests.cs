@@ -139,7 +139,7 @@ public sealed class SagaOutboxRelayAndInboxLiveTests(ITestOutputHelper output)
             new V3SagaWalletEntity { Id = id1, VersionId = 1, Balance = 20 }
         ]).CommitOrThrowAsync();
 
-        var ex = await Assert.ThrowsAsync<SagaAdapterConflictException>(() =>
+        var ex = await Assert.ThrowsAsync<SagaConcurrencyConflictException>(() =>
             factory.WithSaga().WithoutOutbox()
                 .TrackVersion<V3SagaWalletEntity>(id0, 1)
                 .TrackVersion<V3SagaWalletEntity>(id1, 999)
@@ -149,5 +149,7 @@ public sealed class SagaOutboxRelayAndInboxLiveTests(ITestOutputHelper output)
                 ])
                 .CommitOrThrowAsync());
         Assert.Equal(id1.ToString("D"), ex.EntityKey);
+        Assert.Equal(999L, ex.ExpectedVersion);
+        Assert.Equal(1L, ex.ActualVersion);
     }
 }
