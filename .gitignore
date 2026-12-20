@@ -10,6 +10,7 @@ artifacts/
 # IDE & user-specific settings
 .vs/
 .idea/
+.vscode/
 *.user
 *.suo
 *.DotSettings.user
