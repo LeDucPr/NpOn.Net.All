@@ -4,36 +4,33 @@ using Common.Extensions.NpOn.HandleFlow.Attributes;
 using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands;
 using MicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModels;
 using MicroServices.Account.Definitions.NpOn.AccountEnum;
-using ProtoBuf;
 
 namespace MicroServices.Account.Contracts.NpOn.AccountServiceDomain.Domains;
 
-[ProtoContract]
 [TableLoader("acc_srv_account_info")]
 public sealed record AccountInfo : BaseAccountDomain
 {
-    [ProtoMember(1)]
     [Field("id")]
     [Pk("id")]
     public Guid? Id { get; set; }
 
-    [ProtoMember(2)] [Field("acc_srv_account_id")] public Guid AccountId { get; set; }
-    [ProtoMember(3)] [Field("full_name")] public string? FullName { get; set; }
-    [ProtoMember(4)] [Field("date_of_birth")] public DateTime? DateOfBirth { get; set; }
-    [ProtoMember(5)] [Field("gender")] public EAccountGender? Gender { get; set; }
-    [ProtoMember(6)] [Field("occupation")] public string? Occupation { get; set; }
-    [ProtoMember(7)] [Field("marital_status")] public string? MaritalStatus { get; set; }
-    [ProtoMember(8)] [Field("bio")] public string? Bio { get; set; }
-    [ProtoMember(9)] [Field("website")] public string? Website { get; set; }
-    [ProtoMember(10)] [Field("social_links")] public string? SocialLinks { get; set; }
-    [ProtoMember(11)] [Field("identification_number")] public string? IdentificationNumber { get; set; }
-    [ProtoMember(12)] [Field("passport_number")] public string? PassportNumber { get; set; }
-    [ProtoMember(13)] [Field("tax_code")] public string? TaxCode { get; set; }
-    [ProtoMember(14)] [Field("company_name")] public string? CompanyName { get; set; }
-    [ProtoMember(15)] [Field("company_address")] public string? CompanyAddress { get; set; }
-    [ProtoMember(16)] [Field("status")] public EAccountInfoStatus Status { get; set; }
-    [ProtoMember(17)] [Field("created_at")] public DateTime? CreatedAt { get; set; }
-    [ProtoMember(18)] [Field("updated_at")] public DateTime? UpdatedAt { get; set; }
+    [Field("acc_srv_account_id")] public Guid AccountId { get; set; }
+    [Field("full_name")] [SagaMask(ESagaMaskMode.RedactAll)] public string? FullName { get; set; }
+    [Field("date_of_birth")] [SagaMask(ESagaMaskMode.RedactAll)] public DateTime? DateOfBirth { get; set; }
+    [Field("gender")] public EAccountGender? Gender { get; set; }
+    [Field("occupation")] public string? Occupation { get; set; }
+    [Field("marital_status")] public string? MaritalStatus { get; set; }
+    [Field("bio")] public string? Bio { get; set; }
+    [Field("website")] public string? Website { get; set; }
+    [Field("social_links")] public string? SocialLinks { get; set; }
+    [Field("identification_number")] [SagaMask(ESagaMaskMode.KeepLast4)] public string? IdentificationNumber { get; set; }
+    [Field("passport_number")] [SagaMask(ESagaMaskMode.KeepLast4)] public string? PassportNumber { get; set; }
+    [Field("tax_code")] [SagaMask(ESagaMaskMode.KeepLast4)] public string? TaxCode { get; set; }
+    [Field("company_name")] public string? CompanyName { get; set; }
+    [Field("company_address")] [SagaMask(ESagaMaskMode.RedactAll)] public string? CompanyAddress { get; set; }
+    [Field("status")] public EAccountInfoStatus Status { get; set; }
+    [Field("created_at")] public DateTime? CreatedAt { get; set; }
+    [Field("updated_at")] public DateTime? UpdatedAt { get; set; }
 
     public AccountInfo()
     {

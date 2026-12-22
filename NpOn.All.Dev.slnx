@@ -48,25 +48,37 @@
     <Project Path="NpOn.Net.V3/src/Shared/NpOn.EdgeAuth.RabbitMq/NpOn.EdgeAuth.RabbitMq.csproj" />
     <Project Path="NpOn.Net.V3/src/Shared/NpOn.LocalQueryCatalog/NpOn.LocalQueryCatalog.csproj" />
   </Folder>
-  <Folder Name="/NpOn.Net.V3/Account/">
-    <Project Path="NpOn.Net.V3/src/Services/Account/Contract/NpOn.AccountServiceCommand/NpOn.AccountServiceCommand.csproj" />
-    <Project Path="NpOn.Net.V3/src/Services/Account/Contract/NpOn.AccountServiceDomain/NpOn.AccountServiceDomain.csproj" />
-    <Project Path="NpOn.Net.V3/src/Services/Account/Contract/NpOn.AccountServiceReadModel/NpOn.AccountServiceReadModel.csproj" />
+  <Folder Name="/NpOn.Net.V3/Account/Share/">
     <Project Path="NpOn.Net.V3/src/Services/Account/Definitions/NpOn.AccountEnum/NpOn.AccountEnum.csproj" />
     <Project Path="NpOn.Net.V3/src/Services/Account/Definitions/NpOn.ShareAccountConstant/NpOn.ShareAccountConstant.csproj" />
-    <Project Path="NpOn.Net.V3/src/Services/Account/Service/NpOn.AccountService/NpOn.AccountService.csproj" />
+    <Project Path="NpOn.Net.V3/src/Services/Account/Contract/NpOn.AccountServiceCommand/NpOn.AccountServiceCommand.csproj" />
+    <Project Path="NpOn.Net.V3/src/Services/Account/Contract/NpOn.AccountServiceReadModel/NpOn.AccountServiceReadModel.csproj" />
     <Project Path="NpOn.Net.V3/src/Services/Account/Service/NpOn.IAccountService/NpOn.IAccountService.csproj" />
+  </Folder>
+  <Folder Name="/NpOn.Net.V3/Account/Domain/">
+    <Project Path="NpOn.Net.V3/src/Services/Account/Contract/NpOn.AccountServiceDomain/NpOn.AccountServiceDomain.csproj" />
+  </Folder>
+  <Folder Name="/NpOn.Net.V3/Account/StorageAdapter/">
     <Project Path="NpOn.Net.V3/src/Services/Account/StorageAdapter/NpOn.AccountStorageAdapter/NpOn.AccountStorageAdapter.csproj" />
   </Folder>
-  <Folder Name="/NpOn.Net.V3/Tracker/">
-    <Project Path="NpOn.Net.V3/src/Services/Tracker/Contract/NpOn.TrackerServiceCommand/NpOn.TrackerServiceCommand.csproj" />
-    <Project Path="NpOn.Net.V3/src/Services/Tracker/Contract/NpOn.TrackerServiceDomain/NpOn.TrackerServiceDomain.csproj" />
-    <Project Path="NpOn.Net.V3/src/Services/Tracker/Contract/NpOn.TrackerServiceReadModel/NpOn.TrackerServiceReadModel.csproj" />
-    <Project Path="NpOn.Net.V3/src/Services/Tracker/Definitions/NpOn.TrackerConstant/NpOn.TrackerConstant.csproj" />
+  <Folder Name="/NpOn.Net.V3/Account/Service/">
+    <Project Path="NpOn.Net.V3/src/Services/Account/Service/NpOn.AccountService/NpOn.AccountService.csproj" />
+  </Folder>
+  <Folder Name="/NpOn.Net.V3/Tracker/Share/">
     <Project Path="NpOn.Net.V3/src/Services/Tracker/Definitions/NpOn.TrackerEnum/NpOn.TrackerEnum.csproj" />
+    <Project Path="NpOn.Net.V3/src/Services/Tracker/Definitions/NpOn.TrackerConstant/NpOn.TrackerConstant.csproj" />
+    <Project Path="NpOn.Net.V3/src/Services/Tracker/Contract/NpOn.TrackerServiceCommand/NpOn.TrackerServiceCommand.csproj" />
+    <Project Path="NpOn.Net.V3/src/Services/Tracker/Contract/NpOn.TrackerServiceReadModel/NpOn.TrackerServiceReadModel.csproj" />
     <Project Path="NpOn.Net.V3/src/Services/Tracker/Service/NpOn.ITrackerService/NpOn.ITrackerService.csproj" />
-    <Project Path="NpOn.Net.V3/src/Services/Tracker/Service/NpOn.TrackerService/NpOn.TrackerService.csproj" />
+  </Folder>
+  <Folder Name="/NpOn.Net.V3/Tracker/Domain/">
+    <Project Path="NpOn.Net.V3/src/Services/Tracker/Contract/NpOn.TrackerServiceDomain/NpOn.TrackerServiceDomain.csproj" />
+  </Folder>
+  <Folder Name="/NpOn.Net.V3/Tracker/StorageAdapter/">
     <Project Path="NpOn.Net.V3/src/Services/Tracker/StorageAdapter/NpOn.TrackerStorageAdapter/NpOn.TrackerStorageAdapter.csproj" />
+  </Folder>
+  <Folder Name="/NpOn.Net.V3/Tracker/Service/">
+    <Project Path="NpOn.Net.V3/src/Services/Tracker/Service/NpOn.TrackerService/NpOn.TrackerService.csproj" />
   </Folder>
   <Folder Name="/NpOn.Tests/NpOn.Core/">
     <Project Path="NpOn.Core/tests/NpOn.Core.Tests/NpOn.Core.Tests.csproj" />

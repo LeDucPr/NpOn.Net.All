@@ -4,35 +4,31 @@ using Common.Extensions.NpOn.HandleFlow.Attributes;
 using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands;
 using MicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModels;
 using MicroServices.Account.Definitions.NpOn.AccountEnum;
-using ProtoBuf;
 
 namespace MicroServices.Account.Contracts.NpOn.AccountServiceDomain.Domains;
 
-[ProtoContract]
 [TableLoader("acc_srv_account")]
 [Saga(AutoOcc = false, EmitOutboxByDefault = false, EmitAuditByDefault = true)]
 public sealed record Account : BaseAccountDomain
 {
-    [ProtoMember(1)]
     [Field("id")]
     [Pk("id")]
     public Guid Id { get; set; }
 
-    [ProtoMember(2)] [Field("username")] public string UserName { get; set; } = string.Empty;
-    [ProtoMember(3)] [Field("password")] [SagaIgnore] public string Password { get; set; } = string.Empty;
-    [ProtoMember(4)] [Field("full_name")] public string? FullName { get; set; }
+    [Field("username")] public string UserName { get; set; } = string.Empty;
+    [Field("password")] [SagaIgnore] public string Password { get; set; } = string.Empty;
+    [Field("full_name")] [SagaMask(ESagaMaskMode.RedactAll)] public string? FullName { get; set; }
 
-    [ProtoMember(5)]
     [Field("phone_number")]
     [SagaMask(ESagaMaskMode.KeepLast4)]
     public string? PhoneNumber { get; set; }
 
-    [ProtoMember(6)] [Field("avatar_url")] public string? AvatarUrl { get; set; }
-    [ProtoMember(7)] [Field("permission")] public EPermission? Permission { get; set; }
-    [ProtoMember(8)] [Field("email")] public string? Email { get; set; }
-    [ProtoMember(9)] [Field("created_at")] public DateTime? CreatedAt { get; set; }
-    [ProtoMember(10)] [Field("updated_at")] public DateTime? UpdatedAt { get; set; }
-    [ProtoMember(11)] [Field("status")] public EAccountStatus Status { get; set; }
+    [Field("avatar_url")] public string? AvatarUrl { get; set; }
+    [Field("permission")] public EPermission? Permission { get; set; }
+    [Field("email")] [SagaMask(ESagaMaskMode.RedactAll)] public string? Email { get; set; }
+    [Field("created_at")] public DateTime? CreatedAt { get; set; }
+    [Field("updated_at")] public DateTime? UpdatedAt { get; set; }
+    [Field("status")] public EAccountStatus Status { get; set; }
 
     public Account()
     {

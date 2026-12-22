@@ -45,7 +45,10 @@ public static partial class SensitiveDataMasker
         "insuranceid",
         "bhyt",
         "address",
-        "homeaddress"
+        "homeaddress",
+        "identificationnumber",
+        "passportnumber",
+        "taxcode"
     ];
 
     private static readonly string[] ExactTokenSensitiveKeywords =
@@ -57,7 +60,7 @@ public static partial class SensitiveDataMasker
     ];
 
     private const string SensitivePattern =
-        "password|passwd|passcode|pwd|token|secret|authorization|cookie|api[-_]?key|jwt|private[-_]?key|connection[-_]?string|\\botp\\b|\\bpin\\b|email|phone(?:[-_]?number)?|mobile|full[-_]?name|first[-_]?name|last[-_]?name|date[-_]?of[-_]?birth|birth[-_]?date|cccd|cmnd|national[-_]?id|citizen[-_]?id|patient[-_]?id|patient[-_]?name|diagnosis|medical[-_]?record|health[-_]?record|insurance[-_]?id|bhyt|(?:home[-_]?)?address|\\bdob\\b|\\bssn\\b";
+        "password|passwd|passcode|pwd|token|secret|authorization|cookie|api[-_]?key|jwt|private[-_]?key|connection[-_]?string|\\botp\\b|\\bpin\\b|email|phone(?:[-_]?number)?|mobile|full[-_]?name|first[-_]?name|last[-_]?name|date[-_]?of[-_]?birth|birth[-_]?date|cccd|cmnd|national[-_]?id|citizen[-_]?id|patient[-_]?id|patient[-_]?name|diagnosis|medical[-_]?record|health[-_]?record|insurance[-_]?id|bhyt|(?:home[-_]?)?address|identification[-_]?number|passport[-_]?number|tax[-_]?code|\\bdob\\b|\\bssn\\b";
 
     [GeneratedRegex(
         "(\"(?<key>[^\"]*(?:" + SensitivePattern + ")[^\"]*)\"\\s*:\\s*)(\"(?:\\\\.|[^\"\\\\])*\"|[^,\\}\\]]+)",

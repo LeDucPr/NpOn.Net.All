@@ -4,28 +4,25 @@ using Common.Extensions.NpOn.HandleFlow.Attributes;
 using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands;
 using MicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModels;
 using MicroServices.Account.Definitions.NpOn.AccountEnum;
-using ProtoBuf;
 
 namespace MicroServices.Account.Contracts.NpOn.AccountServiceDomain.Domains;
 
-[ProtoContract]
 [TableLoader("acc_srv_account_address")]
 public sealed record AccountAddress : BaseAccountDomain
 {
-    [ProtoMember(1)]
     [Field("id")]
     [Pk("id")]
     public Guid Id { get; set; }
 
-    [ProtoMember(2)] [Field("acc_srv_account_id")] public Guid AccountId { get; set; }
-    [ProtoMember(3)] [Field("country_id")] public Guid? CountryId { get; set; }
-    [ProtoMember(4)] [Field("province_id")] public Guid? ProvinceId { get; set; }
-    [ProtoMember(5)] [Field("district_id")] public Guid? DistrictId { get; set; }
-    [ProtoMember(6)] [Field("ward_id")] public Guid? WardId { get; set; }
-    [ProtoMember(7)] [Field("address_line")] public string? AddressLine { get; set; }
-    [ProtoMember(8)] [Field("address_type")] public EAddressType AddressType { get; set; }
-    [ProtoMember(9)] [Field("created_at")] public DateTime? CreatedAt { get; set; }
-    [ProtoMember(10)] [Field("updated_at")] public DateTime? UpdatedAt { get; set; }
+    [Field("acc_srv_account_id")] public Guid AccountId { get; set; }
+    [Field("country_id")] public Guid? CountryId { get; set; }
+    [Field("province_id")] public Guid? ProvinceId { get; set; }
+    [Field("district_id")] public Guid? DistrictId { get; set; }
+    [Field("ward_id")] public Guid? WardId { get; set; }
+    [Field("address_line")] [SagaMask(ESagaMaskMode.RedactAll)] public string? AddressLine { get; set; }
+    [Field("address_type")] public EAddressType AddressType { get; set; }
+    [Field("created_at")] public DateTime? CreatedAt { get; set; }
+    [Field("updated_at")] public DateTime? UpdatedAt { get; set; }
 
     public AccountAddress()
     {

@@ -3,33 +3,28 @@ using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.HandleFlow.Attributes;
 using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands;
 using MicroServices.Account.Definitions.NpOn.AccountEnum;
-using ProtoBuf;
 
 namespace MicroServices.Account.Contracts.NpOn.AccountServiceDomain.Domains;
 
-[ProtoContract]
 [TableLoader("acc_srv_account_group")]
 public sealed record AccountGroup : BaseAccountDomain
 {
-    [ProtoMember(1)]
     [Field("id")]
     [Pk("id")]
     public Guid GroupId { get; set; }
 
-    [ProtoMember(2)]
     [Field("acc_srv_account_leader_id")]
     [Pk("acc_srv_account_leader_id")]
     public Guid Leader { get; set; }
 
-    [ProtoMember(3)]
     [Field("acc_srv_account_member")]
     [Pk("acc_srv_account_member")]
     public Guid? Member { get; set; }
 
-    [ProtoMember(4)] [Field("group_name")] public string? GroupName { get; set; }
-    [ProtoMember(5)] [Field("group_type")] public EAccountGroupType? GroupType { get; set; }
-    [ProtoMember(9)] [Field("created_at")] public DateTime? CreatedAt { get; set; }
-    [ProtoMember(10)] [Field("updated_at")] public DateTime? UpdatedAt { get; set; }
+    [Field("group_name")] public string? GroupName { get; set; }
+    [Field("group_type")] public EAccountGroupType? GroupType { get; set; }
+    [Field("created_at")] public DateTime? CreatedAt { get; set; }
+    [Field("updated_at")] public DateTime? UpdatedAt { get; set; }
 
     public AccountGroup()
     {

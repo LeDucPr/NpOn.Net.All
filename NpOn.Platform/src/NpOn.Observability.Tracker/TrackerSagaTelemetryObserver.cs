@@ -17,8 +17,8 @@ public sealed class TrackerSagaTelemetryObserver(
 {
     private readonly TrackerPipelineOptions _options = optionsAccessor.Value;
 
-    public string? CurrentTraceId => TraceContext.CurrentTraceId;
-    public string? CurrentCorrelationId => TraceContext.CurrentCorrelationId;
+    public string CurrentTraceId => TraceContext.CurrentTraceId;
+    public string CurrentCorrelationId => TraceContext.CurrentCorrelationId;
 
     public void Observe(in SagaTelemetryEvent telemetryEvent)
     {

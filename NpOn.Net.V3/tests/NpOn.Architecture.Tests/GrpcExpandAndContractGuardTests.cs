@@ -7,11 +7,9 @@ using System.Text.Json.Serialization;
 using Controllers.NpOn.SSO.InterfaceGrpcControllers;
 using Controllers.NpOn.SSO.Requests;
 using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Queries;
-using MicroServices.Account.Contracts.NpOn.AccountServiceDomain.Domains;
 using MicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModels;
 using MicroServices.Account.Service.NpOn.IAccountService;
 using MicroServices.Tracker.Contract.NpOn.TrackerServiceCommand.Commands;
-using MicroServices.Tracker.Contract.NpOn.TrackerServiceDomain.Domains;
 using MicroServices.Tracker.Contract.NpOn.TrackerServiceReadModel.ReadModels;
 using MicroServices.Tracker.Service.NpOn.ITrackerService;
 using NpOn.Grpc.Contracts;
@@ -38,10 +36,8 @@ public sealed class GrpcExpandAndContractGuardTests
         typeof(ITrackerLogService).Assembly,          // NpOn.ITrackerService
         typeof(IAccountGrpcController).Assembly,      // NpOn.SSO (gateway gRPC contract + DataContract DTOs)
         typeof(AccountLoginQuery).Assembly,           // NpOn.AccountServiceCommand
-        typeof(Account).Assembly,                     // NpOn.AccountServiceDomain
         typeof(AccountLoginRModel).Assembly,          // NpOn.AccountServiceReadModel
         typeof(TrackerLogAddCommand).Assembly,        // NpOn.TrackerServiceCommand
-        typeof(SystemLog).Assembly,                   // NpOn.TrackerServiceDomain
         typeof(SystemLogRModel).Assembly,             // NpOn.TrackerServiceReadModel
         typeof(CommonResponse).Assembly               // NpOn.Grpc
     ];

@@ -9,7 +9,6 @@
 
   <ItemGroup>
     <PackageReference Include="NpOn.Core" />
-    <PackageReference Include="protobuf-net" />
   </ItemGroup>
 
   <ItemGroup>

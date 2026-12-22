@@ -6,24 +6,36 @@
     <Project Path="src/Shared/NpOn.EdgeAuth.RabbitMq/NpOn.EdgeAuth.RabbitMq.csproj" />
     <Project Path="src/Shared/NpOn.LocalQueryCatalog/NpOn.LocalQueryCatalog.csproj" />
   </Folder>
-  <Folder Name="/src/Services/Account/">
+  <Folder Name="/src/Services/Account/Share/">
     <Project Path="src/Services/Account/Definitions/NpOn.AccountEnum/NpOn.AccountEnum.csproj" />
     <Project Path="src/Services/Account/Definitions/NpOn.ShareAccountConstant/NpOn.ShareAccountConstant.csproj" />
     <Project Path="src/Services/Account/Contract/NpOn.AccountServiceCommand/NpOn.AccountServiceCommand.csproj" />
     <Project Path="src/Services/Account/Contract/NpOn.AccountServiceReadModel/NpOn.AccountServiceReadModel.csproj" />
-    <Project Path="src/Services/Account/Contract/NpOn.AccountServiceDomain/NpOn.AccountServiceDomain.csproj" />
     <Project Path="src/Services/Account/Service/NpOn.IAccountService/NpOn.IAccountService.csproj" />
+  </Folder>
+  <Folder Name="/src/Services/Account/Domain/">
+    <Project Path="src/Services/Account/Contract/NpOn.AccountServiceDomain/NpOn.AccountServiceDomain.csproj" />
+  </Folder>
+  <Folder Name="/src/Services/Account/StorageAdapter/">
     <Project Path="src/Services/Account/StorageAdapter/NpOn.AccountStorageAdapter/NpOn.AccountStorageAdapter.csproj" />
+  </Folder>
+  <Folder Name="/src/Services/Account/Service/">
     <Project Path="src/Services/Account/Service/NpOn.AccountService/NpOn.AccountService.csproj" />
   </Folder>
-  <Folder Name="/src/Services/Tracker/">
+  <Folder Name="/src/Services/Tracker/Share/">
     <Project Path="src/Services/Tracker/Definitions/NpOn.TrackerEnum/NpOn.TrackerEnum.csproj" />
     <Project Path="src/Services/Tracker/Definitions/NpOn.TrackerConstant/NpOn.TrackerConstant.csproj" />
     <Project Path="src/Services/Tracker/Contract/NpOn.TrackerServiceCommand/NpOn.TrackerServiceCommand.csproj" />
     <Project Path="src/Services/Tracker/Contract/NpOn.TrackerServiceReadModel/NpOn.TrackerServiceReadModel.csproj" />
-    <Project Path="src/Services/Tracker/Contract/NpOn.TrackerServiceDomain/NpOn.TrackerServiceDomain.csproj" />
     <Project Path="src/Services/Tracker/Service/NpOn.ITrackerService/NpOn.ITrackerService.csproj" />
+  </Folder>
+  <Folder Name="/src/Services/Tracker/Domain/">
+    <Project Path="src/Services/Tracker/Contract/NpOn.TrackerServiceDomain/NpOn.TrackerServiceDomain.csproj" />
+  </Folder>
+  <Folder Name="/src/Services/Tracker/StorageAdapter/">
     <Project Path="src/Services/Tracker/StorageAdapter/NpOn.TrackerStorageAdapter/NpOn.TrackerStorageAdapter.csproj" />
+  </Folder>
+  <Folder Name="/src/Services/Tracker/Service/">
     <Project Path="src/Services/Tracker/Service/NpOn.TrackerService/NpOn.TrackerService.csproj" />
   </Folder>
   <Folder Name="/tests/">

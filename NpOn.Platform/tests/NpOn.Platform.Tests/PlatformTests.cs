@@ -97,6 +97,9 @@ public class PlatformTests
 
         Assert.True(SensitiveDataMasker.IsSensitiveKey("Patient-Id"));
         Assert.True(SensitiveDataMasker.IsSensitiveKey("dob"));
+        Assert.True(SensitiveDataMasker.IsSensitiveKey("identification_number"));
+        Assert.True(SensitiveDataMasker.IsSensitiveKey("passportNumber"));
+        Assert.True(SensitiveDataMasker.IsSensitiveKey("tax_code"));
         Assert.False(SensitiveDataMasker.IsSensitiveKey("status"));
         Assert.False(SensitiveDataMasker.IsSensitiveKey("traceId"));
     }
