@@ -4,6 +4,7 @@ kind: Kustomization
 resources:
   - ../../base
   - local-dev-netpol.yaml
+  - local-dev-hpa.yaml
 
 patches:
   - path: local-dev-patches.yaml
