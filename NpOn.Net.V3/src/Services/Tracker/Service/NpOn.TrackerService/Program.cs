@@ -49,9 +49,7 @@ public sealed class Program : GrpcWorkerProgram
 
     protected override Task ConfigureServices(IServiceCollection services)
     {
-        IConfiguration? configuration = services
-            .FirstOrDefault(d => d.ServiceType == typeof(IConfiguration))
-            ?.ImplementationInstance as IConfiguration;
+        IConfiguration? configuration = Configuration;
 
         services.AddNpOnKestrel()
             .AddNpOnGrpc();

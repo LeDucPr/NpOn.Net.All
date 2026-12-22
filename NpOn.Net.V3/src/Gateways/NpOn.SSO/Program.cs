@@ -52,9 +52,7 @@ public sealed class SsoEdgeProgram : HttpEdgeProgram
     {
         await base.ConfigureServices(services).ConfigureAwait(false);
 
-        IConfiguration? configuration = services
-            .FirstOrDefault(d => d.ServiceType == typeof(IConfiguration))
-            ?.ImplementationInstance as IConfiguration;
+        IConfiguration? configuration = Configuration;
 
         services.AddNpOnKestrel()
             .AddNpOnGrpc();

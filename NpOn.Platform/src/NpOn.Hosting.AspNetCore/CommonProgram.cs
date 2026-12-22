@@ -36,6 +36,9 @@ public abstract class CommonProgram
     private IWebHostEnvironment? _hostEnvironment;
     private IConfiguration? _configuration;
 
+    protected IConfiguration? Configuration => _configuration;
+    protected IWebHostEnvironment? HostEnvironment => _hostEnvironment;
+
     protected virtual bool UseControllers => true;
     protected virtual EInterServiceIdentity[] AllowedInterServiceIdentities => [];
 
@@ -433,6 +436,17 @@ public abstract class CommonProgram
         });
 
         builder.Configuration.Sources.Clear();
+        string baseAppSettingsPath = Path.Combine(AppContext.BaseDirectory, "appsettings.yaml");
+        string contentRootAppSettingsPath = Path.Combine(builder.Environment.ContentRootPath, "appsettings.yaml");
+        if (File.Exists(baseAppSettingsPath) &&
+            !string.Equals(
+                Path.GetFullPath(baseAppSettingsPath),
+                Path.GetFullPath(contentRootAppSettingsPath),
+                StringComparison.OrdinalIgnoreCase))
+        {
+            builder.Configuration.AddYamlFile(baseAppSettingsPath, optional: true, reloadOnChange: true);
+        }
+
         builder.Configuration
             .AddYamlFile("appsettings.yaml", optional: true, reloadOnChange: true)
             .AddEnvironmentVariables();

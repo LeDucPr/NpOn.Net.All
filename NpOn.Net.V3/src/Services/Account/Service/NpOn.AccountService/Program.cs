@@ -59,9 +59,7 @@ public sealed class Program : GrpcWorkerProgram
 
     protected override Task ConfigureServices(IServiceCollection services)
     {
-        IConfiguration? configuration = services
-            .FirstOrDefault(d => d.ServiceType == typeof(IConfiguration))
-            ?.ImplementationInstance as IConfiguration;
+        IConfiguration? configuration = Configuration;
 
         services.AddNpOnKestrel()
             .AddNpOnGrpc();
@@ -143,8 +141,7 @@ public sealed class Program : GrpcWorkerProgram
                     opts,
                     sp.GetService<IRabbitMqConnection>()));
 
-        services.AddNpOnTracker()
-            .AddBatchShipper<TrackerGrpcLogBatchShipper>();
+        services.AddNpOnTracker(configuration);
 
         bool isStartAsync = configuration?.GetValue("App:IsStartAsync", false) ?? false;
         if (isStartAsync)
