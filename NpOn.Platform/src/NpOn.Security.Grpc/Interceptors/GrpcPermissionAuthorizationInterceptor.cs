@@ -24,7 +24,7 @@ namespace NpOn.Security.Grpc.Interceptors;
 /// <summary>
 /// Server-side gRPC interceptor enforcing V3 fail-closed JWT validation, revocation checks,
 /// <c>perm_ver</c> staleness rejection (<c>Unauthenticated</c> + <c>www-authenticate</c> trailer),
-/// <see cref="InterServiceOnlyAttribute"/> S2S isolation, and <see cref="PermissionControllerAttribute"/> +
+/// <see cref="InterServiceOnlyAttribute"/> S2S isolation, and <see cref="PermissionCheckAttribute"/> +
 /// optional <see cref="PermissionRequiredAttribute"/> evaluation with zero per-call reflection.
 /// </summary>
 public sealed class GrpcPermissionAuthorizationInterceptor(
@@ -38,7 +38,7 @@ public sealed class GrpcPermissionAuthorizationInterceptor(
     private sealed record GrpcMethodAuthMetadata(
         bool IsAllowAnonymous,
         bool IsInterServiceOnly,
-        PermissionControllerAttribute? PermissionController,
+        PermissionCheckAttribute? PermissionController,
         PermissionRequiredAttribute? PermissionRequired,
         string ControllerCode);
 
@@ -267,9 +267,9 @@ public sealed class GrpcPermissionAuthorizationInterceptor(
             (contractMethod, implMethod) = ResolveContractAndImplementationMethods(serviceType, rawMethodName);
         }
 
-        PermissionControllerAttribute? methodPermCtrl =
-            implMethod?.GetCustomAttribute<PermissionControllerAttribute>(inherit: true)
-            ?? contractMethod?.GetCustomAttribute<PermissionControllerAttribute>(inherit: true);
+        PermissionCheckAttribute? methodPermCtrl =
+            implMethod?.GetCustomAttribute<PermissionCheckAttribute>(inherit: true)
+            ?? contractMethod?.GetCustomAttribute<PermissionCheckAttribute>(inherit: true);
         PermissionRequiredAttribute? methodPermReq =
             implMethod?.GetCustomAttribute<PermissionRequiredAttribute>(inherit: true)
             ?? contractMethod?.GetCustomAttribute<PermissionRequiredAttribute>(inherit: true);
@@ -283,9 +283,9 @@ public sealed class GrpcPermissionAuthorizationInterceptor(
             HasMemberAttribute<IAllowAnonymous>(implMethod)
             || HasMemberAttribute<IAllowAnonymous>(contractMethod);
 
-        PermissionControllerAttribute? typePermCtrl =
-            serviceType?.GetCustomAttribute<PermissionControllerAttribute>(inherit: true)
-            ?? contractMethod?.DeclaringType?.GetCustomAttribute<PermissionControllerAttribute>(inherit: true);
+        PermissionCheckAttribute? typePermCtrl =
+            serviceType?.GetCustomAttribute<PermissionCheckAttribute>(inherit: true)
+            ?? contractMethod?.DeclaringType?.GetCustomAttribute<PermissionCheckAttribute>(inherit: true);
         PermissionRequiredAttribute? typePermReq =
             serviceType?.GetCustomAttribute<PermissionRequiredAttribute>(inherit: true)
             ?? contractMethod?.DeclaringType?.GetCustomAttribute<PermissionRequiredAttribute>(inherit: true);
@@ -296,7 +296,7 @@ public sealed class GrpcPermissionAuthorizationInterceptor(
             HasMemberAttribute<IAllowAnonymous>(serviceType)
             || HasMemberAttribute<IAllowAnonymous>(contractMethod?.DeclaringType);
 
-        // Precedence: method-level security attributes ([PermissionController]/[PermissionRequired]/[InterServiceOnly]/[Authorize])
+        // Precedence: method-level security attributes ([PermissionCheck]/[PermissionRequired]/[InterServiceOnly]/[Authorize])
         // ALWAYS override class-level [AllowAnonymous]; method-level [AllowAnonymous] overrides class-level security.
         bool hasMethodSecurity = methodPermCtrl is not null || methodPermReq is not null || methodInterServiceOnly || methodAuthorize;
 
@@ -323,9 +323,9 @@ public sealed class GrpcPermissionAuthorizationInterceptor(
             isInterServiceOnly = !isAllowAnonymous && endpoint.Metadata.GetMetadata<InterServiceOnlyAttribute>() is not null;
         }
 
-        PermissionControllerAttribute? permissionController = methodPermCtrl
+        PermissionCheckAttribute? permissionController = methodPermCtrl
             ?? typePermCtrl
-            ?? endpoint.Metadata.GetOrderedMetadata<PermissionControllerAttribute>().LastOrDefault();
+            ?? endpoint.Metadata.GetOrderedMetadata<PermissionCheckAttribute>().LastOrDefault();
 
         PermissionRequiredAttribute? permissionRequired = methodPermReq
             ?? typePermReq
@@ -367,7 +367,7 @@ public sealed class GrpcPermissionAuthorizationInterceptor(
         {
             if (item is IAllowAnonymous)
                 anonymous = true;
-            else if (item is PermissionControllerAttribute or PermissionRequiredAttribute or InterServiceOnlyAttribute or IAuthorizeData)
+            else if (item is PermissionCheckAttribute or PermissionRequiredAttribute or InterServiceOnlyAttribute or IAuthorizeData)
                 anonymous = false;
         }
 

@@ -210,7 +210,7 @@ public sealed class V3RemediationUnifiedArchTests
         }
 
         MethodInfo ssoAction = typeof(AccountController).GetMethod(nameof(AccountController.ChangeAccountStatus))!;
-        PermissionControllerAttribute ssoPermAttr = ssoAction.GetCustomAttribute<PermissionControllerAttribute>()!;
+        PermissionCheckAttribute ssoPermAttr = ssoAction.GetCustomAttribute<PermissionCheckAttribute>()!;
         PermissionRequiredAttribute ssoReqAttr = ssoAction.GetCustomAttribute<PermissionRequiredAttribute>()!;
         Assert.Equal(AccountPermissionCodes.AccountStatusChange, ssoPermAttr.Code);
 

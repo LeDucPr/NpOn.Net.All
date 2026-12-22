@@ -6,7 +6,7 @@ namespace NpOn.Security.Jwt.Services;
 
 /// <summary>
 /// Canonical formatter for controller and gRPC service permission codes:
-/// returns an explicit host-agnostic <see cref="PermissionControllerAttribute.Code"/> verbatim when present,
+/// returns an explicit host-agnostic <see cref="PermissionCheckAttribute.Code"/> verbatim when present,
 /// or falls back to <c>"{hostCode}.{controllerOrService}.{actionOrMethod}"</c>.
 /// Strips trailing <c>"Controller"</c> for MVC or dual-mapped MVC+gRPC types while retaining
 /// concrete gRPC service names and honoring <c>[OperationContract(Name = "...")]</c>.
@@ -17,7 +17,7 @@ public static class PermissionControllerCodeFormatter
     private const string OperationContractAttributeFullName = "System.ServiceModel.OperationContractAttribute";
 
     public static string Format(
-        PermissionControllerAttribute? permissionController,
+        PermissionCheckAttribute? permissionController,
         Type controllerOrServiceType,
         string actionOrMethodName)
     {
@@ -28,7 +28,7 @@ public static class PermissionControllerCodeFormatter
     }
 
     public static string Format(
-        PermissionControllerAttribute? permissionController,
+        PermissionCheckAttribute? permissionController,
         ControllerActionDescriptor descriptor)
     {
         if (!string.IsNullOrWhiteSpace(permissionController?.Code))
@@ -38,7 +38,7 @@ public static class PermissionControllerCodeFormatter
     }
 
     public static string Format(
-        PermissionControllerAttribute? permissionController,
+        PermissionCheckAttribute? permissionController,
         string hostCode,
         string controllerOrService,
         string actionOrMethod)

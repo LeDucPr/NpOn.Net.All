@@ -147,7 +147,7 @@ public sealed class AuthenticationService(
         });
     }
 
-    [PermissionController(AccountPermissionCodes.AccountStatusChange, EPermission.SystemAdministrator, EPermission.Administrator)]
+    [PermissionCheck(AccountPermissionCodes.AccountStatusChange, EPermission.SystemAdministrator, EPermission.Administrator)]
     [PermissionRequired]
     public async Task<CommonResponse<bool>> ChangeAccountStatus(AccountSetStatusCommand command)
     {
@@ -208,7 +208,7 @@ public sealed class AuthenticationService(
         });
     }
 
-    [PermissionController(AccountPermissionCodes.AccountPasswordChange, EPermission.SystemAdministrator, EPermission.Administrator)]
+    [PermissionCheck(AccountPermissionCodes.AccountPasswordChange, EPermission.SystemAdministrator, EPermission.Administrator)]
     [PermissionRequired]
     public async Task<CommonResponse<bool>> ChangeAccountPassword(AccountChangePasswordCommand command)
     {

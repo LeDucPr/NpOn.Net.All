@@ -74,8 +74,8 @@ public sealed class PermissionValidationMiddleware(
             context.Items[TokenValidationMiddleware.PermissionVersionValidatedKey] = true;
         }
 
-        PermissionControllerAttribute? permissionControllerAttribute = endpoint.Metadata
-            .OfType<PermissionControllerAttribute>()
+        PermissionCheckAttribute? permissionControllerAttribute = endpoint.Metadata
+            .OfType<PermissionCheckAttribute>()
             .LastOrDefault();
         if (permissionControllerAttribute == null)
         {

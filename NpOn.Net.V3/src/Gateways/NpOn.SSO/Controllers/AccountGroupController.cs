@@ -43,7 +43,7 @@ public sealed class AccountGroupController(
         return IsCallerAdmin();
     }
 
-    [PermissionController(AccountPermissionCodes.AccountGroupManage, EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
+    [PermissionCheck(AccountPermissionCodes.AccountGroupManage, EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
     [PermissionRequired]
     [HttpPost]
     public async Task<CommonApiResponse<string>> AddOrChangeGroupAndMember(
@@ -88,7 +88,7 @@ public sealed class AccountGroupController(
         }).ConfigureAwait(false);
     }
 
-    [PermissionController(AccountPermissionCodes.AccountGroupCopy, EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
+    [PermissionCheck(AccountPermissionCodes.AccountGroupCopy, EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
     [PermissionRequired]
     [HttpPost]
     public async Task<CommonApiResponse<string>> GroupCopy([FromBody] AccountGroupCopyRequest request)
@@ -162,7 +162,7 @@ public sealed class AccountGroupController(
         }).ConfigureAwait(false);
     }
 
-    [PermissionController(AccountPermissionCodes.AccountGroupDelete, EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
+    [PermissionCheck(AccountPermissionCodes.AccountGroupDelete, EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
     [PermissionRequired]
     [HttpPost]
     public async Task<CommonApiResponse<string>> DeleteGroupOrMember([FromBody] AccountGroupDeleteRequest request)

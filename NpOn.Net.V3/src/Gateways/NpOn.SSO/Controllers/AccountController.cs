@@ -83,7 +83,7 @@ public sealed class AccountController(
         }).ConfigureAwait(false);
     }
 
-    [PermissionController(AccountPermissionCodes.AccountStatusChange, EPermission.SystemAdministrator, EPermission.Administrator)]
+    [PermissionCheck(AccountPermissionCodes.AccountStatusChange, EPermission.SystemAdministrator, EPermission.Administrator)]
     [PermissionRequired]
     [HttpPost]
     public async Task<CommonApiResponse<string>> ChangeAccountStatus([FromBody] AccountChangeStatusRequest request)
@@ -109,7 +109,7 @@ public sealed class AccountController(
         }).ConfigureAwait(false);
     }
 
-    [PermissionController(AccountPermissionCodes.AccountPasswordChange, EPermission.SystemAdministrator, EPermission.Administrator)]
+    [PermissionCheck(AccountPermissionCodes.AccountPasswordChange, EPermission.SystemAdministrator, EPermission.Administrator)]
     [PermissionRequired]
     [HttpPost]
     public async Task<CommonApiResponse<object>> ChangePassword([FromBody] ChangeAccountPasswordRequest request)
@@ -322,7 +322,7 @@ public sealed class AccountController(
         }).ConfigureAwait(false);
     }
 
-    [PermissionController(AccountPermissionCodes.AccountPermissionManage, EPermission.SystemAdministrator, EPermission.Administrator)]
+    [PermissionCheck(AccountPermissionCodes.AccountPermissionManage, EPermission.SystemAdministrator, EPermission.Administrator)]
     [PermissionRequired("Add/Change Permission for user (API)", EPermission.SystemAdministrator, EPermission.Administrator)]
     [HttpPost]
     public async Task<CommonApiResponse<string>> ChangePermission(
@@ -362,7 +362,7 @@ public sealed class AccountController(
         }).ConfigureAwait(false);
     }
 
-    [PermissionController(AccountPermissionCodes.AccountPermissionManageMany, EPermission.SystemAdministrator, EPermission.Administrator)]
+    [PermissionCheck(AccountPermissionCodes.AccountPermissionManageMany, EPermission.SystemAdministrator, EPermission.Administrator)]
     [PermissionRequired]
     [HttpPost]
     public async Task<CommonApiResponse<string>> ChangePermissionMany(

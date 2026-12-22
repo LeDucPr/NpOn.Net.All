@@ -354,7 +354,7 @@ public sealed class Milestone3PlatformHardeningTests
             jwksProvider,
             Options.Create(opts));
 
-        // 1. Endpoint WITHOUT [PermissionController] still returns 401 + WWW-Authenticate when perm_ver < CatalogVersion or AccountVersion
+        // 1. Endpoint WITHOUT [PermissionCheck] still returns 401 + WWW-Authenticate when perm_ver < CatalogVersion or AccountVersion
         string staleJwt = MintJwt(esPriv, sub: "acc-stale", perm: 1, permVer: 7);
         var staleCtx = new DefaultHttpContext();
         staleCtx.Request.Path = "/api/AccountInfo/GetAccountInfo";
@@ -527,7 +527,7 @@ public sealed class Milestone3PlatformHardeningTests
             return Task.FromResult(r);
         }
 
-        [PermissionController(2L)]
+        [PermissionCheck(2L)]
         [PermissionRequired("Admin", 4L)]
         public Task<CommonResponse<string>> ProtectedAdminOp()
         {

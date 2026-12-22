@@ -2,7 +2,7 @@ namespace NpOn.Security.Jwt.Attributes;
 
 /// <summary>
 /// Documents a controller endpoint and optionally enforces a baseline permission mask.
-/// A zero mask (<c>0</c>) indicates no additional baseline restriction beyond <see cref="PermissionControllerAttribute"/>.
+/// A zero mask (<c>0</c>) indicates no additional baseline restriction beyond <see cref="PermissionCheckAttribute"/>.
 /// </summary>
 [AttributeUsage(AttributeTargets.Interface | AttributeTargets.Class | AttributeTargets.Method | AttributeTargets.Property)]
 public sealed class PermissionRequiredAttribute : Attribute
@@ -35,7 +35,7 @@ public sealed class PermissionRequiredAttribute : Attribute
     public PermissionRequiredAttribute(string description, params object[] permissions)
     {
         Description = description ?? string.Empty;
-        _permissionMask = PermissionControllerAttribute.ExtractPermissionMask(permissions);
+        _permissionMask = PermissionCheckAttribute.ExtractPermissionMask(permissions);
     }
 
     public bool IsHasPermission(long permissionMask)

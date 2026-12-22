@@ -21,7 +21,7 @@ public sealed class AccountInfoController(
 {
     private readonly ContextService _contextService = contextService;
 
-    [PermissionController(AccountPermissionCodes.AccountInfoRead, EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
+    [PermissionCheck(AccountPermissionCodes.AccountInfoRead, EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
     [PermissionRequired]
     [HttpPost]
     public async Task<CommonApiResponse<object>> GetAccountInfo()
@@ -55,7 +55,7 @@ public sealed class AccountInfoController(
         }).ConfigureAwait(false);
     }
 
-    [PermissionController(AccountPermissionCodes.AccountInfoManage, EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
+    [PermissionCheck(AccountPermissionCodes.AccountInfoManage, EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
     [PermissionRequired]
     [HttpPost]
     public async Task<CommonApiResponse<string>> AddOrChangeAccountInfo([FromBody] AccountInfoAddOrChangeRequest request)
@@ -90,7 +90,7 @@ public sealed class AccountInfoController(
         }).ConfigureAwait(false);
     }
 
-    [PermissionController(AccountPermissionCodes.AccountAddressManage, EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
+    [PermissionCheck(AccountPermissionCodes.AccountAddressManage, EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
     [PermissionRequired]
     [HttpPost]
     public async Task<CommonApiResponse<string>> AddOrChangeAccountAddress(

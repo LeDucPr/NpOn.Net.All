@@ -58,7 +58,7 @@ public sealed partial class AccountPermissionService(
     public static long ToPermissionMask(AccountRModel? account) =>
         account?.Permission is { } permission ? (long)permission : 0L;
 
-    [PermissionController(AccountPermissionCodes.AccountPermissionRead, EPermission.SystemAdministrator, EPermission.Administrator)]
+    [PermissionCheck(AccountPermissionCodes.AccountPermissionRead, EPermission.SystemAdministrator, EPermission.Administrator)]
     [PermissionRequired]
     public async Task<CommonResponse<AccountPermissionExceptionRModel[]?>>
         AccountPermissionExceptionQuickGetByAccountId(

@@ -8,7 +8,7 @@ namespace NpOn.Security.Jwt.Attributes;
 /// Accepts integral masks or enum values without coupling to service-specific enum types.
 /// </summary>
 [AttributeUsage(AttributeTargets.Interface | AttributeTargets.Class | AttributeTargets.Method | AttributeTargets.Property)]
-public sealed class PermissionControllerAttribute : Attribute
+public sealed class PermissionCheckAttribute : Attribute
 {
     private readonly long _permissionMask;
     private readonly string[] _permissionCodes = [];
@@ -20,17 +20,17 @@ public sealed class PermissionControllerAttribute : Attribute
     /// </summary>
     public string? Code { get; set; }
 
-    public PermissionControllerAttribute()
+    public PermissionCheckAttribute()
     {
         _permissionMask = 0;
     }
 
-    public PermissionControllerAttribute(long permissionMask)
+    public PermissionCheckAttribute(long permissionMask)
     {
         _permissionMask = permissionMask;
     }
 
-    public PermissionControllerAttribute(params long[]? permissions)
+    public PermissionCheckAttribute(params long[]? permissions)
     {
         if (permissions is not { Length: > 0 })
         {
@@ -47,17 +47,17 @@ public sealed class PermissionControllerAttribute : Attribute
         _permissionMask = combined;
     }
 
-    public PermissionControllerAttribute(object permission)
+    public PermissionCheckAttribute(object permission)
     {
         _permissionMask = ExtractPermissionMask(permission);
     }
 
-    public PermissionControllerAttribute(params object[]? permissions)
+    public PermissionCheckAttribute(params object[]? permissions)
     {
         _permissionMask = ExtractPermissionMask(permissions);
     }
 
-    public PermissionControllerAttribute(object permission, string[] permissionCodes)
+    public PermissionCheckAttribute(object permission, string[] permissionCodes)
     {
         ArgumentNullException.ThrowIfNull(permissionCodes);
         _permissionMask = ExtractPermissionMask(permission);
@@ -68,7 +68,7 @@ public sealed class PermissionControllerAttribute : Attribute
         }
     }
 
-    public PermissionControllerAttribute(string permissionCode) : this(0L)
+    public PermissionCheckAttribute(string permissionCode) : this(0L)
     {
         if (!string.IsNullOrWhiteSpace(permissionCode))
         {
@@ -78,7 +78,7 @@ public sealed class PermissionControllerAttribute : Attribute
         }
     }
 
-    public PermissionControllerAttribute(string permissionCode, params object[] permissions)
+    public PermissionCheckAttribute(string permissionCode, params object[] permissions)
     {
         _permissionMask = ExtractPermissionMask(permissions);
         if (!string.IsNullOrWhiteSpace(permissionCode))
@@ -89,7 +89,7 @@ public sealed class PermissionControllerAttribute : Attribute
         }
     }
 
-    public PermissionControllerAttribute(string permissionCode, params long[] permissions)
+    public PermissionCheckAttribute(string permissionCode, params long[] permissions)
     {
         long combined = 0;
         if (permissions is { Length: > 0 })

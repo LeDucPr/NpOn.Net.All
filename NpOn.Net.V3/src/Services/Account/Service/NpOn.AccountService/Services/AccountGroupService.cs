@@ -25,7 +25,7 @@ public sealed class AccountGroupService(
     private const int GroupCopyBatchSize = 300;
     private const int FirstPageIndex = 0;
 
-    [PermissionController(AccountPermissionCodes.AccountGroupManage, EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
+    [PermissionCheck(AccountPermissionCodes.AccountGroupManage, EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
     [PermissionRequired]
     public async Task<CommonResponse> GroupAddOrChange(AccountGroupAddOrChangeCommand command)
     {
@@ -71,7 +71,7 @@ public sealed class AccountGroupService(
         });
     }
 
-    [PermissionController(AccountPermissionCodes.AccountGroupCopy, EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
+    [PermissionCheck(AccountPermissionCodes.AccountGroupCopy, EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
     [PermissionRequired]
     public async Task<CommonResponse> GroupCopy(AccountGroupCopyCommand command)
     {
@@ -127,7 +127,7 @@ public sealed class AccountGroupService(
         });
     }
 
-    [PermissionController(AccountPermissionCodes.AccountGroupSearch, EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
+    [PermissionCheck(AccountPermissionCodes.AccountGroupSearch, EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
     [PermissionRequired]
     public async Task<CommonResponse> Search(AccountGroupSearchQuery query)
     {
@@ -163,7 +163,7 @@ public sealed class AccountGroupService(
         });
     }
 
-    [PermissionController(AccountPermissionCodes.AccountGroupDelete, EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
+    [PermissionCheck(AccountPermissionCodes.AccountGroupDelete, EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
     [PermissionRequired]
     public async Task<CommonResponse> GroupOrMemberDelete(AccountGroupDeleteCommand command)
     {

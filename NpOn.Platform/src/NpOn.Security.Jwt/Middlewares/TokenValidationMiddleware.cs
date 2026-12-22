@@ -178,7 +178,7 @@ public sealed class TokenValidationMiddleware
             if (cad.MethodInfo.GetCustomAttributes(inherit: true).OfType<IAllowAnonymous>().Any())
                 return true;
 
-            if (cad.MethodInfo.GetCustomAttribute<PermissionControllerAttribute>(inherit: true) is not null ||
+            if (cad.MethodInfo.GetCustomAttribute<PermissionCheckAttribute>(inherit: true) is not null ||
                 cad.MethodInfo.GetCustomAttribute<PermissionRequiredAttribute>(inherit: true) is not null ||
                 cad.MethodInfo.GetCustomAttributes(inherit: true).OfType<IAuthorizeData>().Any())
             {
@@ -194,7 +194,7 @@ public sealed class TokenValidationMiddleware
             {
                 anonymous = true;
             }
-            else if (item is PermissionControllerAttribute or PermissionRequiredAttribute or IAuthorizeData)
+            else if (item is PermissionCheckAttribute or PermissionRequiredAttribute or IAuthorizeData)
             {
                 anonymous = false;
             }

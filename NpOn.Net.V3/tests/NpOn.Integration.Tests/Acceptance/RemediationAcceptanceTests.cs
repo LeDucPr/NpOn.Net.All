@@ -598,7 +598,7 @@ public sealed class RemediationAcceptanceTests
         // OrdinalIgnoreCase override check passes with v12
         Assert.True(await evaluator.IsAuthorizedAsync("acc-c2", 0, 0, "NPON.SSO.ACCOUNT.RESTRICTED", tokenPermissionVersion: 12));
 
-        // Stale perm_ver=11 returns 401 + WWW-Authenticate on BOTH non-controller route and [PermissionController] route
+        // Stale perm_ver=11 returns 401 + WWW-Authenticate on BOTH non-controller route and [PermissionCheck] route
         string staleJwt = MintJwt(privKey, sub: "acc-c2", perm: (long)EPermission.Administrator, permVer: 11);
 
         var tokenMiddleware = new TokenValidationMiddleware(_ => Task.CompletedTask, revocationCache, edgeOpts, evaluator);
@@ -620,7 +620,7 @@ public sealed class RemediationAcceptanceTests
         controllerCtx.SetEndpoint(new Endpoint(
             _ => Task.CompletedTask,
             new EndpointMetadataCollection(
-                new PermissionControllerAttribute(EPermission.Administrator),
+                new PermissionCheckAttribute(EPermission.Administrator),
                 new PermissionRequiredAttribute("Manage")),
             "ProtectedAction"));
         await permMiddleware.InvokeAsync(controllerCtx, new ContextService(NullLogger<ContextService>.Instance, new HttpContextAccessor { HttpContext = controllerCtx }, jwksProvider, edgeOpts));
@@ -663,7 +663,7 @@ public sealed class RemediationAcceptanceTests
             return Task.FromResult(r);
         }
 
-        [PermissionController((long)EPermission.Administrator)]
+        [PermissionCheck((long)EPermission.Administrator)]
         [PermissionRequired("AdminManage", (long)EPermission.Administrator)]
         public Task<CommonResponse<string>> RestrictedAdminOp()
         {
@@ -780,12 +780,12 @@ public sealed class RemediationAcceptanceTests
                 ]
             });
 
-            // 4. [PermissionController] allow via bitmask AND allow via explicit Enable override
+            // 4. [PermissionCheck] allow via bitmask AND allow via explicit Enable override
             Assert.True((await CallWith(S2sHeaders(adminJwt), c => c.RestrictedAdminOp())).Status);
             string elevatedUserJwt = MintJwt(privKey, sub: "acc-elevated", perm: (long)EPermission.User, permVer: 5);
             Assert.True((await CallWith(S2sHeaders(elevatedUserJwt), c => c.RestrictedAdminOp())).Status);
 
-            // 5. [PermissionController] 403 PermissionDenied via insufficient bitmask AND via explicit Disable override
+            // 5. [PermissionCheck] 403 PermissionDenied via insufficient bitmask AND via explicit Disable override
             string plainUserJwt = MintJwt(privKey, sub: "acc-user", perm: (long)EPermission.User, permVer: 5);
             RpcException bitmaskDenied = await Assert.ThrowsAsync<RpcException>(() =>
                 CallWith(S2sHeaders(plainUserJwt), c => c.RestrictedAdminOp()));
@@ -796,7 +796,7 @@ public sealed class RemediationAcceptanceTests
                 CallWith(S2sHeaders(overriddenAdminJwt), c => c.RestrictedAdminOp()));
             Assert.Equal(StatusCode.PermissionDenied, overrideDenied.StatusCode);
 
-            // 6. [PermissionController] 401 Unauthenticated + www-authenticate trailer on stale perm_ver
+            // 6. [PermissionCheck] 401 Unauthenticated + www-authenticate trailer on stale perm_ver
             string staleAdminJwt = MintJwt(privKey, sub: "acc-admin", perm: (long)EPermission.Administrator, permVer: 4);
             RpcException staleEx = await Assert.ThrowsAsync<RpcException>(() =>
                 CallWith(S2sHeaders(staleAdminJwt), c => c.RestrictedAdminOp()));

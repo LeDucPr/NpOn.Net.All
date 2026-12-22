@@ -13,7 +13,7 @@ namespace MicroServices.Account.Service.NpOn.AccountService.Services;
 
 public sealed partial class AccountPermissionService
 {
-    [PermissionController(AccountPermissionCodes.AccountPermissionManage, EPermission.SystemAdministrator, EPermission.Administrator)]
+    [PermissionCheck(AccountPermissionCodes.AccountPermissionManage, EPermission.SystemAdministrator, EPermission.Administrator)]
     [PermissionRequired("Add/Change Permission for user (API)", EPermission.SystemAdministrator, EPermission.Administrator)]
     public async Task<CommonResponse<bool>> AddOrChangeAccountPermissionException(
         AccountPermissionExceptionAddOrChangeCommand[] commands)
@@ -160,7 +160,7 @@ public sealed partial class AccountPermissionService
         }).ConfigureAwait(false);
     }
 
-    [PermissionController(AccountPermissionCodes.AccountPermissionManageMany, EPermission.SystemAdministrator, EPermission.Administrator)]
+    [PermissionCheck(AccountPermissionCodes.AccountPermissionManageMany, EPermission.SystemAdministrator, EPermission.Administrator)]
     [PermissionRequired]
     public async Task<CommonResponse<bool>> AddOrChangeManyAccountPermissionException(
         AccountPermissionExceptionAddOrChangeManyCommand command)

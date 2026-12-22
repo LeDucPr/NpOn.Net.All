@@ -24,7 +24,7 @@ public sealed class AccountInfoService(
     ISagaRuntimeAccessor? sagaRuntimeAccessor = null
 ) : CommonService(logger), IAccountInfoService
 {
-    [PermissionController(AccountPermissionCodes.AccountInfoReadMany, EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
+    [PermissionCheck(AccountPermissionCodes.AccountInfoReadMany, EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
     [PermissionRequired]
     public async Task<CommonResponse<AccountInfoRModel[]?>> AccountInfoGetByAccountIds(
         AccountInfoGetByAccountIdsQuery query)
@@ -46,7 +46,7 @@ public sealed class AccountInfoService(
         });
     }
 
-    [PermissionController(AccountPermissionCodes.AccountInfoRead, EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
+    [PermissionCheck(AccountPermissionCodes.AccountInfoRead, EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
     [PermissionRequired]
     public async Task<CommonResponse<AccountInfoRModel?>> AccountInfoGetByAccountId(
         AccountInfoGetByAccountIdQuery query)
@@ -60,7 +60,7 @@ public sealed class AccountInfoService(
         });
     }
 
-    [PermissionController(AccountPermissionCodes.AccountInfoManage, EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
+    [PermissionCheck(AccountPermissionCodes.AccountInfoManage, EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
     [PermissionRequired]
     public async Task<CommonResponse> AccountInfoAddOrChange(AccountInfoAddOrChangeCommand command)
     {
@@ -105,7 +105,7 @@ public sealed class AccountInfoService(
         });
     }
 
-    [PermissionController(AccountPermissionCodes.AccountAddressManage, EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
+    [PermissionCheck(AccountPermissionCodes.AccountAddressManage, EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
     [PermissionRequired]
     public async Task<CommonResponse> AccountAddressesAddOrChange(AccountAddressAddOrChangeCommand[] commands)
     {

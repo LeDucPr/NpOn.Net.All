@@ -477,7 +477,7 @@ public sealed class PlatformRemediationRegressionTests
         httpCtx.Request.Path = "/healthz"; // No AllowAnonymous metadata and empty AnonymousPathPrefixes -> MUST NOT bypass via hardcoded path!
         httpCtx.SetEndpoint(new Endpoint(
             _ => Task.CompletedTask,
-            new EndpointMetadataCollection(new PermissionControllerAttribute("account.status.change", 2L)),
+            new EndpointMetadataCollection(new PermissionCheckAttribute("account.status.change", 2L)),
             "HealthzNonAnonymous"));
         httpCtx.Request.Headers.Authorization = $"Bearer {MintJwt(priv, perm: 2L, permVer: 1)}";
 
@@ -518,9 +518,9 @@ public sealed class PlatformRemediationRegressionTests
             return Task.FromResult(r);
         }
 
-        // Method-level [PermissionController] WITHOUT [PermissionRequired] overrides class-level [AllowAnonymous]
+        // Method-level [PermissionCheck] WITHOUT [PermissionRequired] overrides class-level [AllowAnonymous]
         // and uses explicit host-agnostic logical Code.
-        [PermissionController("account.status.change", 2L)]
+        [PermissionCheck("account.status.change", 2L)]
         public Task<CommonResponse<string>> ProtectedOverridesClassAnon()
         {
             var r = new CommonResponse<string> { Data = "override-ok" };
@@ -538,7 +538,7 @@ public sealed class PlatformRemediationRegressionTests
         }
 
         // Fallback code MUST honor [OperationContract(Name = "RenamedGrpcAction")]
-        [PermissionController(4L)]
+        [PermissionCheck(4L)]
         public Task<CommonResponse<string>> InternalImplementationNameAsync()
         {
             var r = new CommonResponse<string> { Data = "renamed-ok" };
@@ -551,13 +551,13 @@ public sealed class PlatformRemediationRegressionTests
     [AllowAnonymous]
     private sealed class LogicalCodeMvcController : ControllerBase
     {
-        [PermissionController("account.status.change", 2L)]
+        [PermissionCheck("account.status.change", 2L)]
         public void ChangeStatus() { }
 
         public void PublicEndpoint() { }
 
-        // Bare parameterless [PermissionController] with zero mask and no Code -> excluded from catalog sync
-        [PermissionController]
+        // Bare parameterless [PermissionCheck] with zero mask and no Code -> excluded from catalog sync
+        [PermissionCheck]
         public void ZeroMaskNoCode() { }
     }
 
@@ -581,7 +581,7 @@ public sealed class PlatformRemediationRegressionTests
         Assert.DoesNotContain(batch.Entries, e => e.Code.EndsWith(".InterServiceOverridesClassAnon", StringComparison.Ordinal));
         Assert.DoesNotContain(batch.Entries, e => e.Code.EndsWith(".PublicEndpoint", StringComparison.Ordinal));
 
-        // 4. Bare zero-mask [PermissionController] without Code or RequiredPermission is excluded
+        // 4. Bare zero-mask [PermissionCheck] without Code or RequiredPermission is excluded
         Assert.DoesNotContain(batch.Entries, e => e.Code.EndsWith(".ZeroMaskNoCode", StringComparison.Ordinal));
     }
 
@@ -654,7 +654,7 @@ public sealed class PlatformRemediationRegressionTests
             // 1. Plain method on [AllowAnonymous] class stays anonymous
             Assert.Equal("public-ok", (await CreateClient().PublicAnonOp()).Data);
 
-            // 2. Method-level [PermissionController] overrides class-level [AllowAnonymous] -> missing user JWT fails with Unauthenticated!
+            // 2. Method-level [PermissionCheck] overrides class-level [AllowAnonymous] -> missing user JWT fails with Unauthenticated!
             RpcException unauthEx = await Assert.ThrowsAsync<RpcException>(() =>
                 CreateClient(S2sHeaders()).ProtectedOverridesClassAnon());
             Assert.Equal(StatusCode.Unauthenticated, unauthEx.StatusCode);

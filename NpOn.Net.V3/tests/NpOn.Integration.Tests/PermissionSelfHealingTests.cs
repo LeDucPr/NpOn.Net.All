@@ -177,7 +177,7 @@ public sealed class PermissionSelfHealingTests
         ctx.SetEndpoint(new Endpoint(
             _ => Task.CompletedTask,
             new EndpointMetadataCollection(
-                new PermissionControllerAttribute(EPermission.Administrator),
+                new PermissionCheckAttribute(EPermission.Administrator),
                 new PermissionRequiredAttribute("Manage")),
             "ProtectedStalePermVer"));
 
@@ -215,10 +215,10 @@ public sealed class PermissionSelfHealingTests
             new Claim(SecurityClaimConstants.PermissionVersionClaim, "1")
         ], "Bearer"));
 
-        // Endpoint has [PermissionController(Administrator)] WITHOUT [PermissionRequired] -> 403 Forbidden
+        // Endpoint has [PermissionCheck(Administrator)] WITHOUT [PermissionRequired] -> 403 Forbidden
         ctx.SetEndpoint(new Endpoint(
             _ => Task.CompletedTask,
-            new EndpointMetadataCollection(new PermissionControllerAttribute(EPermission.Administrator)),
+            new EndpointMetadataCollection(new PermissionCheckAttribute(EPermission.Administrator)),
             "ProtectedNoRequired"));
 
         var contextSvc = new ContextService(

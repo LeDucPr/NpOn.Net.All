@@ -153,13 +153,13 @@ public sealed class DiContainerValidationRegressionTests
     }
 
     [Fact]
-    public void PermissionControllerAttribute_StringCodeOverload_CompilesUnambiguouslyAndChecksCodes()
+    public void PermissionCheckAttribute_StringCodeOverload_CompilesUnambiguouslyAndChecksCodes()
     {
-        var codeOnlyAttr = new PermissionControllerAttribute("USER_READ");
+        var codeOnlyAttr = new PermissionCheckAttribute("USER_READ");
         Assert.Equal(0L, codeOnlyAttr.PermissionMask);
         Assert.False(codeOnlyAttr.IsHasPermission(1L, "USER_READ"));
 
-        var codeWithMaskAttr = new PermissionControllerAttribute("USER_READ", 1L | 2L);
+        var codeWithMaskAttr = new PermissionCheckAttribute("USER_READ", 1L | 2L);
         Assert.Equal(3L, codeWithMaskAttr.PermissionMask);
         Assert.True(codeWithMaskAttr.IsHasPermission(1L, "USER_READ"));
         Assert.False(codeWithMaskAttr.IsHasPermission(1L, "ADMIN_WRITE"));
