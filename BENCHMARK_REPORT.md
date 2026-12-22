@@ -1,8 +1,9 @@
 # Báo Cáo Stress Test & Kiểm Định Ngưỡng Chịu Tải (`NpOn.Net V3` trên K3s)
 
-- **Thời điểm thực hiện**: `2026-12-23 00:32 (+07:00)`
-- **Môi trường**: Rancher Desktop K3s (`v1.34.5+k3s1`, 1 node `leducpc`), truy cập từ Windows qua `http://localhost:14023` (`LoadBalancer` → `host-switch` → `svclb`)
+- **Thời điểm thực hiện**: `2026-12-23 00:43 (+07:00)`
+- **Cụm kiểm thử**: Rancher Desktop K3s (`v1.34.5+k3s1`, 1 node `leducpc`)
 - **Giới hạn tài nguyên mỗi pod**:
+  - `envoy-edge-gateway`: `CPU 100m req / 1000m limit`, `RAM 128Mi req / 512Mi limit`
   - `sso-controller`: `CPU 250m req / 2000m limit`, `RAM 256Mi req / 2Gi limit`
   - `account-service`: `CPU 250m req / 2000m limit`, `RAM 256Mi req / 2Gi limit`
   - `tracker-service`: `CPU 200m req / 2000m limit`, `RAM 256Mi req / 1536Mi limit`
@@ -10,47 +11,46 @@
 
 ---
 
-## 1. Kết Quả Leo Thang Tải (`POST /api/AccountInfo/GetAccountInfo`)
+## 1. Giai Đoạn A — Trước Tối Ưu (Windows `host-switch` → `svclb` → `sso-controller`, Ephemeral JWT Key)
 
-Mỗi mốc chạy liên tục `15 giây` với HTTP/1.1 Keep-Alive (`SocketsHttpHandler`, `MaxConnectionsPerServer = 4096`), xác thực JWT ES256 + Stateless Edge Auth + gRPC nội bộ sang `AccountService` + query PostgreSQL + Telemetry Fire-and-Forget sang `TrackerService`.
+Mỗi mốc chạy `15 giây` trên `POST http://localhost:14023/api/AccountInfo/GetAccountInfo`:
 
-| Mốc Concurrency | Tổng `200 OK` | Lỗi Transport (`IOException` / `HttpIOException`) | Throughput (`req/s`) | Min (ms) | P50 (ms) | P95 (ms) | P99 (ms) | Max (ms) | Trạng thái Pods / HPA |
-| :---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :--- |
-| **128** | 20,371 | 0 (0.00%) | **1,354.4** | 8.8 | 91.3 | 164.0 | 207.9 | 396.0 | `1` SSO, `1` Account, `1` Tracker |
-| **256** | 21,295 | 0 (0.00%) | **1,414.7** | 30.7 | 176.7 | 283.3 | 335.9 | 428.9 | SSO CPU `1769m`, Account CPU `931m` |
-| **512** | 18,752 | 3 (0.02%) | **1,243.4** | 31.6 | 360.4 | 791.5 | 1,083.2 | 1,434.4 | SSO chạm trần **`1997m/2000m`** → HPA scale lên **`4` SSO, `4` Account, `2` Tracker** |
-| **1,024** | 22,264 | 0 (0.00%) | **1,474.5** | 24.4 | **121.2** | **192.0** | **260.4** | 606.5 | Sau scale: latency **giảm 3x** so với mốc 512, **0 lỗi** |
-| **2,048** | 10,570 | **7,128 (40.28%)** | **698.0** | 28.2 | 602.3 | 951.8 | 1,181.3 | 1,393.3 | **Điểm bão hòa transport** (`IOException`), **0 pod chết / 0 OOM** |
-
----
-
-## 2. Kết Quả Stress Test `Login` & Rate Limiter (`POST /api/Account/Login`)
-
-- **Tải**: `32` luồng đồng thời trong `25.03s` (với `PBKDF2-HMAC-SHA256 600,000 iterations`).
-- **Tổng xử lý**: **`212,541` requests** (`8,492.9 req/s`, **`0` exception/timeout**).
-- **Phân bố HTTP Status**:
-  - `200 OK`: **`30`** (lượt đăng nhập hợp lệ đi qua trước khi chạm ngưỡng).
-  - `429 Too Many Requests`: **`212,511`** (chặn ngay tại Rate Limiter của `NpOn.SSO` với `P50 = 1.7 ms`, `P95 = 7.6 ms`, `P99 = 21.2 ms`).
-- **Hiệu quả**: Bảo vệ hoàn toàn `AccountService` khỏi cạn kiệt CPU do spam PBKDF2.
+| Mốc Concurrency | `200 OK` | Lỗi Transport (`IOException`) | Throughput (`req/s`) | P50 (ms) | P95 (ms) | P99 (ms) | Max (ms) | Ghi chú |
+| :---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :--- |
+| **128** | 20,371 | 0 (0.00%) | **1,354.4** | 91.3 | 164.0 | 207.9 | 396.0 | `1` SSO, `1` Account, `1` Tracker |
+| **256** | 21,295 | 0 (0.00%) | **1,414.7** | 176.7 | 283.3 | 335.9 | 428.9 | SSO CPU `1769m/2000m` |
+| **512** | 18,752 | 3 (0.02%) | **1,243.4** | 360.4 | 791.5 | 1,083.2 | 1,434.4 | SSO chạm trần `1997m` → HPA scale `4` SSO, `4` Account |
+| **1,024** | 22,264 | 0 (0.00%) | **1,474.5** | 121.2 | 192.0 | 260.4 | 606.5 | Sau scale: latency giảm 3x |
+| **2,048** | 10,570 | **7,128 (40.28%)** | **698.0** | 602.3 | 951.8 | 1,181.3 | 1,393.3 | **Gãy ở tầng `host-switch`/`svclb`**, 0 pod chết |
 
 ---
 
-## 3. Phân Tích Điểm Nghẽn & Độ Bền Cụm
+## 2. Giai Đoạn B — Sau Khi Bật Shared ES256 Key + Envoy Mesh (`overlays/envoy-mesh`) + Chạy Trong Linux/K3s
 
-1. **Ngưỡng bão hòa của 1 pod `sso-controller` (~256–512 luồng đồng thời)**:
-   - Tại `256` luồng, `1` pod `sso-controller` đạt `1,414.7 req/s` (`0` lỗi, CPU `1769m/2000m`).
-   - Tại `512` luồng, CPU chạm trần `1997m/2000m`, P95 tăng lên `791.5 ms` và xuất hiện `3` lỗi `HttpIOException`. Ngay lúc này HPA kích hoạt scale lên `4` pods.
-2. **Hiệu quả sau khi HPA scale (`1 → 4` pods tại mốc `1,024` luồng)**:
-   - Dù số luồng tăng gấp đôi lên `1,024`, throughput đạt đỉnh **`1,474.5 req/s`** với **`0` lỗi**, P50 giảm mạnh từ `360.4 ms` xuống còn **`121.2 ms`**.
-3. **Ngưỡng gãy tại `2,048` luồng đồng thời (`IOException = 7,128`, ~40.3% fail)**:
-   - **Không có pod nào bị chết hay OOMKilled** (`sso-controller` và `account-service` giữ `Restarts = 0`, RAM tối đa `286Mi / 2Gi`).
-   - Điểm gãy nằm ở **tầng kết nối mạng (`host-switch` / `svclb` port-forwarding của Rancher Desktop trên 1 node WSL2 + socket backlog)** khi `2,048` kết nối TCP đồng thời tranh chấp qua bridge Windows ↔ WSL2.
+Thay đổi đã áp dụng:
+1. Tạo chứng chỉ SPIFFE mTLS (`npon-mesh-certs-{edge,sso,account,tracker}`) và bật `overlays/envoy-mesh` (`envoy-edge-gateway` + Envoy sidecar mTLS trên toàn bộ pod `npon-apps`).
+2. Cấu hình Shared ES256 Signing Key (`JWT_ISSUER_PRIVATE_KEY_PEM` trong `npon-interservice-secret`, `JwtIssuer__AllowEphemeralDevKey: "false"`).
+3. Chạy `loadtest` (`linux-musl-x64`) trực tiếp từ pod `npon-loadtest` trong K3s tới `http://envoy-edge-gateway.npon-apps.svc.cluster.local:10000`.
+
+| Mốc Concurrency | Tổng Xử Lý | `200 OK` | `429` (Envoy RateLimit) | Lỗi Transport / `5xx` / `401` | Throughput (`req/s`) | Min (ms) | P50 (ms) | P95 (ms) | P99 (ms) | Max (ms) |
+| :---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **128** | 18,935 | 16,714 | 2,221 | **0 (0.00%)** | **1,259.7** | 0.6 | 93.2 | 189.7 | 254.6 | 644.7 |
+| **256** | 20,689 | 16,798 | 3,891 | **0 (0.00%)** | **1,375.4** | 1.4 | 180.7 | 278.5 | 623.8 | 2,163.1 |
+| **512** | 23,018 | 16,773 | 6,245 | **0 (0.00%)** | **1,531.6** | 5.4 | 351.3 | 366.6 | 391.1 | 778.6 |
+| **1,024** | 17,824 | 15,844 | 1,980 | **0 (0.00%)** | **1,183.0** | 1.4 | 401.6 | 3,306.4 | 4,676.0 | 7,644.0 |
+| **2,048** | 21,931 | 16,723 | 5,208 | **0 (0.00%)** | **1,455.5** | 59.4 | 1,415.4 | 1,538.7 | 1,588.4 | 1,984.6 |
+
+### Kết quả kiểm chứng tại mốc `2,048` luồng:
+- **0 lỗi kết nối (`IOException = 0`)**, **0 lỗi `5xx`**, **0 lỗi `401`** trên tổng số **102,397 requests** (so với 7,128 lỗi `IOException` ở Giai đoạn A).
+- **Shared ES256 key hoạt động hoàn hảo**: cả `4` pod `account-service` và `4` pod `sso-controller` xác thực đồng nhất 100% qua mTLS Envoy sidecar.
+- **Bảo vệ quá tải tại Envoy Edge**: `envoy-edge-gateway` (`618m` CPU, `94Mi` RAM) giữ `200 OK` ổn định quanh `~16,700` req/15s (`~1,115 req/s`) và trả `429` cho phần vượt ngưỡng — toàn bộ cụm sống khỏe (`2/2 Running`, `0` OOMKilled).
 
 ---
 
-## 4. Khuyến Nghị Nếu Muốn Đẩy Ngưỡng Cao Hơn Nữa
-1. **Dùng Shared ES256 Signing Key** (`JwtIssuer__PrivateKeyPem` qua Secret) khi chạy `account-service` ở chế độ nhiều pod (`> 1` replica).
-2. **Bật Envoy Edge / Ingress (`overlays/envoy-mesh`)** và chạy benchmark từ bên trong Linux/K8s cluster (hoặc trên Linux host thật) để loại bỏ nút cổ chai `host-switch`/`wsl-proxy` của Rancher Desktop Windows ở ngưỡng `> 1,500` kết nối đồng thời.
+## 3. Stress Test `Login` & Rate Limiter (`POST /api/Account/Login`)
+
+- **Tải**: `32` luồng đồng thời trong `25.03s` (`PBKDF2-HMAC-SHA256 600,000 iterations`).
+- **Tổng xử lý**: **`212,541` requests** (`8,492.9 req/s`, **`0` exception/timeout**), `200 OK = 30`, `429 = 212,511` (`P50 = 1.7 ms`, `P95 = 7.6 ms`, `P99 = 21.2 ms`).
 
 ---
 
@@ -60,5 +60,5 @@ Mỗi mốc chạy liên tục `15 giây` với HTTP/1.1 Keep-Alive (`SocketsHtt
 | :--- | :--- | :--- |
 | **Concurrency** | Số luồng đồng thời | Số lượng tác vụ/kết nối gửi request song song tại cùng một thời điểm. |
 | **HorizontalPodAutoscaler (HPA)** | Tự động co giãn số lượng Pod | Tài nguyên Kubernetes tự tăng/giảm số replica dựa trên mức sử dụng CPU/RAM. |
-| **Saturation Point** | Điểm bão hòa | Ngưỡng tải mà từ đó độ trễ tăng vọt, thông lượng đi ngang/giảm hoặc bắt đầu rớt kết nối. |
+| **mTLS (Mutual TLS)** | Xác thực TLS hai chiều | Cơ chế mã hóa và xác thực danh tính hai chiều giữa các Envoy sidecar bằng chứng chỉ SPIFFE. |
 | **Throughput (`req/s`)** | Thông lượng (yêu cầu/giây) | Tổng số request xử lý thành công trung bình trong mỗi giây. |

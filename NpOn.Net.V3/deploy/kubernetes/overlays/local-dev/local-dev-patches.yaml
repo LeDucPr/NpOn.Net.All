@@ -20,7 +20,12 @@ spec:
           imagePullPolicy: IfNotPresent
           env:
             - name: JwtIssuer__AllowEphemeralDevKey
-              value: "true"
+              value: "false"
+            - name: JwtIssuer__PrivateKeyPem
+              valueFrom:
+                secretKeyRef:
+                  name: npon-interservice-secret
+                  key: JWT_ISSUER_PRIVATE_KEY_PEM
 ---
 apiVersion: apps/v1
 kind: Deployment
