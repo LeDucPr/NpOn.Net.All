@@ -2,13 +2,13 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using Common.Extensions.NpOn.CommonDb.DbCommands;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
-using Common.Infrastructures.DbFactories.NpOn.PostgresDbFactory;
-using Common.Infrastructures.DbFactories.NpOn.SqliteFactory;
 using Dapper;
 using MicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModels;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using NpOn.Data.Postgres;
+using NpOn.Data.Sqlite;
 
 namespace NpOn.OmsDapper;
 

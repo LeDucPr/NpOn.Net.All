@@ -1,7 +1,7 @@
 using Common.Extensions.NpOn.BaseDbFactory.Generics;
-using Common.Infrastructures.NpOn.ElasticSearchExtCm.Results;
+using NpOn.Data.ElasticSearch.Results;
 
-namespace Common.Infrastructures.DbFactories.NpOn.ElasticSearchFactory;
+namespace NpOn.Data.ElasticSearch;
 
 public interface IElasticSearchFactoryWrapper : IDbFactoryWrapper
 {

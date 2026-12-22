@@ -9,6 +9,11 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Common.Extensions.NpOn.Saga.Plugins;
+using Common.Extensions.NpOn.Saga.Ports;
+using Common.Extensions.NpOn.Saga.Inbox;
+using Common.Extensions.NpOn.Saga.Metadata;
+using Common.Extensions.NpOn.Saga.Runtime;
 
 namespace NpOn.Core.Tests;
 

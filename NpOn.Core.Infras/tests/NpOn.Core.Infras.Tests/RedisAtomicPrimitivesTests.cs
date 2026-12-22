@@ -11,13 +11,14 @@ using Common.Extensions.NpOn.ICommonDb.Connections;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 using Common.Extensions.NpOn.Saga;
-using Common.Infrastructures.DbFactories.NpOn.RedisFactory;
-using Common.Infrastructures.NpOn.RedisExtCm.Commands;
-using Common.Infrastructures.NpOn.RedisExtCm.Connections;
-using Common.Infrastructures.NpOn.RedisExtCm.Results;
 using StackExchange.Redis;
+using Common.Extensions.NpOn.Saga.Ports;
+using NpOn.Data.Redis;
+using NpOn.Data.Redis.Commands;
+using NpOn.Data.Redis.Connections;
+using NpOn.Data.Redis.Results;
 
-namespace NpOn.Core.Tests;
+namespace NpOn.Core.Infras.Tests;
 
 public class RedisAtomicPrimitivesTests
 {

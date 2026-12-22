@@ -7,12 +7,12 @@ using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.ICommonDb.Connections;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
-using Common.Infrastructures.NpOn.ElasticSearchExtCm.Commands;
-using Common.Infrastructures.NpOn.ElasticSearchExtCm.Results;
 using Elastic.Clients.Elasticsearch;
 using Elastic.Transport;
+using NpOn.Data.ElasticSearch.Commands;
+using NpOn.Data.ElasticSearch.Results;
 
-namespace Common.Infrastructures.NpOn.ElasticSearchExtCm.Connections;
+namespace NpOn.Data.ElasticSearch.Connections;
 
 public class ElasticSearchDriver : NpOnDbDriver
 {

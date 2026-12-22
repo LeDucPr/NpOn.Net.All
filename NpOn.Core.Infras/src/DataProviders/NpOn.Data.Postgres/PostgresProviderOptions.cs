@@ -1,6 +1,6 @@
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
 
-namespace Common.Applications.ApplicationsExtensions.NpOn.PostgresAppExtUse;
+namespace NpOn.Data.Postgres;
 
 /// <summary>
 /// Configuration options for registering PostgreSQL UDAL services.

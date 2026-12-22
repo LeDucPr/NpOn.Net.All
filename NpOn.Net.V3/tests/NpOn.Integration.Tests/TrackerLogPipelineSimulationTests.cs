@@ -8,7 +8,6 @@ using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
-using Common.Infrastructures.DbFactories.NpOn.ClickHouseFactory;
 using Common.Infrastructures.NpOn.KafkaExtCm.Events;
 using Common.Infrastructures.NpOn.KafkaExtCm.Senders;
 using MicroServices.Tracker.Contract.NpOn.TrackerServiceCommand.Commands;

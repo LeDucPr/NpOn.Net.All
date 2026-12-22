@@ -1,15 +1,14 @@
-using Common.Applications.ApplicationsExtensions.NpOn.YugaByteAppExtUse;
 using Common.Extensions.NpOn.BaseDbFactory.Generics;
 using Common.Extensions.NpOn.CommonEnums.AppConfigEnums;
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
 using Common.Extensions.NpOn.CommonMode;
-using Common.Infrastructures.DbFactories.NpOn.YugaByteFactory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using NpOn.Data.YugaByte;
 
+// ReSharper disable once CheckNamespace
 namespace Microsoft.Extensions.DependencyInjection
 {
     /// <summary>
@@ -95,7 +94,7 @@ namespace Microsoft.Extensions.DependencyInjection
     }
 }
 
-namespace Common.Applications.ApplicationsExtensions.NpOn.YugaByteAppExtUse
+namespace NpOn.Data.YugaByte
 {
     /// <summary>
     /// Dependency injection compatibility extensions for registering YugaByteDB (YSQL) UDAL services on <see cref="IServiceCollection"/>.

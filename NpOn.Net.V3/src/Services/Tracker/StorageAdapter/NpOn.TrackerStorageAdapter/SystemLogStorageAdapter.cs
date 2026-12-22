@@ -1,10 +1,10 @@
 using Common.Extensions.NpOn.CommonDb.DbCommands;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.ICommonDb.DbResults.Extensions;
-using Common.Infrastructures.DbFactories.NpOn.ClickHouseFactory;
 using MicroServices.Tracker.Contract.NpOn.TrackerServiceReadModel.ReadModels;
 using MicroServices.Tracker.Definitions.NpOn.TrackerEnum;
 using NpOn.LocalQueryCatalog;
+using NpOn.Data.ClickHouse;
 
 namespace MicroServices.Tracker.StorageAdapter.NpOn.TrackerStorageAdapter;
 

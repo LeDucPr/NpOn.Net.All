@@ -7,12 +7,12 @@ using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 using Common.Extensions.NpOn.ICommonDb.Transfers;
-using Common.Infrastructures.DbFactories.NpOn.CassandraFactory;
-using Common.Infrastructures.DbFactories.NpOn.PostgresDbFactory;
 using NpgsqlTypes;
 using Xunit;
+using NpOn.Data.Cassandra;
+using NpOn.Data.Postgres;
 
-namespace NpOn.Core.Tests;
+namespace NpOn.Core.Infras.Tests;
 
 public sealed class PostgresToCassandraMigrationDriverTests
 {

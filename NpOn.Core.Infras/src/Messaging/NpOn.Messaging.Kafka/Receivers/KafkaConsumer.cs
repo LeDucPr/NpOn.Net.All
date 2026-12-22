@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using Common.Extensions.NpOn.CommonEnums;
-using Common.Extensions.NpOn.CommonGrpcContract;
 using Common.Extensions.NpOn.CommonMode;
 using Common.Infrastructures.NpOn.KafkaExtCm.Configs;
 using Common.Infrastructures.NpOn.KafkaExtCm.Events;
@@ -8,6 +7,7 @@ using Common.Infrastructures.NpOn.KafkaExtCm.Generics;
 using Common.Infrastructures.NpOn.KafkaExtCm.Topics;
 using Confluent.Kafka;
 using Microsoft.Extensions.Logging;
+using Common.Extensions.NpOn.Messaging;
 
 namespace Common.Infrastructures.NpOn.KafkaExtCm.Receivers;
 

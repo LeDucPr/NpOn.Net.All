@@ -1,6 +1,6 @@
 using Common.Extensions.NpOn.BaseDbFactory.Generics;
 
-namespace Common.Infrastructures.DbFactories.NpOn.MinIoFactory;
+namespace NpOn.Data.MinIo;
 
 /// <summary>
 /// MinIO S3 / object storage UDAL factory wrapper contract.

@@ -9,12 +9,10 @@ using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 using Common.Extensions.NpOn.Saga;
-using Common.Infrastructures.DbFactories.NpOn.PostgresDbFactory;
-using Common.Infrastructures.DbFactories.NpOn.RedisFactory;
-using Common.Infrastructures.NpOn.RedisExtCm.Results;
 using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands;
 using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Events;
 using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Queries;
+using MicroServices.Account.Contracts.NpOn.AccountServiceDomain.Domains;
 using MicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModels;
 using MicroServices.Account.Definitions.NpOn.AccountEnum;
 using MicroServices.Account.Service.NpOn.AccountService.Security;
@@ -36,6 +34,10 @@ using NpOn.Security.Jwt.Middlewares;
 using NpOn.Security.Jwt.Options;
 using NpOn.Security.Jwt.Services;
 using StackExchange.Redis;
+using Common.Extensions.NpOn.Saga.Ports;
+using Common.Extensions.NpOn.Saga.Runtime;
+using NpOn.Data.Redis;
+using NpOn.Data.Redis.Results;
 
 namespace NpOn.Integration.Tests;
 
@@ -390,6 +392,197 @@ public sealed class SessionRevocationTests
         Assert.True(overrideEntry.Overrides["NpOn.SSO.Billing.Approve"]);
 
         Assert.True(await coldReplicaRepo.IsSessionRevoked(revokedSessionId));
+    }
+
+    // =========================================================================
+    // Wave 1 — Auth hardening regression tests
+    // =========================================================================
+
+    private static (AuthenticationService Service, InMemoryAuthStorageAdapter Storage, AccountTokenAndPermissionRedisRepository Redis, AsymmetricJwtTokenIssuer Issuer)
+        CreateWave1AuthService()
+    {
+        var redisRepo = new AccountTokenAndPermissionRedisRepository();
+        var storage = new InMemoryAuthStorageAdapter();
+        var jwtOpts = new JwtIssuerOptions
+        {
+            Algorithm = "ES256",
+            Issuer = "https://sso.npon.local",
+            Audience = "npon-api",
+            AllowEphemeralDevKey = true
+        };
+        var issuer = new AsymmetricJwtTokenIssuer(
+            Options.Create(jwtOpts),
+            new ConfigurationBuilder().Build(),
+            new TestHostEnvironment("Development"),
+            NullLogger<AsymmetricJwtTokenIssuer>.Instance);
+        var runtimeCtx = new SagaRuntimeContext(
+            executor: null,
+            auditChannel: null,
+            loggerFactory: null,
+            fieldPlugins: null,
+            coreOptions: new NpOnSagaCoreOptions(),
+            telemetryObserver: null,
+            postgresMergeStrategy: new StubSagaPostgresMergeStrategy());
+        var service = new AuthenticationService(
+            new InMemoryPostgresFactoryWrapper(),
+            storage,
+            new StubPermissionInternalService(),
+            redisRepo,
+            issuer,
+            Options.Create(jwtOpts),
+            NullLogger<AuthenticationService>.Instance,
+            new SagaRuntimeAccessor(runtimeCtx));
+        return (service, storage, redisRepo, issuer);
+    }
+
+    private static AccountRModel SeedWave1Account(InMemoryAuthStorageAdapter storage, string password = "StrongPass@123!")
+    {
+        var account = new AccountRModel
+        {
+            Id = IndexerMode.CreateGuidV7(),
+            UserName = "wave1_user",
+            Password = PasswordSecurityMode.HashPassword(password),
+            Email = "wave1@npon.vn",
+            PhoneNumber = "0900000099",
+            Status = EAccountStatus.Active,
+            Permission = EPermission.User
+        };
+        storage.SeedAccount(account);
+        return account;
+    }
+
+    [Fact]
+    public async Task Wave1_Signup_And_ChangePassword_RejectEmptyPassword()
+    {
+        var (service, storage, _, issuer) = CreateWave1AuthService();
+        using var _issuer = issuer;
+        AccountRModel account = SeedWave1Account(storage);
+
+        var signup = await service.Signup(new AccountSignupCommand
+        {
+            UserName = "new_user",
+            Email = "new@npon.vn",
+            PhoneNumber = "0911111111",
+            Password = "   "
+        });
+        Assert.False(signup.Status);
+
+        var change = await service.ChangeAccountPassword(new AccountChangePasswordCommand
+        {
+            AccountId = account.Id,
+            NewPassword = ""
+        });
+        Assert.False(change.Status);
+        Assert.False(change.Data);
+    }
+
+    [Fact]
+    public async Task Wave1_Login_LocksOutAfterFiveFailures_AndRejectsCorrectPasswordWhileLocked()
+    {
+        var (service, storage, _, issuer) = CreateWave1AuthService();
+        using var _issuer = issuer;
+        SeedWave1Account(storage);
+
+        for (int i = 0; i < 5; i++)
+        {
+            var bad = await service.Login(new AccountLoginQuery { UserName = "wave1_user", Password = "wrong-password" });
+            Assert.False(bad.Status);
+        }
+
+        var locked = await service.Login(new AccountLoginQuery { UserName = "wave1_user", Password = "StrongPass@123!" });
+        Assert.False(locked.Status);
+        Assert.Contains("locked", locked.Message ?? string.Join(";", locked.ErrorMessages ?? []), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Wave1_Login_IssuesCsprngRefreshToken_WithRefreshExpiry_AndNoPasswordHash()
+    {
+        var (service, storage, _, issuer) = CreateWave1AuthService();
+        using var _issuer = issuer;
+        SeedWave1Account(storage);
+
+        var login = await service.Login(new AccountLoginQuery
+        {
+            UserName = "wave1_user",
+            Password = "StrongPass@123!",
+            IsEnableMultiDevice = true
+        });
+        Assert.True(login.Status, login.Message);
+        Assert.NotNull(login.Data);
+        Assert.Equal(string.Empty, login.Data!.Password);
+        Assert.Equal(64, login.Data.RefreshToken!.Length);
+        Assert.NotNull(login.Data.RefreshTokenDate);
+        Assert.True(login.Data.RefreshTokenDate > DateTime.UtcNow.AddDays(6));
+
+        var domain = new AccountLogin(login.Data with { Password = "leaked-hash" });
+        Assert.Equal(string.Empty, domain.Password);
+        Assert.Equal(string.Empty, new AccountLoginHist(domain).Password);
+        Assert.Equal(string.Empty, (login.Data with { Password = "leaked-hash" }).ToLoginEvent().Password);
+    }
+
+    [Fact]
+    public async Task Wave1_RefreshToken_RejectsExpiredToken()
+    {
+        var (service, storage, _, issuer) = CreateWave1AuthService();
+        using var _issuer = issuer;
+        AccountRModel account = SeedWave1Account(storage);
+        string sessionId = $"sid-exp-{Guid.NewGuid():N}";
+        string refreshToken = $"rt-exp-{Guid.NewGuid():N}";
+        storage.SeedLogin(new AccountLoginRModel
+        {
+            Id = IndexerMode.CreateGuidV7(),
+            AccountId = account.Id,
+            UserName = account.UserName,
+            SessionId = sessionId,
+            RefreshToken = refreshToken,
+            RefreshTokenDate = DateTime.UtcNow.AddMinutes(-1),
+            MinuteExpire = 15,
+            TokenStatus = ETokenStatus.Active
+        });
+
+        var res = await service.RefreshToken(new AccountRefreshTokenQuery
+        {
+            RefreshToken = refreshToken,
+            SessionId = sessionId,
+            AuthType = EAuthentication.WebApp,
+            LoginType = ELoginType.Default
+        });
+        Assert.False(res.Status);
+    }
+
+    [Fact]
+    public async Task Wave1_RefreshToken_ConcurrentReplay_OnlyOneSucceeds_AndReuseRevokesSessions()
+    {
+        var (service, storage, redis, issuer) = CreateWave1AuthService();
+        using var _issuer = issuer;
+        AccountRModel account = SeedWave1Account(storage);
+        string sessionId = $"sid-race-{Guid.NewGuid():N}";
+        string refreshToken = $"rt-race-{Guid.NewGuid():N}";
+        storage.SeedLogin(new AccountLoginRModel
+        {
+            Id = IndexerMode.CreateGuidV7(),
+            AccountId = account.Id,
+            UserName = account.UserName,
+            SessionId = sessionId,
+            RefreshToken = refreshToken,
+            RefreshTokenDate = DateTime.UtcNow.AddDays(1),
+            MinuteExpire = 15,
+            TokenStatus = ETokenStatus.Active
+        });
+        await redis.TrackActiveSessionAsync(account.Id.ToString("D"), sessionId, "jti-race", DateTime.UtcNow.AddMinutes(15));
+
+        var query = new AccountRefreshTokenQuery
+        {
+            RefreshToken = refreshToken,
+            SessionId = sessionId,
+            AuthType = EAuthentication.WebApp,
+            LoginType = ELoginType.Default
+        };
+        CommonResponse<AccountLoginRModel>[] results = await Task.WhenAll(
+            Enumerable.Range(0, 8).Select(_ => service.RefreshToken(query)));
+
+        Assert.Equal(1, results.Count(r => r.Status));
+        Assert.True(await redis.IsSessionRevoked(sessionId));
     }
 
     private static DefaultHttpContext CreateBearerContext(string token)

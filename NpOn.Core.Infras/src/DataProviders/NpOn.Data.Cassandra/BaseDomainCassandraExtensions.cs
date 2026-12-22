@@ -3,9 +3,9 @@ using Common.Extensions.NpOn.CommonBaseDomain;
 using Common.Extensions.NpOn.CommonDb.DbCommands;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
-using Common.Infrastructures.NpOn.CassandraExtCm.Results;
+using NpOn.Data.Cassandra.Results;
 
-namespace Common.Infrastructures.DbFactories.NpOn.CassandraFactory;
+namespace NpOn.Data.Cassandra;
 
 public static class BaseDomainExtensions
 {

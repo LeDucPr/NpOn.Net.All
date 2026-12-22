@@ -3,7 +3,7 @@ using Common.Extensions.NpOn.ICommonDb.DbResults;
 using Npgsql;
 using NpgsqlTypes;
 
-namespace Common.Infrastructures.DbFactories.NpOn.PostgresDbFactory;
+namespace NpOn.Data.Postgres;
 
 /// <summary>
 /// Opt-in Decorator wrapping a Primary <see cref="IPostgresFactoryWrapper"/> with Read-Replica routing.

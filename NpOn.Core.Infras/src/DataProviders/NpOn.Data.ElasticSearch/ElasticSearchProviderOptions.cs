@@ -1,6 +1,6 @@
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
 
-namespace Common.Applications.ApplicationsExtensions.NpOn.ElasticSearchAppExtUse;
+namespace NpOn.Data.ElasticSearch;
 
 /// <summary>
 /// Configuration options for registering ElasticSearch UDAL services.

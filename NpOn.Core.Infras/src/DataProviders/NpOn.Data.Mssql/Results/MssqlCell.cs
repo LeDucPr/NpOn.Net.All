@@ -4,7 +4,7 @@ using System.Reflection.Emit;
 using Common.Extensions.NpOn.CommonInternalCache.ObjectCachings;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 
-namespace Common.Infrastructures.NpOn.MssqlExtCm.Results;
+namespace NpOn.Data.Mssql.Results;
 
 public class MssqlCell<T> : NpOnCell<T>
 {

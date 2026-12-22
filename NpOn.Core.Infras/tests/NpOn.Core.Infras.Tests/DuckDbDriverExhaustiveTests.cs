@@ -8,12 +8,12 @@ using Common.Extensions.NpOn.HandleFlow;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 using Common.Extensions.NpOn.ICommonDb.DbResults.Extensions;
-using Common.Infrastructures.NpOn.DuckDbExtCm.Connections;
-using Common.Infrastructures.NpOn.DuckDbExtCm.Results;
 using Xunit;
 using Xunit.Abstractions;
+using NpOn.Data.DuckDb.Connections;
+using NpOn.Data.DuckDb.Results;
 
-namespace NpOn.Core.Tests;
+namespace NpOn.Core.Infras.Tests;
 
 #region DuckDB Test Models
 

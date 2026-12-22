@@ -1,7 +1,7 @@
 using Common.Extensions.NpOn.CommonDb.Connections;
 using Microsoft.Extensions.Logging;
 
-namespace Common.Infrastructures.NpOn.ElasticSearchExtCm.Connections;
+namespace NpOn.Data.ElasticSearch.Connections;
 
 /// <summary>
 /// Defines connection options for ElasticSearch, inheriting from the common DbNpOnConnectOption.

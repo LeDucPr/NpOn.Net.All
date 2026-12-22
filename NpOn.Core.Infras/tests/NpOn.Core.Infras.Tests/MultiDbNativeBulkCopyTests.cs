@@ -12,25 +12,25 @@ using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
 using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.HandleFlow.Attributes;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
-using Common.Infrastructures.DbFactories.NpOn.CassandraFactory;
-using Common.Infrastructures.DbFactories.NpOn.ClickHouseFactory;
-using Common.Infrastructures.DbFactories.NpOn.DuckDbFactory;
-using Common.Infrastructures.DbFactories.NpOn.MongoDbFactory;
-using Common.Infrastructures.DbFactories.NpOn.MssqlFactory;
-using Common.Infrastructures.DbFactories.NpOn.MySqlFactory;
-using Common.Infrastructures.DbFactories.NpOn.PostgresDbFactory;
-using Common.Infrastructures.DbFactories.NpOn.YugaByteFactory;
-using Common.Infrastructures.NpOn.CassandraExtCm.Connections;
-using Common.Infrastructures.NpOn.DuckDbExtCm.Connections;
-using Common.Infrastructures.NpOn.MssqlExtCm.Connections;
-using Common.Infrastructures.NpOn.MySqlExtCm.Connections;
-using Common.Infrastructures.NpOn.PostgresExtCm.Connections;
-using Common.Infrastructures.NpOn.YugaByteExtCm.Connections;
-using NpOn.Core.Tests.Infrastructure;
 using Xunit;
 using Xunit.Abstractions;
+using NpOn.Core.Infras.Tests.Infrastructure;
+using NpOn.Data.Cassandra;
+using NpOn.Data.Cassandra.Connections;
+using NpOn.Data.ClickHouse;
+using NpOn.Data.DuckDb;
+using NpOn.Data.DuckDb.Connections;
+using NpOn.Data.MongoDb;
+using NpOn.Data.Mssql;
+using NpOn.Data.Mssql.Connections;
+using NpOn.Data.MySql;
+using NpOn.Data.MySql.Connections;
+using NpOn.Data.Postgres;
+using NpOn.Data.Postgres.Connections;
+using NpOn.Data.YugaByte;
+using NpOn.Data.YugaByte.Connections;
 
-namespace NpOn.Core.Tests;
+namespace NpOn.Core.Infras.Tests;
 
 public enum EBulkTestSeverity : byte
 {

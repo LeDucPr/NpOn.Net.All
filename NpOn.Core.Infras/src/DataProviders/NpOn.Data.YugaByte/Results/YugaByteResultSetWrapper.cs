@@ -1,7 +1,7 @@
-using Common.Infrastructures.NpOn.PostgresExtCm.Results;
 using Npgsql;
+using NpOn.Data.Postgres.Results;
 
-namespace Common.Infrastructures.NpOn.YugaByteExtCm.Results;
+namespace NpOn.Data.YugaByte.Results;
 
 public class YugaByteResultSetWrapper : PostgresResultSetWrapper
 {

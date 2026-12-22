@@ -9,13 +9,13 @@ using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.HandleFlow;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 using Common.Extensions.NpOn.ICommonDb.DbResults.Extensions;
-using Common.Infrastructures.NpOn.CassandraExtCm.Connections;
-using Common.Infrastructures.NpOn.CassandraExtCm.Results;
-using NpOn.Core.Tests.Infrastructure;
 using Xunit;
 using Xunit.Abstractions;
+using NpOn.Core.Infras.Tests.Infrastructure;
+using NpOn.Data.Cassandra.Connections;
+using NpOn.Data.Cassandra.Results;
 
-namespace NpOn.Core.Tests;
+namespace NpOn.Core.Infras.Tests;
 
 #region Test Models
 

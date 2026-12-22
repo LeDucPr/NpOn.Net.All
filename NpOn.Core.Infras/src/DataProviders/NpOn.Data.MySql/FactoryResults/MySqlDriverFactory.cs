@@ -3,9 +3,9 @@ using Common.Extensions.NpOn.CommonDb.Connections;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
 using Common.Extensions.NpOn.ICommonDb.Connections;
-using Common.Infrastructures.NpOn.MySqlExtCm.Connections;
+using NpOn.Data.MySql.Connections;
 
-namespace Common.Infrastructures.DbFactories.NpOn.MySqlFactory.FactoryResults;
+namespace NpOn.Data.MySql.FactoryResults;
 
 public class MySqlDriverFactory : BaseDbDriverFactory
 {

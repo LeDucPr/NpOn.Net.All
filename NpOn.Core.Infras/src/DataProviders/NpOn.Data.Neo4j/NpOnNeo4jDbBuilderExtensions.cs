@@ -1,7 +1,6 @@
-using Common.Applications.ApplicationsExtensions.NpOn.Neo4jAppExtUse;
 using Common.Extensions.NpOn.BaseDbFactory.Generics;
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
-using Common.Infrastructures.DbFactories.NpOn.Neo4jDbFactory;
+using NpOn.Data.Neo4j;
 
 namespace Microsoft.Extensions.DependencyInjection;
 

@@ -2,9 +2,9 @@ using Common.Extensions.NpOn.BaseDbFactory.FactoryResults;
 using Common.Extensions.NpOn.BaseDbFactory.Generics;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.ICommonDb.Connections;
-using Common.Infrastructures.DbFactories.NpOn.MinIoFactory.FactoryResults;
+using NpOn.Data.MinIo.FactoryResults;
 
-namespace Common.Infrastructures.DbFactories.NpOn.MinIoFactory;
+namespace NpOn.Data.MinIo;
 
 /// <summary>
 /// Registers MinIO driver and factory wrapper creation with <see cref="INpOnDbFactoryRegistry"/>.

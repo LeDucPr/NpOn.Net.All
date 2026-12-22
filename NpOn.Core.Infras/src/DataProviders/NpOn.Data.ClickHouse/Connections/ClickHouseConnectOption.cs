@@ -1,7 +1,7 @@
 using Common.Extensions.NpOn.CommonDb.Connections;
 using Microsoft.Extensions.Logging;
 
-namespace Common.Infrastructures.NpOn.ClickHouseExtCm.Connections;
+namespace NpOn.Data.ClickHouse.Connections;
 
 public class ClickHouseConnectOption : NpOnDbConnectOption<ClickHouseDriver>
 {

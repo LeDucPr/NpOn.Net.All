@@ -8,7 +8,7 @@ using Npgsql;
 using Xunit;
 using Xunit.Abstractions;
 
-namespace NpOn.Core.Tests.Infrastructure;
+namespace NpOn.Core.Infras.Tests.Infrastructure;
 
 public sealed class TestOperationResponse : ICommonOperationResponse
 {

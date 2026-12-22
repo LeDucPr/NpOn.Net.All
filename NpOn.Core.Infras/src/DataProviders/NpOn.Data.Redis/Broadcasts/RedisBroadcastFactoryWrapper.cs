@@ -5,13 +5,13 @@ using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.ICommonDb.Connections;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
-using Common.Infrastructures.DbFactories.NpOn.RedisFactory.FactoryResults;
-using Common.Infrastructures.NpOn.RedisExtCm.Commands;
-using Common.Infrastructures.NpOn.RedisExtCm.Connections;
-using Common.Infrastructures.NpOn.RedisExtCm.Results;
 using StackExchange.Redis;
+using NpOn.Data.Redis.Commands;
+using NpOn.Data.Redis.Connections;
+using NpOn.Data.Redis.FactoryResults;
+using NpOn.Data.Redis.Results;
 
-namespace Common.Infrastructures.DbFactories.NpOn.RedisFactory.Broadcasts;
+namespace NpOn.Data.Redis.Broadcasts;
 
 public class RedisBroadcastFactoryWrapper : IRedisBroadcastFactoryWrapper
 {

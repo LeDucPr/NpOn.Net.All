@@ -4,7 +4,7 @@ using Common.Extensions.NpOn.CommonDb.Results;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 
-namespace Common.Infrastructures.NpOn.DuckDbExtCm.Results;
+namespace NpOn.Data.DuckDb.Results;
 
 public class DuckDbRowWrapper : INpOnRowWrapper, INpOnWrapperResult<object[], IReadOnlyDictionary<string, INpOnCell>>
 {

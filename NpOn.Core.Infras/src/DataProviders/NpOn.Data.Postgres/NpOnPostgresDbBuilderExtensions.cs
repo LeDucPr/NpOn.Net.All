@@ -1,9 +1,8 @@
-using Common.Applications.ApplicationsExtensions.NpOn.PostgresAppExtUse;
 using Common.Extensions.NpOn.BaseDbFactory.Generics;
 using Common.Extensions.NpOn.BaseDbFactory.ReadReplicas;
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
-using Common.Infrastructures.DbFactories.NpOn.PostgresDbFactory;
 using Microsoft.Extensions.Configuration;
+using NpOn.Data.Postgres;
 
 namespace Microsoft.Extensions.DependencyInjection;
 

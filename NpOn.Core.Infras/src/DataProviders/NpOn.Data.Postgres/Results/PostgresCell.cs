@@ -5,7 +5,7 @@ using System.Reflection.Emit;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 using Npgsql;
 
-namespace Common.Infrastructures.NpOn.PostgresExtCm.Results;
+namespace NpOn.Data.Postgres.Results;
 
 public class PostgresCell<T> : NpOnCell<T>
 {

@@ -7,7 +7,7 @@ using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 using Microsoft.Data.SqlClient;
 
-namespace Common.Infrastructures.NpOn.MssqlExtCm.Results;
+namespace NpOn.Data.Mssql.Results;
 
 public class MssqlRowWrapper : NpOnWrapperResult<object[], IReadOnlyDictionary<string, INpOnCell>>, INpOnRowWrapper
 {

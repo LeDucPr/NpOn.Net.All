@@ -5,7 +5,7 @@ using System.Runtime.CompilerServices;
 using Cassandra;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 
-namespace Common.Infrastructures.NpOn.CassandraExtCm.Results;
+namespace NpOn.Data.Cassandra.Results;
 
 public static class CassandraUtils
 {

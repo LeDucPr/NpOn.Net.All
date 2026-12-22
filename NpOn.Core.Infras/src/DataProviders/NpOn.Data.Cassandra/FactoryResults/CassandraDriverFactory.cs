@@ -3,9 +3,9 @@ using Common.Extensions.NpOn.CommonDb.Connections;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
 using Common.Extensions.NpOn.ICommonDb.Connections;
-using Common.Infrastructures.NpOn.CassandraExtCm.Connections;
+using NpOn.Data.Cassandra.Connections;
 
-namespace Common.Infrastructures.DbFactories.NpOn.CassandraFactory.FactoryResults;
+namespace NpOn.Data.Cassandra.FactoryResults;
 
 public class CassandraDriverFactory : BaseDbDriverFactory
 {

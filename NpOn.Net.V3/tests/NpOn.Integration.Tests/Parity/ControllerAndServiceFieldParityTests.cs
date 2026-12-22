@@ -5,7 +5,6 @@ using Common.Extensions.NpOn.CommonEnums;
 using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 using Common.Extensions.NpOn.ICommonDb.DbResults.Extensions;
-using Common.Infrastructures.DbFactories.NpOn.PostgresDbFactory;
 using Controllers.NpOn.SSO.Controllers;
 using Controllers.NpOn.SSO.InterfaceGrpcControllers;
 using Controllers.NpOn.SSO.Mappings.Account;
@@ -30,6 +29,7 @@ using NpOn.Security.Jwt;
 using NpOn.Security.Jwt.Options;
 using NpOn.Security.Jwt.Services;
 using Xunit.Abstractions;
+using NpOn.Data.Postgres;
 
 namespace NpOn.Integration.Tests.Parity;
 

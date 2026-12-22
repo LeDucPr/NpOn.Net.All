@@ -6,7 +6,7 @@ using Common.Extensions.NpOn.CommonDb.Results;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 
-namespace Common.Infrastructures.NpOn.ClickHouseExtCm.Results;
+namespace NpOn.Data.ClickHouse.Results;
 
 public class ClickHouseRowWrapper : INpOnRowWrapper, INpOnWrapperResult<object[], IReadOnlyDictionary<string, INpOnCell>>
 {

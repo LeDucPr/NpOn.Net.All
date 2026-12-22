@@ -13,10 +13,10 @@ using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.ICommonDb.Connections;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
-using Common.Infrastructures.DbFactories.NpOn.ClickHouseFactory.FactoryResults;
-using Common.Infrastructures.NpOn.ClickHouseExtCm.Connections;
+using NpOn.Data.ClickHouse.Connections;
+using NpOn.Data.ClickHouse.FactoryResults;
 
-namespace Common.Infrastructures.DbFactories.NpOn.ClickHouseFactory;
+namespace NpOn.Data.ClickHouse;
 
 public class ClickHouseFactoryWrapper : BaseDbFactoryWrapper, IClickHouseFactoryWrapper, IActionGenerator, ISagaMergeCapableWrapper
 {

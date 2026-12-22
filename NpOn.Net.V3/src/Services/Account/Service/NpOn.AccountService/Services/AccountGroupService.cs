@@ -1,6 +1,5 @@
 using Common.Extensions.NpOn.CommonEnums;
 using Common.Extensions.NpOn.CommonMode;
-using Common.Infrastructures.DbFactories.NpOn.PostgresDbFactory;
 using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands;
 using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Queries;
 using MicroServices.Account.Contracts.NpOn.AccountServiceDomain.Domains;
@@ -13,6 +12,7 @@ using Microsoft.Extensions.Logging;
 using NpOn.Grpc.Contracts;
 using NpOn.Hosting.AspNetCore.Services;
 using NpOn.Security.Jwt.Attributes;
+using NpOn.Data.Postgres;
 
 namespace MicroServices.Account.Service.NpOn.AccountService.Services;
 
@@ -133,8 +133,33 @@ public sealed class AccountGroupService(
     {
         return await CommonProcess(async response =>
         {
+            if (query.PageSize <= 0)
+            {
+                response.SetFail("PageSize must be greater than zero");
+                return;
+            }
+
+            if (query.PageIndex < 0)
+            {
+                response.SetFail("PageIndex must be non-negative");
+                return;
+            }
+
+            var groupIds = new List<string>();
+            if (!string.IsNullOrWhiteSpace(query.Keyword) && Guid.TryParse(query.Keyword.Trim(), out Guid keywordGuid))
+                groupIds.Add(keywordGuid.ToString("D"));
+            if (!string.IsNullOrWhiteSpace(query.Leader) && Guid.TryParse(query.Leader.Trim(), out Guid leaderGuid))
+                groupIds.Add(leaderGuid.ToString("D"));
+
+            if (groupIds.Count > 0)
+            {
+                _ = await accountGroupStorageAdapter.AccountGroupGetByGroupIds(
+                    groupIds.Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
+                    query.PageSize,
+                    query.PageIndex);
+            }
+
             response.SetSuccess();
-            await Task.CompletedTask;
         });
     }
 

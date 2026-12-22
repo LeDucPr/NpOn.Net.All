@@ -8,10 +8,10 @@ using Common.Extensions.NpOn.ICommonDb.Connections;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 using Common.Extensions.NpOn.ICommonDb.Transactions;
-using Common.Infrastructures.NpOn.SqliteExtCm.Results;
 using Microsoft.Data.Sqlite;
+using NpOn.Data.Sqlite.Results;
 
-namespace Common.Infrastructures.NpOn.SqliteExtCm.Connections;
+namespace NpOn.Data.Sqlite.Connections;
 
 public class SqliteDriver : NpOnDbDriver
 {

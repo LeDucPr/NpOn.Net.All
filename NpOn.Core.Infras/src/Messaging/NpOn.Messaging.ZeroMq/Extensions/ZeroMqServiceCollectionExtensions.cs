@@ -12,6 +12,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
+// ReSharper disable once CheckNamespace
 namespace Microsoft.Extensions.DependencyInjection
 {
     /// <summary>
@@ -121,7 +122,7 @@ namespace Microsoft.Extensions.DependencyInjection
     }
 }
 
-namespace Common.Applications.ApplicationsExtensions.NpOn.ZeroMqAppExtUse
+namespace Common.Infrastructures.NpOn.ZeroMqExtCm.Extensions
 {
     /// <summary>
     /// Configuration options for registering ZeroMQ two-way IPC/TCP messaging.

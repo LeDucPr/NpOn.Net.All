@@ -4,8 +4,11 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Common.Extensions.NpOn.Saga.Inbox;
+using Common.Extensions.NpOn.Saga.Ports;
+using Common.Extensions.NpOn.Saga.Runtime;
 
-namespace Common.Extensions.NpOn.Saga;
+namespace Common.Extensions.NpOn.Saga.Plugins;
 
 /// <summary>
 /// Fluent DI builder returned by <see cref="NpOnSagaServiceCollectionExtensions.AddNpOnSaga"/>.

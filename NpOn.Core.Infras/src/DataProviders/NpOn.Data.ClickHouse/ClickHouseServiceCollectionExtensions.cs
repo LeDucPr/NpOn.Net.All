@@ -1,19 +1,18 @@
-using Common.Applications.ApplicationsExtensions.NpOn.ClickHouseAppExtUse;
 using Common.Extensions.NpOn.BaseDbFactory.Generics;
 using Common.Extensions.NpOn.BaseDbFactory.ReadReplicas;
 using Common.Extensions.NpOn.CommonEnums.AppConfigEnums;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
 using Common.Extensions.NpOn.CommonMode;
-using Common.Infrastructures.DbFactories.NpOn.ClickHouseFactory;
-using Common.Infrastructures.DbFactories.NpOn.ClickHouseFactory.FactoryResults;
-using Common.Infrastructures.NpOn.ClickHouseExtCm.Connections;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using NpOn.Data.ClickHouse;
+using NpOn.Data.ClickHouse.Connections;
+using NpOn.Data.ClickHouse.FactoryResults;
 
+// ReSharper disable once CheckNamespace
 namespace Microsoft.Extensions.DependencyInjection
 {
     /// <summary>
@@ -36,7 +35,7 @@ namespace Microsoft.Extensions.DependencyInjection
                 .ValidateDataAnnotations()
                 .ValidateOnStart();
 
-            Common.Applications.ApplicationsExtensions.NpOn.ClickHouseAppExtUse.ClickHouseServiceCollectionExtensions.RegisterInfrastructure(services);
+            NpOn.Data.ClickHouse.ClickHouseServiceCollectionExtensions.RegisterInfrastructure(services);
             return services;
         }
 
@@ -59,7 +58,7 @@ namespace Microsoft.Extensions.DependencyInjection
             }
 
             optionsBuilder.ValidateDataAnnotations().ValidateOnStart();
-            Common.Applications.ApplicationsExtensions.NpOn.ClickHouseAppExtUse.ClickHouseServiceCollectionExtensions.RegisterInfrastructure(services);
+            NpOn.Data.ClickHouse.ClickHouseServiceCollectionExtensions.RegisterInfrastructure(services);
             return services;
         }
 
@@ -75,7 +74,7 @@ namespace Microsoft.Extensions.DependencyInjection
                 .ValidateDataAnnotations()
                 .ValidateOnStart();
 
-            Common.Applications.ApplicationsExtensions.NpOn.ClickHouseAppExtUse.ClickHouseServiceCollectionExtensions.RegisterInfrastructure(services);
+            NpOn.Data.ClickHouse.ClickHouseServiceCollectionExtensions.RegisterInfrastructure(services);
             return services;
         }
 
@@ -99,7 +98,7 @@ namespace Microsoft.Extensions.DependencyInjection
     }
 }
 
-namespace Common.Applications.ApplicationsExtensions.NpOn.ClickHouseAppExtUse
+namespace NpOn.Data.ClickHouse
 {
     /// <summary>
     /// Dependency injection compatibility extensions for registering ClickHouse UDAL services on <see cref="IServiceCollection"/>.

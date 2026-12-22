@@ -5,13 +5,13 @@ using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
 using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.HandleFlow.Attributes;
 using Common.Extensions.NpOn.Saga;
-using Common.Infrastructures.DbFactories.NpOn.PostgresDbFactory;
 using Npgsql;
-using NpOn.Core.Tests.Infrastructure;
 using Xunit;
 using Xunit.Abstractions;
+using NpOn.Core.Infras.Tests.Infrastructure;
+using NpOn.Data.Postgres;
 
-namespace NpOn.Core.Tests.Saga;
+namespace NpOn.Core.Infras.Tests.Saga;
 
 [Collection("PostgresAndRabbitMqSagaSerial")]
 [Trait("Category", "Integration")]

@@ -30,6 +30,7 @@
     <PackageVersion Include="Microsoft.IdentityModel.Tokens" Version="8.14.0" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageVersion Include="NetEscapades.Configuration.Yaml" Version="3.1.0" />
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
     <PackageVersion Include="protobuf-net" Version="3.2.56" />
     <PackageVersion Include="protobuf-net.Grpc.AspNetCore" Version="1.1.1" />
     <PackageVersion Include="protobuf-net.Grpc.AspNetCore.Reflection" Version="1.2.2" />
@@ -48,8 +49,6 @@
 
     <!-- Upstream NpOn.Core NuGet Packages -->
     <PackageVersion Include="NpOn.Core" Version="$(NpOnCoreVersion)" />
-    <PackageVersion Include="NpOn.Data.Abstractions" Version="$(NpOnCoreVersion)" />
-    <PackageVersion Include="NpOn.Data" Version="$(NpOnCoreVersion)" />
     <PackageVersion Include="NpOn.Messaging.Abstractions" Version="$(NpOnCoreVersion)" />
     <PackageVersion Include="NpOn.Saga" Version="$(NpOnCoreVersion)" />
   </ItemGroup>

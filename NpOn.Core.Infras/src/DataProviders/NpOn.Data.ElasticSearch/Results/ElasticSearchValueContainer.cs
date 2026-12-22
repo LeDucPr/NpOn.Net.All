@@ -1,4 +1,4 @@
-namespace Common.Infrastructures.NpOn.ElasticSearchExtCm.Results;
+namespace NpOn.Data.ElasticSearch.Results;
 
 public class ElasticSearchValueContainer
 {

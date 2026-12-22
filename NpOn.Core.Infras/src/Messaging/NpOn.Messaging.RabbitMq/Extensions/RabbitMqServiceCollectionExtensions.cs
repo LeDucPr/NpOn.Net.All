@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
+// ReSharper disable once CheckNamespace
 namespace Microsoft.Extensions.DependencyInjection
 {
     /// <summary>
@@ -27,7 +28,7 @@ namespace Microsoft.Extensions.DependencyInjection
                 .ValidateDataAnnotations()
                 .ValidateOnStart();
 
-            Common.Applications.ApplicationsExtensions.NpOn.RabbitMqAppExtUse.RabbitMqServiceCollectionExtensions.RegisterRabbitMqCore(services);
+            Common.Infrastructures.NpOn.RabbitMqExtMs.Extensions.RabbitMqServiceCollectionExtensions.RegisterRabbitMqCore(services);
             return services;
         }
 
@@ -48,7 +49,7 @@ namespace Microsoft.Extensions.DependencyInjection
             }
 
             optionsBuilder.ValidateDataAnnotations().ValidateOnStart();
-            Common.Applications.ApplicationsExtensions.NpOn.RabbitMqAppExtUse.RabbitMqServiceCollectionExtensions.RegisterRabbitMqCore(services);
+            Common.Infrastructures.NpOn.RabbitMqExtMs.Extensions.RabbitMqServiceCollectionExtensions.RegisterRabbitMqCore(services);
             return services;
         }
 
@@ -71,7 +72,7 @@ namespace Microsoft.Extensions.DependencyInjection
             }
 
             optionsBuilder.ValidateDataAnnotations().ValidateOnStart();
-            Common.Applications.ApplicationsExtensions.NpOn.RabbitMqAppExtUse.RabbitMqServiceCollectionExtensions.RegisterRabbitMqCore(services);
+            Common.Infrastructures.NpOn.RabbitMqExtMs.Extensions.RabbitMqServiceCollectionExtensions.RegisterRabbitMqCore(services);
             return services;
         }
 
@@ -87,13 +88,13 @@ namespace Microsoft.Extensions.DependencyInjection
                 .ValidateDataAnnotations()
                 .ValidateOnStart();
 
-            Common.Applications.ApplicationsExtensions.NpOn.RabbitMqAppExtUse.RabbitMqServiceCollectionExtensions.RegisterRabbitMqCore(services);
+            Common.Infrastructures.NpOn.RabbitMqExtMs.Extensions.RabbitMqServiceCollectionExtensions.RegisterRabbitMqCore(services);
             return services;
         }
     }
 }
 
-namespace Common.Applications.ApplicationsExtensions.NpOn.RabbitMqAppExtUse
+namespace Common.Infrastructures.NpOn.RabbitMqExtMs.Extensions
 {
     /// <summary>
     /// Configuration options for registering RabbitMQ connection and producer services.

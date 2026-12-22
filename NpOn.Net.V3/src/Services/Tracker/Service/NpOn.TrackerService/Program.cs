@@ -1,10 +1,8 @@
-using Common.Applications.ApplicationsExtensions.NpOn.ClickHouseAppExtUse;
 using Common.Extensions.NpOn.CommonEnums;
 using Common.Extensions.NpOn.CommonEnums.AppConfigEnums;
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
 using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
-using Common.Infrastructures.DbFactories.NpOn.ClickHouseFactory;
 using MicroServices.Tracker.Service.NpOn.ITrackerService;
 using MicroServices.Tracker.Service.NpOn.TrackerService.Health;
 using MicroServices.Tracker.Service.NpOn.TrackerService.Services;
@@ -18,6 +16,8 @@ using NpOn.Hosting.AspNetCore.Extensions;
 using NpOn.Hosting.AspNetCore.Options;
 using NpOn.LocalQueryCatalog;
 using ProtoBuf.Grpc.Server;
+using NpOn.Data.ClickHouse;
+using NpOn.Hosting.AspNetCore.Health;
 
 namespace MicroServices.Tracker.Service.NpOn.TrackerService;
 

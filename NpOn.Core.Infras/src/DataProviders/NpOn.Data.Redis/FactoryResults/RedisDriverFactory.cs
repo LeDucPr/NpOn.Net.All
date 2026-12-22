@@ -2,9 +2,9 @@ using Common.Extensions.NpOn.BaseDbFactory.FactoryResults;
 using Common.Extensions.NpOn.CommonDb.Connections;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.ICommonDb.Connections;
-using Common.Infrastructures.NpOn.RedisExtCm.Connections;
+using NpOn.Data.Redis.Connections;
 
-namespace Common.Infrastructures.DbFactories.NpOn.RedisFactory.FactoryResults;
+namespace NpOn.Data.Redis.FactoryResults;
 
 public class RedisDriverFactory : BaseDbDriverFactory
 {

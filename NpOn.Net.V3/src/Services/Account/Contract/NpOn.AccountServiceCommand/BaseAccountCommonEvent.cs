@@ -1,6 +1,6 @@
-using Common.Extensions.NpOn.CommonGrpcContract;
 using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Events;
 using ProtoBuf;
+using Common.Extensions.NpOn.Messaging;
 
 namespace MicroServices.Account.Contracts.NpOn.AccountServiceCommand;
 

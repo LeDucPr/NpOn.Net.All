@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace Common.Infrastructures.NpOn.MinIoExtCm.Results;
+namespace NpOn.Data.MinIo.Results;
 
 /// <summary>
 /// Builds strictly validated S3 / Apache Iceberg URIs and parameterized ClickHouse table-function queries

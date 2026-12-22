@@ -3,9 +3,9 @@ using Common.Extensions.NpOn.CommonDb.Connections;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
 using Common.Extensions.NpOn.ICommonDb.Connections;
-using Common.Infrastructures.NpOn.MssqlExtCm.Connections;
+using NpOn.Data.Mssql.Connections;
 
-namespace Common.Infrastructures.DbFactories.NpOn.MssqlFactory.FactoryResults;
+namespace NpOn.Data.Mssql.FactoryResults;
 
 public class MssqlDriverFactory : BaseDbDriverFactory
 {

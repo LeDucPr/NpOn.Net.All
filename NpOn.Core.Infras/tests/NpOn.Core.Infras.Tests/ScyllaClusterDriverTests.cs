@@ -3,12 +3,12 @@ using Common.Extensions.NpOn.CommonDb.DbCommands;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 using Common.Extensions.NpOn.ICommonDb.DbResults.Extensions;
-using Common.Infrastructures.NpOn.CassandraExtCm.Connections;
-using NpOn.Core.Tests.Infrastructure;
 using Xunit;
 using Xunit.Abstractions;
+using NpOn.Core.Infras.Tests.Infrastructure;
+using NpOn.Data.Cassandra.Connections;
 
-namespace NpOn.Core.Tests;
+namespace NpOn.Core.Infras.Tests;
 
 [Trait("Category", "Integration")]
 [Trait("Category", "IntegrationLive")]

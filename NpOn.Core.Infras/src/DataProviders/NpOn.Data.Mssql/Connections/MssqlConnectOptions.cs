@@ -2,7 +2,7 @@ using Common.Extensions.NpOn.CommonDb.Connections;
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
 using Microsoft.Extensions.Logging;
 
-namespace Common.Infrastructures.NpOn.MssqlExtCm.Connections;
+namespace NpOn.Data.Mssql.Connections;
 
 public class MssqlConnectOption : NpOnDbConnectOption<MssqlDriver>
 {

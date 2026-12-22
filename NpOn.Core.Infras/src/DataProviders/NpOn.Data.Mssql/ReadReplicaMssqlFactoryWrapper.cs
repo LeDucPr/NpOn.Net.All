@@ -1,6 +1,6 @@
 using Common.Extensions.NpOn.BaseDbFactory.ReadReplicas;
 
-namespace Common.Infrastructures.DbFactories.NpOn.MssqlFactory;
+namespace NpOn.Data.Mssql;
 
 /// <summary>
 /// Opt-in Decorator wrapping a Primary <see cref="IMssqlFactoryWrapper"/> with Read-Replica routing.

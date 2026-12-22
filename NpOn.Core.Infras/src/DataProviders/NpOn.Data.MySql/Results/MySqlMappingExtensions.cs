@@ -5,7 +5,7 @@ using System.Reflection.Emit;
 using Common.Extensions.NpOn.CommonDb.Results;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 
-namespace Common.Infrastructures.NpOn.MySqlExtCm.Results;
+namespace NpOn.Data.MySql.Results;
 
 public static class MySqlMappingExtensions
 {

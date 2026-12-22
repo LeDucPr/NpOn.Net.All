@@ -7,7 +7,6 @@ using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 using Common.Extensions.NpOn.Saga;
-using Common.Infrastructures.DbFactories.NpOn.PostgresDbFactory;
 using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands;
 using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Queries;
 using MicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModels;
@@ -24,6 +23,7 @@ using NpOn.Security.Jwt.Attributes;
 using NpOn.Security.Jwt.Middlewares;
 using NpOn.Security.Jwt.Options;
 using NpOn.Security.Jwt.Services;
+using Common.Extensions.NpOn.Saga.Runtime;
 
 namespace NpOn.Integration.Tests;
 

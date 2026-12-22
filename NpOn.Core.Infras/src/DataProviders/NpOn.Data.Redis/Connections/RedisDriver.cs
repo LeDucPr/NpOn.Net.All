@@ -6,11 +6,11 @@ using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.ICommonDb.Connections;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
-using Common.Infrastructures.NpOn.RedisExtCm.Commands;
-using Common.Infrastructures.NpOn.RedisExtCm.Results;
 using StackExchange.Redis;
+using NpOn.Data.Redis.Commands;
+using NpOn.Data.Redis.Results;
 
-namespace Common.Infrastructures.NpOn.RedisExtCm.Connections;
+namespace NpOn.Data.Redis.Connections;
 
 public class RedisDriver : NpOnDbDriver
 {

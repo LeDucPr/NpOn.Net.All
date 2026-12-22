@@ -1,6 +1,6 @@
 # NpOn.Net V3 `.agents/skills` Audit & Migration Matrix
 
-> **Phạm vi tài liệu**: Kiểm toán toàn bộ **20 thư mục kỹ năng hiện có** tại `NpOn.Net-V2/.agents/skills/` (đối chiếu bằng chứng mã nguồn thực tế V2), phân loại quyết định di trú (**Disposition**) sang **NpOn.Net V3** (`D:\LeDucPr\NpOn.Net.All\.agents\skills\`), và bổ sung **4 kỹ năng mới** chuẩn hóa kiến trúc **4-Repo Acyclic DAG**, **Cross-Platform NuGet**, **Database-per-Service**, và **Stateless Edge Auth (JWKS + Push Revocation)**.
+> **Phạm vi tài liệu**: Kiểm toán toàn bộ **20 thư mục kỹ năng hiện có** tại `NpOn.Net-V2/.agents/skills/` (đối chiếu bằng chứng mã nguồn thực tế V2), phân loại quyết định di trú (**Disposition**) sang **NpOn.Net V3** (`.agents/skills/`), và bổ sung **4 kỹ năng mới** chuẩn hóa kiến trúc **4-Repo Acyclic DAG**, **Cross-Platform NuGet**, **Database-per-Service**, và **Stateless Edge Auth (JWKS + Push Revocation)**.
 
 ---
 

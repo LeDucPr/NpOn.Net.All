@@ -2,8 +2,9 @@ using System.Globalization;
 using System.Text;
 using Common.Extensions.NpOn.CommonBaseDomain.Attributes;
 using Common.Extensions.NpOn.CommonMode;
+using Common.Extensions.NpOn.Saga.Inbox;
 
-namespace Common.Extensions.NpOn.Saga;
+namespace Common.Extensions.NpOn.Saga.Plugins;
 
 /// <summary>
 /// Immutable per-member descriptor compiled once on cold path for a Saga-managed domain type.

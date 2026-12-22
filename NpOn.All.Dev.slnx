@@ -1,0 +1,81 @@
+<Solution>
+  <Folder Name="/NpOn.Core/">
+    <Project Path="NpOn.Core/src/NpOn.Core/NpOn.Core.csproj" />
+    <Project Path="NpOn.Core/src/NpOn.Data.Abstractions/NpOn.Data.Abstractions.csproj" />
+    <Project Path="NpOn.Core/src/NpOn.Data/NpOn.Data.csproj" />
+    <Project Path="NpOn.Core/src/NpOn.Messaging.Abstractions/NpOn.Messaging.Abstractions.csproj" />
+    <Project Path="NpOn.Core/src/NpOn.Saga/NpOn.Saga.csproj" />
+    <Project Path="NpOn.Core/tests/NpOn.Core.Tests/NpOn.Core.Tests.csproj" />
+  </Folder>
+  <Folder Name="/NpOn.Core.Infras/DataProviders/">
+    <Project Path="NpOn.Core.Infras/src/DataProviders/NpOn.Data.Cassandra/NpOn.Data.Cassandra.csproj" />
+    <Project Path="NpOn.Core.Infras/src/DataProviders/NpOn.Data.ClickHouse/NpOn.Data.ClickHouse.csproj" />
+    <Project Path="NpOn.Core.Infras/src/DataProviders/NpOn.Data.DuckDb/NpOn.Data.DuckDb.csproj" />
+    <Project Path="NpOn.Core.Infras/src/DataProviders/NpOn.Data.ElasticSearch/NpOn.Data.ElasticSearch.csproj" />
+    <Project Path="NpOn.Core.Infras/src/DataProviders/NpOn.Data.MinIo/NpOn.Data.MinIo.csproj" />
+    <Project Path="NpOn.Core.Infras/src/DataProviders/NpOn.Data.MongoDb/NpOn.Data.MongoDb.csproj" />
+    <Project Path="NpOn.Core.Infras/src/DataProviders/NpOn.Data.Mssql/NpOn.Data.Mssql.csproj" />
+    <Project Path="NpOn.Core.Infras/src/DataProviders/NpOn.Data.MySql/NpOn.Data.MySql.csproj" />
+    <Project Path="NpOn.Core.Infras/src/DataProviders/NpOn.Data.Neo4j/NpOn.Data.Neo4j.csproj" />
+    <Project Path="NpOn.Core.Infras/src/DataProviders/NpOn.Data.Postgres/NpOn.Data.Postgres.csproj" />
+    <Project Path="NpOn.Core.Infras/src/DataProviders/NpOn.Data.Redis/NpOn.Data.Redis.csproj" />
+    <Project Path="NpOn.Core.Infras/src/DataProviders/NpOn.Data.Sqlite/NpOn.Data.Sqlite.csproj" />
+    <Project Path="NpOn.Core.Infras/src/DataProviders/NpOn.Data.YugaByte/NpOn.Data.YugaByte.csproj" />
+  </Folder>
+  <Folder Name="/NpOn.Core.Infras/Messaging/">
+    <Project Path="NpOn.Core.Infras/src/Messaging/NpOn.Messaging.Kafka/NpOn.Messaging.Kafka.csproj" />
+    <Project Path="NpOn.Core.Infras/src/Messaging/NpOn.Messaging.Mqtt/NpOn.Messaging.Mqtt.csproj" />
+    <Project Path="NpOn.Core.Infras/src/Messaging/NpOn.Messaging.Nats/NpOn.Messaging.Nats.csproj" />
+    <Project Path="NpOn.Core.Infras/src/Messaging/NpOn.Messaging.RabbitMq/NpOn.Messaging.RabbitMq.csproj" />
+    <Project Path="NpOn.Core.Infras/src/Messaging/NpOn.Messaging.ZeroMq/NpOn.Messaging.ZeroMq.csproj" />
+  </Folder>
+  <Folder Name="/NpOn.Core.Infras/Saga/">
+    <Project Path="NpOn.Core.Infras/src/Saga/NpOn.Saga.ClickHouse/NpOn.Saga.ClickHouse.csproj" />
+    <Project Path="NpOn.Core.Infras/src/Saga/NpOn.Saga.Postgres/NpOn.Saga.Postgres.csproj" />
+    <Project Path="NpOn.Core.Infras/src/Saga/NpOn.Saga.RabbitMq/NpOn.Saga.RabbitMq.csproj" />
+  </Folder>
+  <Folder Name="/NpOn.Core.Infras/tests/">
+    <Project Path="NpOn.Core.Infras/tests/NpOn.Core.Infras.Tests/NpOn.Core.Infras.Tests.csproj" />
+  </Folder>
+  <Folder Name="/NpOn.Platform/">
+    <Project Path="NpOn.Platform/src/NpOn.Grpc/NpOn.Grpc.csproj" />
+    <Project Path="NpOn.Platform/src/NpOn.Hosting.AspNetCore/NpOn.Hosting.AspNetCore.csproj" />
+    <Project Path="NpOn.Platform/src/NpOn.Observability.Tracker/NpOn.Observability.Tracker.csproj" />
+    <Project Path="NpOn.Platform/src/NpOn.Security.EdgeSync/NpOn.Security.EdgeSync.csproj" />
+    <Project Path="NpOn.Platform/src/NpOn.Security.Grpc/NpOn.Security.Grpc.csproj" />
+    <Project Path="NpOn.Platform/src/NpOn.Security.Jwt/NpOn.Security.Jwt.csproj" />
+    <Project Path="NpOn.Platform/tests/NpOn.Platform.Tests/NpOn.Platform.Tests.csproj" />
+  </Folder>
+  <Folder Name="/NpOn.Net.V3/Gateways/">
+    <Project Path="NpOn.Net.V3/src/Gateways/NpOn.SSO/NpOn.SSO.csproj" />
+  </Folder>
+  <Folder Name="/NpOn.Net.V3/Shared/">
+    <Project Path="NpOn.Net.V3/src/Shared/NpOn.EdgeAuth.RabbitMq/NpOn.EdgeAuth.RabbitMq.csproj" />
+    <Project Path="NpOn.Net.V3/src/Shared/NpOn.LocalQueryCatalog/NpOn.LocalQueryCatalog.csproj" />
+  </Folder>
+  <Folder Name="/NpOn.Net.V3/Account/">
+    <Project Path="NpOn.Net.V3/src/Services/Account/Contract/NpOn.AccountServiceCommand/NpOn.AccountServiceCommand.csproj" />
+    <Project Path="NpOn.Net.V3/src/Services/Account/Contract/NpOn.AccountServiceDomain/NpOn.AccountServiceDomain.csproj" />
+    <Project Path="NpOn.Net.V3/src/Services/Account/Contract/NpOn.AccountServiceReadModel/NpOn.AccountServiceReadModel.csproj" />
+    <Project Path="NpOn.Net.V3/src/Services/Account/Definitions/NpOn.AccountEnum/NpOn.AccountEnum.csproj" />
+    <Project Path="NpOn.Net.V3/src/Services/Account/Definitions/NpOn.ShareAccountConstant/NpOn.ShareAccountConstant.csproj" />
+    <Project Path="NpOn.Net.V3/src/Services/Account/Service/NpOn.AccountService/NpOn.AccountService.csproj" />
+    <Project Path="NpOn.Net.V3/src/Services/Account/Service/NpOn.IAccountService/NpOn.IAccountService.csproj" />
+    <Project Path="NpOn.Net.V3/src/Services/Account/StorageAdapter/NpOn.AccountStorageAdapter/NpOn.AccountStorageAdapter.csproj" />
+  </Folder>
+  <Folder Name="/NpOn.Net.V3/Tracker/">
+    <Project Path="NpOn.Net.V3/src/Services/Tracker/Contract/NpOn.TrackerServiceCommand/NpOn.TrackerServiceCommand.csproj" />
+    <Project Path="NpOn.Net.V3/src/Services/Tracker/Contract/NpOn.TrackerServiceDomain/NpOn.TrackerServiceDomain.csproj" />
+    <Project Path="NpOn.Net.V3/src/Services/Tracker/Contract/NpOn.TrackerServiceReadModel/NpOn.TrackerServiceReadModel.csproj" />
+    <Project Path="NpOn.Net.V3/src/Services/Tracker/Definitions/NpOn.TrackerConstant/NpOn.TrackerConstant.csproj" />
+    <Project Path="NpOn.Net.V3/src/Services/Tracker/Definitions/NpOn.TrackerEnum/NpOn.TrackerEnum.csproj" />
+    <Project Path="NpOn.Net.V3/src/Services/Tracker/Service/NpOn.ITrackerService/NpOn.ITrackerService.csproj" />
+    <Project Path="NpOn.Net.V3/src/Services/Tracker/Service/NpOn.TrackerService/NpOn.TrackerService.csproj" />
+    <Project Path="NpOn.Net.V3/src/Services/Tracker/StorageAdapter/NpOn.TrackerStorageAdapter/NpOn.TrackerStorageAdapter.csproj" />
+  </Folder>
+  <Folder Name="/NpOn.Net.V3/tests/">
+    <Project Path="NpOn.Net.V3/tests/NpOn.Architecture.Tests/NpOn.Architecture.Tests.csproj" />
+    <Project Path="NpOn.Net.V3/tests/NpOn.Integration.Tests/NpOn.Integration.Tests.csproj" />
+    <Project Path="NpOn.Net.V3/tests/NpOn.OmsDapper/NpOn.OmsDapper.csproj" />
+  </Folder>
+</Solution>

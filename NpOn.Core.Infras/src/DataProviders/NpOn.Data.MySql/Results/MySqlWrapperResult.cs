@@ -6,7 +6,7 @@ using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 using MySqlConnector;
 
-namespace Common.Infrastructures.NpOn.MySqlExtCm.Results;
+namespace NpOn.Data.MySql.Results;
 
 public class MySqlRowWrapper : INpOnRowWrapper, INpOnWrapperResult<object[], IReadOnlyDictionary<string, INpOnCell>>
 {

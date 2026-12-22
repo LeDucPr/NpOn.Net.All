@@ -1,9 +1,8 @@
-using Common.Applications.ApplicationsExtensions.NpOn.ClickHouseAppExtUse;
 using Common.Extensions.NpOn.BaseDbFactory.Generics;
 using Common.Extensions.NpOn.BaseDbFactory.ReadReplicas;
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
-using Common.Infrastructures.DbFactories.NpOn.ClickHouseFactory;
 using Microsoft.Extensions.Configuration;
+using NpOn.Data.ClickHouse;
 
 namespace Microsoft.Extensions.DependencyInjection;
 
@@ -23,7 +22,7 @@ public static class NpOnClickHouseDbBuilderExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
 
-        Common.Applications.ApplicationsExtensions.NpOn.ClickHouseAppExtUse.ClickHouseServiceCollectionExtensions.RegisterCore(
+        NpOn.Data.ClickHouse.ClickHouseServiceCollectionExtensions.RegisterCore(
             builder.Services,
             new ClickHouseProviderOptions
             {
@@ -46,7 +45,7 @@ public static class NpOnClickHouseDbBuilderExtensions
 
         var options = new ClickHouseProviderOptions();
         configure(options);
-        Common.Applications.ApplicationsExtensions.NpOn.ClickHouseAppExtUse.ClickHouseServiceCollectionExtensions.RegisterCore(
+        NpOn.Data.ClickHouse.ClickHouseServiceCollectionExtensions.RegisterCore(
             builder.Services,
             options,
             enforceAppToggleWhenNoConnectionString: false);

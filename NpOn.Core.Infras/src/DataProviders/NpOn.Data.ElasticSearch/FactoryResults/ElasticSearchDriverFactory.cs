@@ -2,9 +2,9 @@ using Common.Extensions.NpOn.BaseDbFactory.FactoryResults;
 using Common.Extensions.NpOn.CommonDb.Connections;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.ICommonDb.Connections;
-using Common.Infrastructures.NpOn.ElasticSearchExtCm.Connections;
+using NpOn.Data.ElasticSearch.Connections;
 
-namespace Common.Infrastructures.DbFactories.NpOn.ElasticSearchFactory.FactoryResults;
+namespace NpOn.Data.ElasticSearch.FactoryResults;
 
 public class ElasticSearchDriverFactory : BaseDbDriverFactory
 {

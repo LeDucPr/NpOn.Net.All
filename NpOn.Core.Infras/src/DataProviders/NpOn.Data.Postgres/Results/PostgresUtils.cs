@@ -6,7 +6,7 @@ using Common.Extensions.NpOn.CommonMode;
 using Npgsql;
 using NpgsqlTypes;
 
-namespace Common.Infrastructures.NpOn.PostgresExtCm.Results;
+namespace NpOn.Data.Postgres.Results;
 
 public static class PostgresUtils
 {

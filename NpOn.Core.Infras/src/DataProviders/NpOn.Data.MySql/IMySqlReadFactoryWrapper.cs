@@ -1,6 +1,6 @@
 using Common.Extensions.NpOn.BaseDbFactory.ReadReplicas;
 
-namespace Common.Infrastructures.DbFactories.NpOn.MySqlFactory;
+namespace NpOn.Data.MySql;
 
 /// <summary>
 /// Compile-time read-only MySQL factory contract backed by configured Read Replicas.

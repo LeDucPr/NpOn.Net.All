@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 using Common.Extensions.NpOn.CommonDb.Connections;
 using Microsoft.Extensions.Logging;
 
-namespace Common.Infrastructures.NpOn.DuckDbExtCm.Connections;
+namespace NpOn.Data.DuckDb.Connections;
 
 public partial class DuckDbConnectOptions : NpOnDbConnectOption<DuckDbDriver>
 {

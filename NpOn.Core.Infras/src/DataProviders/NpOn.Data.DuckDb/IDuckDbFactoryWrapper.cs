@@ -1,6 +1,6 @@
 using Common.Extensions.NpOn.BaseDbFactory.Generics;
 
-namespace Common.Infrastructures.DbFactories.NpOn.DuckDbFactory;
+namespace NpOn.Data.DuckDb;
 
 public interface IDuckDbFactoryWrapper : IBulkCapableFactoryWrapper
 {

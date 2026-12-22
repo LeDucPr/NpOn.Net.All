@@ -2,7 +2,7 @@ using Common.Extensions.NpOn.CommonDb.Connections;
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
 using Microsoft.Extensions.Logging;
 
-namespace Common.Infrastructures.NpOn.MySqlExtCm.Connections;
+namespace NpOn.Data.MySql.Connections;
 
 public class MySqlConnectOption : NpOnDbConnectOption<MySqlDriver>
 {

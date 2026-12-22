@@ -13,11 +13,11 @@ using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.ICommonDb.Connections;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
-using Common.Infrastructures.DbFactories.NpOn.CassandraFactory.FactoryResults;
-using Common.Infrastructures.NpOn.CassandraExtCm.Connections;
-using Common.Infrastructures.NpOn.CassandraExtCm.Cql;
+using NpOn.Data.Cassandra.Connections;
+using NpOn.Data.Cassandra.Cql;
+using NpOn.Data.Cassandra.FactoryResults;
 
-namespace Common.Infrastructures.DbFactories.NpOn.CassandraFactory;
+namespace NpOn.Data.Cassandra;
 
 public class CassandraFactoryWrapper : BaseDbFactoryWrapper, ICassandraFactoryWrapper, IActionGenerator, ISagaMergeCapableWrapper
 {

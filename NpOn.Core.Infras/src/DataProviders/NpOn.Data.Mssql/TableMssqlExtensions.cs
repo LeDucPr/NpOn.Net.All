@@ -1,10 +1,10 @@
 using System.Data;
 using System.Text;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
-using Common.Infrastructures.NpOn.MssqlExtCm.Results;
 using Microsoft.Data.SqlClient;
+using NpOn.Data.Mssql.Results;
 
-namespace Common.Infrastructures.DbFactories.NpOn.MssqlFactory;
+namespace NpOn.Data.Mssql;
 
 public static class TableMssqlExtensions
 {

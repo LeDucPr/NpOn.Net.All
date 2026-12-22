@@ -1,9 +1,9 @@
 using System.ComponentModel.DataAnnotations;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
-using Common.Infrastructures.NpOn.MinIoExtCm.Connections;
+using NpOn.Data.MinIo.Connections;
 
-namespace Common.Infrastructures.NpOn.MinIoExtCm.Commands;
+namespace NpOn.Data.MinIo.Commands;
 
 public enum EMinIoOperation : byte
 {

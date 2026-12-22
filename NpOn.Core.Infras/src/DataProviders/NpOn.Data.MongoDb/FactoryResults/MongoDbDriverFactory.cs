@@ -3,9 +3,9 @@ using Common.Extensions.NpOn.CommonDb.Connections;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
 using Common.Extensions.NpOn.ICommonDb.Connections;
-using Common.Infrastructures.NpOn.MongoDbExtCm.Connections;
+using NpOn.Data.MongoDb.Connections;
 
-namespace Common.Infrastructures.DbFactories.NpOn.MongoDbFactory.FactoryResults;
+namespace NpOn.Data.MongoDb.FactoryResults;
 
 public class MongoDbDriverFactory : BaseDbDriverFactory
 {

@@ -3,9 +3,9 @@ using Common.Extensions.NpOn.CommonDb.Connections;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
 using Common.Extensions.NpOn.ICommonDb.Connections;
-using Common.Infrastructures.NpOn.DuckDbExtCm.Connections;
+using NpOn.Data.DuckDb.Connections;
 
-namespace Common.Infrastructures.DbFactories.NpOn.DuckDbFactory.FactoryResults;
+namespace NpOn.Data.DuckDb.FactoryResults;
 
 public class DuckDbDriverFactory : BaseDbDriverFactory
 {

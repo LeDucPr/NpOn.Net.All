@@ -2,8 +2,8 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
-using Common.Infrastructures.NpOn.RedisExtCm.Results;
 using StackExchange.Redis;
+using NpOn.Data.Redis.Results;
 
 namespace MicroServices.Account.StorageAdapter.NpOn.AccountStorageAdapter;
 
@@ -110,7 +110,173 @@ public sealed partial class AccountTokenAndPermissionRedisRepository
         }
         catch
         {
+            // Fail-closed: never treat a session as valid when revocation store lookup fails.
+            return true;
+        }
+    }
+
+    private const string PrefixRefreshClaim = "npon:acc:rt:claimed:";
+    private const string PrefixLoginFailCount = "npon:acc:login:fail:";
+    private const string PrefixLoginLockout = "npon:acc:login:lock:";
+
+    public async Task<bool> TryClaimRefreshTokenRotationAsync(string refreshToken, DateTime expiresUtc)
+    {
+        if (string.IsNullOrWhiteSpace(refreshToken))
             return false;
+
+        string normalized = refreshToken.Trim();
+        DateTime nowUtc = DateTime.UtcNow;
+        DateTime effectiveExpiry = NormalizeUtc(expiresUtc);
+        if (effectiveExpiry <= nowUtc)
+            effectiveExpiry = nowUtc.AddMinutes(5);
+
+        if (_redisFactory == null)
+        {
+            if (_noRedisStore.ConsumedRefreshTokens.TryGetValue(normalized, out DateTime existingExp) && existingExp <= nowUtc)
+                _noRedisStore.ConsumedRefreshTokens.TryRemove(normalized, out _);
+
+            return _noRedisStore.ConsumedRefreshTokens.TryAdd(normalized, effectiveExpiry);
+        }
+
+        try
+        {
+            TimeSpan ttl = effectiveExpiry - nowUtc;
+            string claimKey = $"{PrefixRefreshClaim}{normalized}";
+            RedisValueWrapper? res = await _redisFactory
+                .StringIncrementAsync(claimKey, 1, ttl)
+                .ConfigureAwait(false);
+            if (res is { Status: true })
+            {
+                long? value = res.As<long?>();
+                return value == 1L;
+            }
+
+            return false;
+        }
+        catch
+        {
+            // Fail-closed on Redis outage during atomic single-use refresh token claim.
+            return false;
+        }
+    }
+
+    public async Task<bool> IsAccountLockedOutAsync(string accountKey)
+    {
+        if (string.IsNullOrWhiteSpace(accountKey))
+            return false;
+
+        string normalized = accountKey.Trim().ToLowerInvariant();
+        DateTime nowUtc = DateTime.UtcNow;
+
+        if (_redisFactory == null)
+        {
+            if (_noRedisStore.LockedOutAccounts.TryGetValue(normalized, out DateTime lockoutUntil))
+            {
+                if (lockoutUntil > nowUtc)
+                    return true;
+                _noRedisStore.LockedOutAccounts.TryRemove(normalized, out _);
+            }
+            return false;
+        }
+
+        try
+        {
+            string lockKey = $"{PrefixLoginLockout}{normalized}";
+            RedisValueWrapper? res = await _redisFactory.Get(lockKey).ConfigureAwait(false);
+            if (res is { Status: true })
+            {
+                string? raw = res.As<string>();
+                if (!string.IsNullOrWhiteSpace(raw) &&
+                    long.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out long lockUntilSec))
+                {
+                    return lockUntilSec > new DateTimeOffset(nowUtc, TimeSpan.Zero).ToUnixTimeSeconds();
+                }
+            }
+            return false;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public async Task<bool> RecordFailedLoginAttemptAsync(
+        string accountKey,
+        int maxAttempts = 5,
+        int windowMinutes = 15,
+        int lockoutMinutes = 15)
+    {
+        if (string.IsNullOrWhiteSpace(accountKey))
+            return false;
+
+        string normalized = accountKey.Trim().ToLowerInvariant();
+        int effectiveMax = Math.Max(1, maxAttempts);
+        TimeSpan windowTtl = TimeSpan.FromMinutes(Math.Max(1, windowMinutes));
+        TimeSpan lockoutTtl = TimeSpan.FromMinutes(Math.Max(1, lockoutMinutes));
+        DateTime nowUtc = DateTime.UtcNow;
+
+        if (_redisFactory == null)
+        {
+            var updated = _noRedisStore.FailedLoginAttempts.AddOrUpdate(
+                normalized,
+                _ => (1, nowUtc.Add(windowTtl)),
+                (_, prev) => prev.WindowExpiryUtc <= nowUtc
+                    ? (1, nowUtc.Add(windowTtl))
+                    : (prev.Count + 1, prev.WindowExpiryUtc));
+
+            if (updated.Count >= effectiveMax)
+            {
+                _noRedisStore.LockedOutAccounts[normalized] = nowUtc.Add(lockoutTtl);
+                return true;
+            }
+            return false;
+        }
+
+        try
+        {
+            string failKey = $"{PrefixLoginFailCount}{normalized}";
+            RedisValueWrapper? incRes = await _redisFactory
+                .StringIncrementAsync(failKey, 1, windowTtl)
+                .ConfigureAwait(false);
+            long count = incRes is { Status: true } ? incRes.As<long>() : 0;
+            if (count >= effectiveMax)
+            {
+                long lockUntilSec = new DateTimeOffset(nowUtc.Add(lockoutTtl), TimeSpan.Zero).ToUnixTimeSeconds();
+                await _redisFactory
+                    .SetAsBaseResult($"{PrefixLoginLockout}{normalized}", lockUntilSec.ToString(CultureInfo.InvariantCulture), lockoutTtl)
+                    .ConfigureAwait(false);
+                return true;
+            }
+            return false;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public async Task ClearFailedLoginAttemptsAsync(string accountKey)
+    {
+        if (string.IsNullOrWhiteSpace(accountKey))
+            return;
+
+        string normalized = accountKey.Trim().ToLowerInvariant();
+        if (_redisFactory == null)
+        {
+            _noRedisStore.FailedLoginAttempts.TryRemove(normalized, out _);
+            _noRedisStore.LockedOutAccounts.TryRemove(normalized, out _);
+            return;
+        }
+
+        try
+        {
+            await _redisFactory
+                .DeleteManyAsBaseResult($"{PrefixLoginFailCount}{normalized}", $"{PrefixLoginLockout}{normalized}")
+                .ConfigureAwait(false);
+        }
+        catch
+        {
+            // Ignore transient Redis error on lockout reset.
         }
     }
 

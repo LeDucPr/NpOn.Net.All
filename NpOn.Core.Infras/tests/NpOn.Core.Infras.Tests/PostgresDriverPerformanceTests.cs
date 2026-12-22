@@ -2,12 +2,13 @@ using System.Collections.Concurrent;
 using System.Data;
 using Common.Extensions.NpOn.CommonDb.Results;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
-using Common.Infrastructures.DbFactories.NpOn.PostgresDbFactory;
-using Common.Infrastructures.NpOn.PostgresExtCm.Results;
 using NpgsqlTypes;
 using Xunit;
+using NpOn.Data.Postgres.Results;
+using NpOn.Core.Infras.Tests.Infrastructure;
+using NpOn.Data.Postgres;
 
-namespace NpOn.Core.Tests;
+namespace NpOn.Core.Infras.Tests;
 
 public class PostgresDriverPerformanceTests
 {

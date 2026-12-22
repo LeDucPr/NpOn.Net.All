@@ -1,7 +1,7 @@
 ﻿using Common.Extensions.NpOn.CommonDb.Connections;
 using Microsoft.Extensions.Logging;
 
-namespace Common.Infrastructures.NpOn.MongoDbExtCm.Connections;
+namespace NpOn.Data.MongoDb.Connections;
 
 public class MongoNpOnDbConnectOption : NpOnDbConnectOption<MongoDbDriver>
 {

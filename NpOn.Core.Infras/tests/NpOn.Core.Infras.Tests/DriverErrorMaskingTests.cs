@@ -10,17 +10,17 @@ using Common.Extensions.NpOn.ICommonDb.Connections;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 using Common.Extensions.NpOn.ICommonDb.Transactions;
-using Common.Infrastructures.NpOn.CassandraExtCm.Connections;
-using Common.Infrastructures.NpOn.ClickHouseExtCm.Connections;
-using Common.Infrastructures.NpOn.ElasticSearchExtCm.Connections;
-using Common.Infrastructures.NpOn.MongoDbExtCm.Connections;
-using Common.Infrastructures.NpOn.MssqlExtCm.Connections;
-using Common.Infrastructures.NpOn.MySqlExtCm.Connections;
-using Common.Infrastructures.NpOn.Neo4JExtCm.Connections;
 using MySqlConnector;
 using Xunit;
+using NpOn.Data.Cassandra.Connections;
+using NpOn.Data.ClickHouse.Connections;
+using NpOn.Data.ElasticSearch.Connections;
+using NpOn.Data.MongoDb.Connections;
+using NpOn.Data.Mssql.Connections;
+using NpOn.Data.MySql.Connections;
+using NpOn.Data.Neo4j.Connections;
 
-namespace NpOn.Core.Tests;
+namespace NpOn.Core.Infras.Tests;
 
 [CollectionDefinition("UnobservedTaskIsolation", DisableParallelization = true)]
 public sealed class UnobservedTaskIsolationCollection;

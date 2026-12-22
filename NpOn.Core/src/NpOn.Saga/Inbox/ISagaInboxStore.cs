@@ -1,6 +1,6 @@
 using Common.Extensions.NpOn.CommonEnums;
 
-namespace Common.Extensions.NpOn.Saga;
+namespace Common.Extensions.NpOn.Saga.Inbox;
 
 /// <summary>
 /// Configuration options for Transactional Inbox causality and dead-letter handling.

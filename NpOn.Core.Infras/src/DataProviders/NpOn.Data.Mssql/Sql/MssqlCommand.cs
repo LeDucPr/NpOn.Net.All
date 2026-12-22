@@ -1,7 +1,7 @@
 ﻿using Common.Extensions.NpOn.CommonDb.DbCommands;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 
-namespace Common.Infrastructures.NpOn.MssqlExtCm.Sql;
+namespace NpOn.Data.Mssql.Sql;
 
 public class MssqlCommand : NpOnDbCommand
 {

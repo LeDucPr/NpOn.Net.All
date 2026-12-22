@@ -10,7 +10,7 @@ using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using Common.Extensions.NpOn.CommonDb.DbCommands;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 
-namespace Common.Infrastructures.DbFactories.NpOn.ClickHouseFactory;
+namespace NpOn.Data.ClickHouse;
 
 public static class BaseDomainClickHouseExtensions
 {

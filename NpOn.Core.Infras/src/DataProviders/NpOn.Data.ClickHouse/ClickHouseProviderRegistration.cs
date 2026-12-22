@@ -2,9 +2,9 @@ using Common.Extensions.NpOn.BaseDbFactory.FactoryResults;
 using Common.Extensions.NpOn.BaseDbFactory.Generics;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.ICommonDb.Connections;
-using Common.Infrastructures.DbFactories.NpOn.ClickHouseFactory.FactoryResults;
+using NpOn.Data.ClickHouse.FactoryResults;
 
-namespace Common.Infrastructures.DbFactories.NpOn.ClickHouseFactory;
+namespace NpOn.Data.ClickHouse;
 
 /// <summary>
 /// Registers ClickHouse driver and factory wrapper creation with <see cref="INpOnDbFactoryRegistry"/>.

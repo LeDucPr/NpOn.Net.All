@@ -2,10 +2,10 @@ using System.ComponentModel.DataAnnotations;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
-using Common.Infrastructures.DbFactories.NpOn.RedisFactory;
 using MicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModels;
 using MicroServices.Account.Definitions.NpOn.AccountEnum;
 using Microsoft.Extensions.Options;
+using NpOn.Data.Redis;
 
 namespace MicroServices.Account.StorageAdapter.NpOn.AccountStorageAdapter;
 
@@ -69,6 +69,18 @@ public interface IAccountTokenAndPermissionRedisRepository
     Task<bool> MarkJwtRevoked(string jwtId, DateTime? expiresUtc = null);
 
     Task<bool> IsSessionRevoked(string sessionId);
+
+    Task<bool> TryClaimRefreshTokenRotationAsync(string refreshToken, DateTime expiresUtc);
+
+    Task<bool> IsAccountLockedOutAsync(string accountKey);
+
+    Task<bool> RecordFailedLoginAttemptAsync(
+        string accountKey,
+        int maxAttempts = 5,
+        int windowMinutes = 15,
+        int lockoutMinutes = 15);
+
+    Task ClearFailedLoginAttemptsAsync(string accountKey);
 
     Task MarkAccountDisabled(string accountId, bool isDisabled);
 

@@ -1,7 +1,7 @@
 ﻿using Common.Extensions.NpOn.CommonDb.DbCommands;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 
-namespace Common.Infrastructures.NpOn.PostgresExtCm.Sql;
+namespace NpOn.Data.Postgres.Sql;
 
 public class PostgresCommand : NpOnDbCommand
 {

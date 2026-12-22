@@ -2,9 +2,9 @@ using Common.Extensions.NpOn.BaseDbFactory.FactoryResults;
 using Common.Extensions.NpOn.BaseDbFactory.Generics;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.ICommonDb.Connections;
-using Common.Infrastructures.DbFactories.NpOn.ElasticSearchFactory.FactoryResults;
+using NpOn.Data.ElasticSearch.FactoryResults;
 
-namespace Common.Infrastructures.DbFactories.NpOn.ElasticSearchFactory;
+namespace NpOn.Data.ElasticSearch;
 
 /// <summary>
 /// Registers ElasticSearch driver and factory wrapper creation with <see cref="INpOnDbFactoryRegistry"/>.

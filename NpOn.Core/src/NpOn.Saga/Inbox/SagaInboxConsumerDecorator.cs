@@ -2,7 +2,7 @@ using Common.Extensions.NpOn.CommonEnums;
 using Common.Extensions.NpOn.CommonMode;
 using Microsoft.Extensions.Logging;
 
-namespace Common.Extensions.NpOn.Saga;
+namespace Common.Extensions.NpOn.Saga.Inbox;
 
 /// <summary>
 /// Exception thrown by <see cref="SagaInboxConsumerDecorator{TEvent}"/> when an incoming message

@@ -3,7 +3,7 @@ using Common.Extensions.NpOn.ICommonDb.DbResults;
 using Npgsql;
 using NpgsqlTypes;
 
-namespace Common.Infrastructures.DbFactories.NpOn.YugaByteFactory;
+namespace NpOn.Data.YugaByte;
 
 public interface IYugaByteFactoryWrapper : IBulkCapableFactoryWrapper
 {

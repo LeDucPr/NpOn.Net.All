@@ -2,12 +2,12 @@ using System.Data;
 using System.Diagnostics;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 using Common.Extensions.NpOn.ICommonDb.DbResults.Extensions;
-using Common.Infrastructures.NpOn.MongoDbExtCm.Results;
 using MongoDB.Bson;
 using Xunit;
 using Xunit.Abstractions;
+using NpOn.Data.MongoDb.Results;
 
-namespace NpOn.Core.Tests;
+namespace NpOn.Core.Infras.Tests;
 
 public enum EMongoTestStatus
 {

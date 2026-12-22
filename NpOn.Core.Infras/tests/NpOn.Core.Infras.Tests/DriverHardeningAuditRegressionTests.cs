@@ -16,39 +16,37 @@ using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 using Common.Extensions.NpOn.ICommonDb.DbResults.Extensions;
 using Common.Extensions.NpOn.Saga;
-using Common.Infrastructures.DbFactories.NpOn.ClickHouseFactory;
-using Common.Infrastructures.DbFactories.NpOn.MssqlFactory;
-using Common.Infrastructures.DbFactories.NpOn.PostgresDbFactory;
-using Common.Infrastructures.DbFactories.NpOn.RedisFactory;
-using Common.Infrastructures.NpOn.CassandraExtCm.Results;
-using Common.Infrastructures.NpOn.ClickHouseExtCm.Results;
-using Common.Infrastructures.NpOn.DuckDbExtCm.Connections;
-using Common.Infrastructures.NpOn.DuckDbExtCm.Results;
-using Common.Infrastructures.NpOn.ElasticSearchExtCm.Connections;
-using Common.Infrastructures.NpOn.MinIoExtCm.Connections;
-using Common.Infrastructures.NpOn.MongoDbExtCm.Connections;
 using Common.Infrastructures.NpOn.MqttExtCm.Connections;
-using Common.Infrastructures.NpOn.MssqlExtCm.Connections;
-using Common.Infrastructures.NpOn.MssqlExtCm.Results;
-using Common.Infrastructures.NpOn.MySqlExtCm.Results;
 using Common.Infrastructures.NpOn.NatsExtCm.Connections;
-using Common.Infrastructures.NpOn.Neo4JExtCm.Connections;
-using Common.Infrastructures.NpOn.PostgresExtCm.Connections;
-using Common.Infrastructures.NpOn.PostgresExtCm.Results;
 using Common.Infrastructures.NpOn.RabbitMqExtMs.Generics;
-using Common.Infrastructures.NpOn.RedisExtCm.Connections;
-using Common.Infrastructures.NpOn.SqliteExtCm.Connections;
-using Common.Infrastructures.NpOn.SqliteExtCm.Results;
-using Common.Infrastructures.NpOn.YugaByteExtCm.Results;
 using Common.Infrastructures.NpOn.ZeroMqExtCm.Connections;
 using Common.Infrastructures.NpOn.ZeroMqExtCm.Results;
-using NpOn.Core.Tests.Infrastructure;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
 using Xunit;
 using Xunit.Abstractions;
+using Common.Extensions.NpOn.Saga.Ports;
+using NpOn.Core.Infras.Tests.Infrastructure;
+using NpOn.Data.Cassandra.Results;
+using NpOn.Data.ClickHouse.Results;
+using NpOn.Data.DuckDb.Connections;
+using NpOn.Data.DuckDb.Results;
+using NpOn.Data.ElasticSearch.Connections;
+using NpOn.Data.MinIo.Connections;
+using NpOn.Data.MongoDb.Connections;
+using NpOn.Data.Mssql;
+using NpOn.Data.Mssql.Connections;
+using NpOn.Data.Mssql.Results;
+using NpOn.Data.MySql.Results;
+using NpOn.Data.Neo4j.Connections;
+using NpOn.Data.Postgres.Connections;
+using NpOn.Data.Postgres.Results;
+using NpOn.Data.Redis.Connections;
+using NpOn.Data.Sqlite.Connections;
+using NpOn.Data.Sqlite.Results;
+using NpOn.Data.YugaByte.Results;
 
-namespace NpOn.Core.Tests;
+namespace NpOn.Core.Infras.Tests;
 
 [Collection("DriverGcBenchmarks")]
 public sealed class DriverHardeningAuditRegressionTests(ITestOutputHelper output)
@@ -469,7 +467,7 @@ public sealed class DriverHardeningAuditRegressionTests(ITestOutputHelper output
             string benchKey = $"npon:wave2:bench:{Guid.NewGuid():N}";
             try
             {
-                var incrCmd = Common.Infrastructures.NpOn.RedisExtCm.Commands.RedisDbCommand
+                var incrCmd = NpOn.Data.Redis.Commands.RedisDbCommand
                     .CreateStringIncrement(benchKey, 1, TimeSpan.FromSeconds(30));
 
                 for (int i = 0; i < 25; i++)
@@ -487,7 +485,7 @@ public sealed class DriverHardeningAuditRegressionTests(ITestOutputHelper output
             }
             finally
             {
-                var delCmd = new Common.Infrastructures.NpOn.RedisExtCm.Commands.RedisDbCommand(benchKey, ERedisCommand.Delete);
+                var delCmd = new NpOn.Data.Redis.Commands.RedisDbCommand(benchKey, ERedisCommand.Delete);
                 using (await redisDriver.Execute(delCmd)) { }
             }
         }
@@ -495,10 +493,10 @@ public sealed class DriverHardeningAuditRegressionTests(ITestOutputHelper output
         // 6. Live ClickHouse query (if local container reachable)
         if (LiveTestEndpoints.CheckClickHouseOrSkip(output))
         {
-            var chOpt = new Common.Infrastructures.NpOn.ClickHouseExtCm.Connections.ClickHouseConnectOption()
+            var chOpt = new NpOn.Data.ClickHouse.Connections.ClickHouseConnectOption()
                 .SetConnectionString(LiveTestEndpoints.ClickHouseConnStr);
             var chPool = new ObjectPoolStore();
-            await using var chDriver = new Common.Infrastructures.NpOn.ClickHouseExtCm.Connections.ClickHouseDriver(chOpt, chPool);
+            await using var chDriver = new NpOn.Data.ClickHouse.Connections.ClickHouseDriver(chOpt, chPool);
             try
             {
                 await chDriver.ConnectAsync(CancellationToken.None);

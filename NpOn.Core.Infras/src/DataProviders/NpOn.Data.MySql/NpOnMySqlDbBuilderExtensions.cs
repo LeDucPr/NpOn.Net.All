@@ -1,9 +1,8 @@
-using Common.Applications.ApplicationsExtensions.NpOn.MySqlAppExtUse;
 using Common.Extensions.NpOn.BaseDbFactory.Generics;
 using Common.Extensions.NpOn.BaseDbFactory.ReadReplicas;
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
-using Common.Infrastructures.DbFactories.NpOn.MySqlFactory;
 using Microsoft.Extensions.Configuration;
+using NpOn.Data.MySql;
 
 namespace Microsoft.Extensions.DependencyInjection;
 

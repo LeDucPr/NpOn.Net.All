@@ -1,5 +1,5 @@
 using Common.Extensions.NpOn.CommonMode;
-using Common.Infrastructures.DbFactories.NpOn.PostgresDbFactory;
+using Common.Extensions.NpOn.Saga;
 using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands;
 using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Queries;
 using MicroServices.Account.Contracts.NpOn.AccountServiceDomain.Domains;
@@ -12,13 +12,16 @@ using Microsoft.Extensions.Logging;
 using NpOn.Grpc.Contracts;
 using NpOn.Hosting.AspNetCore.Services;
 using NpOn.Security.Jwt.Attributes;
+using Common.Extensions.NpOn.Saga.Runtime;
+using NpOn.Data.Postgres;
 
 namespace MicroServices.Account.Service.NpOn.AccountService.Services;
 
 public sealed class AccountInfoService(
     IPostgresFactoryWrapper baseRepository,
     IAccountInfoStorageAdapter accountInfoStorageAdapter,
-    ILogger<AccountInfoService> logger
+    ILogger<AccountInfoService> logger,
+    ISagaRuntimeAccessor? sagaRuntimeAccessor = null
 ) : CommonService(logger), IAccountInfoService
 {
     [PermissionController(AccountPermissionCodes.AccountInfoReadMany, EPermission.SystemAdministrator, EPermission.Administrator, EPermission.User)]
@@ -66,49 +69,37 @@ public sealed class AccountInfoService(
             AccountInfoRModel? accountInfoObj =
                 await accountInfoStorageAdapter.AccountInfoActiveGetByAccountId(command.AccountId);
 
-            if (!((await baseRepository.Add([new AccountInfo(command)]))?.Status ?? false))
-            {
-                response.SetFail("AccountInfo Add fail");
-                return;
-            }
+            var sagaBuilder = baseRepository
+                .WithSaga(command.AccountId, sagaRuntimeAccessor)
+                .Add([new AccountInfo(command)]);
 
             if (accountInfoObj != null)
             {
                 var accountInfo = new AccountInfo(accountInfoObj);
                 accountInfo.ChangeAccountInfoStatus();
-                if (!((await baseRepository.Update([accountInfo]))?.Status ?? false))
+                sagaBuilder.Update([accountInfo]);
+            }
+
+            bool hasAddress = command.CountryId != null || command.ProvinceId != null || command.DistrictId != null
+                              || command.WardId != null || command.AddressLine != null;
+            if (hasAddress)
+            {
+                string accountId = command.AccountId.AsDefaultString();
+                AccountAddressRModel? defaultAddressRModel =
+                    (await accountInfoStorageAdapter.AccountAddressesDefaultGetByAccountIds([accountId]))?.FirstOrDefault();
+                sagaBuilder.Add([new AccountAddress(command)]);
+
+                if (defaultAddressRModel != null)
                 {
-                    response.SetFail("AccountInfo Add fail");
-                    return;
+                    var accountAddress = new AccountAddress(defaultAddressRModel);
+                    accountAddress.ChangeAddressType();
+                    sagaBuilder.Update([accountAddress]);
                 }
             }
 
-            if (command.CountryId == null && command.ProvinceId == null && command.DistrictId == null
-                && command.WardId == null && command.AddressLine == null)
-            {
-                response.SetSuccess();
+            var sagaCommit = await sagaBuilder.CommitAsync(response, "AccountInfo Add or Change fail");
+            if (!sagaCommit.Succeeded)
                 return;
-            }
-
-            string accountId = command.AccountId.AsDefaultString();
-            AccountAddressRModel? defaultAddressRModel =
-                (await accountInfoStorageAdapter.AccountAddressesDefaultGetByAccountIds([accountId]))?.FirstOrDefault();
-            if (!((await baseRepository.Add([new AccountAddress(command)]))?.Status ?? false))
-            {
-                response.SetFail("AccountAddresses Add fail");
-                return;
-            }
-
-            if (defaultAddressRModel != null)
-            {
-                var accountAddress = new AccountAddress(defaultAddressRModel);
-                accountAddress.ChangeAddressType();
-                if (!((await baseRepository.Update([accountAddress]))?.Status ?? false))
-                {
-                    response.SetFail("Old AccountAddresses Change fail");
-                    return;
-                }
-            }
 
             response.SetSuccess();
         });
@@ -120,6 +111,12 @@ public sealed class AccountInfoService(
     {
         return await CommonProcess(async response =>
         {
+            if (commands is not { Length: > 0 })
+            {
+                response.SetSuccess();
+                return;
+            }
+
             var invalidAccounts = commands.GroupBy(c => c.AccountId)
                 .Where(g => g.Count(c => c.AddressType == EAddressType.Default) > 1)
                 .Select(g => g.Key).ToList();
@@ -135,11 +132,9 @@ public sealed class AccountInfoService(
 
             List<AccountAddress> accountAddressesAdd = commands.Select(c => new AccountAddress(c)).ToList();
 
-            if (!((await baseRepository.Add(accountAddressesAdd))?.Status ?? false))
-            {
-                response.SetFail("AccountAddresses Add fail");
-                return;
-            }
+            var sagaBuilder = baseRepository
+                .WithSaga(commands[0].AccountId, sagaRuntimeAccessor)
+                .Add(accountAddressesAdd);
 
             if (addressRModels is { Count: > 0 })
             {
@@ -151,12 +146,12 @@ public sealed class AccountInfoService(
                     accountAddressesChange.Add(accountAddress);
                 }
 
-                if (!((await baseRepository.Update(accountAddressesChange))?.Status ?? false))
-                {
-                    response.SetFail("AccountAddresses Change fail");
-                    return;
-                }
+                sagaBuilder.Update(accountAddressesChange);
             }
+
+            var sagaCommit = await sagaBuilder.CommitAsync(response, "AccountAddresses Add or Change fail");
+            if (!sagaCommit.Succeeded)
+                return;
 
             response.SetSuccess();
         });

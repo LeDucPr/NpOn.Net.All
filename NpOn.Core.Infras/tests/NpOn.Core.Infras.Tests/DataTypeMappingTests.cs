@@ -1,10 +1,10 @@
 using System.Text.Json;
 using Common.Extensions.NpOn.ICommonDb.DbResults.Extensions;
-using Common.Infrastructures.NpOn.PostgresExtCm.Results;
 using NpgsqlTypes;
 using Xunit;
+using NpOn.Data.Postgres.Results;
 
-namespace NpOn.Core.Tests;
+namespace NpOn.Core.Infras.Tests;
 
 public enum ETestRole
 {

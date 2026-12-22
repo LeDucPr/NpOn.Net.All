@@ -3,7 +3,7 @@ using Common.Extensions.NpOn.ICommonDb.DbResults;
 using Common.Extensions.NpOn.CommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
 
-namespace Common.Infrastructures.DbFactories.NpOn.CassandraFactory
+namespace NpOn.Data.Cassandra
 {
     public static class TableCassandraExtensions
     {
@@ -51,7 +51,7 @@ namespace Common.Infrastructures.DbFactories.NpOn.CassandraFactory
                     valueParams.Add("?");
 
                     row.TryGetValue(colName, out var cell);
-                    var (paramValue, cassType) = Common.Infrastructures.NpOn.CassandraExtCm.Results.CassandraUtils.NormalizeForCassandra(cell?.ValueAsObject);
+                    var (paramValue, cassType) = NpOn.Data.Cassandra.Results.CassandraUtils.NormalizeForCassandra(cell?.ValueAsObject);
 
                     parameters.Add(new NpOnDbCommandParam<Common.Extensions.NpOn.CommonEnums.DatabaseEnums.ECassandraDbType>
                     {
@@ -105,7 +105,7 @@ namespace Common.Infrastructures.DbFactories.NpOn.CassandraFactory
                     setClauses.Add($"\"{colName}\" = ?");
 
                     row.TryGetValue(colName, out var cell);
-                    var (paramValue, cassType) = Common.Infrastructures.NpOn.CassandraExtCm.Results.CassandraUtils.NormalizeForCassandra(cell?.ValueAsObject);
+                    var (paramValue, cassType) = NpOn.Data.Cassandra.Results.CassandraUtils.NormalizeForCassandra(cell?.ValueAsObject);
                     
                     parameters.Add(new NpOnDbCommandParam<Common.Extensions.NpOn.CommonEnums.DatabaseEnums.ECassandraDbType>
                     {
@@ -123,7 +123,7 @@ namespace Common.Infrastructures.DbFactories.NpOn.CassandraFactory
                     if (!row.TryGetValue(pkColName, out var cell) || cell.ValueAsObject == null)
                         throw new InvalidOperationException($"PK value for '{pkColName}' cannot be null.");
 
-                    var (pkValue, pkType) = Common.Infrastructures.NpOn.CassandraExtCm.Results.CassandraUtils.NormalizeForCassandra(cell.ValueAsObject);
+                    var (pkValue, pkType) = NpOn.Data.Cassandra.Results.CassandraUtils.NormalizeForCassandra(cell.ValueAsObject);
                     parameters.Add(new NpOnDbCommandParam<Common.Extensions.NpOn.CommonEnums.DatabaseEnums.ECassandraDbType>
                     {
                         ParamName = $"pk{paramCounter++}",
@@ -178,7 +178,7 @@ namespace Common.Infrastructures.DbFactories.NpOn.CassandraFactory
                     if (!row.TryGetValue(pkColName, out var cell) || cell.ValueAsObject == null)
                         throw new InvalidOperationException($"PK value for '{pkColName}' cannot be null.");
 
-                    var (pkValue, pkType) = Common.Infrastructures.NpOn.CassandraExtCm.Results.CassandraUtils.NormalizeForCassandra(cell.ValueAsObject);
+                    var (pkValue, pkType) = NpOn.Data.Cassandra.Results.CassandraUtils.NormalizeForCassandra(cell.ValueAsObject);
                     parameters.Add(new NpOnDbCommandParam<Common.Extensions.NpOn.CommonEnums.DatabaseEnums.ECassandraDbType>
                     {
                         ParamName = $"pk{paramCounter++}",

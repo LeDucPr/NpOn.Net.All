@@ -1,7 +1,6 @@
-using Common.Applications.ApplicationsExtensions.NpOn.ElasticSearchAppExtUse;
 using Common.Extensions.NpOn.BaseDbFactory.Generics;
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
-using Common.Infrastructures.DbFactories.NpOn.ElasticSearchFactory;
+using NpOn.Data.ElasticSearch;
 
 namespace Microsoft.Extensions.DependencyInjection;
 

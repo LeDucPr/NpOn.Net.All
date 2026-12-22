@@ -27,12 +27,12 @@ using NpOn.Grpc.Extensions;
 using NpOn.Grpc.Interceptors;
 using NpOn.Grpc.Options;
 using NpOn.Security.Jwt;
-using NpOn.Security.Jwt.Controllers;
 using NpOn.Security.Jwt.Options;
 using NpOn.Security.Jwt.Services;
 using ProtoBuf;
 using ProtoBuf.Grpc.Server;
 using Xunit.Abstractions;
+using NpOn.Hosting.AspNetCore.Controllers;
 
 namespace NpOn.Platform.Tests;
 

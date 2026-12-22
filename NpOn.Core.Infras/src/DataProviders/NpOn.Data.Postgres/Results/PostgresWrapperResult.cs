@@ -11,7 +11,7 @@ using Common.Extensions.NpOn.ICommonDb.DbResults.Blocks;
 using Npgsql;
 using Npgsql.Schema;
 
-namespace Common.Infrastructures.NpOn.PostgresExtCm.Results;
+namespace NpOn.Data.Postgres.Results;
 
 /// <summary>
 /// High-performance recyclable RowWrapper without Stopwatch/Lazy overhead.

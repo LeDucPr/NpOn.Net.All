@@ -13,11 +13,11 @@ using Common.Extensions.NpOn.ICommonDb.Connections;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 using Common.Extensions.NpOn.ICommonDb.Transactions;
-using Common.Infrastructures.NpOn.PostgresExtCm.Results;
 using Npgsql;
 using NpgsqlTypes;
+using NpOn.Data.Postgres.Results;
 
-namespace Common.Infrastructures.NpOn.PostgresExtCm.Connections;
+namespace NpOn.Data.Postgres.Connections;
 
 public class PostgresDriver : NpOnDbDriver
 {

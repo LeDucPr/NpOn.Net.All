@@ -2,10 +2,8 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text.Json;
 using Common.Extensions.NpOn.CommonEnums;
-using Common.Extensions.NpOn.CommonGrpcContract;
 using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.Saga;
-using Common.Infrastructures.DbFactories.NpOn.PostgresDbFactory;
 using Common.Infrastructures.NpOn.RabbitMqExtMs.Events;
 using Common.Infrastructures.NpOn.RabbitMqExtMs.Generics;
 using Common.Infrastructures.NpOn.RabbitMqExtMs.Receivers;
@@ -13,13 +11,15 @@ using Common.Infrastructures.NpOn.RabbitMqExtMs.Senders;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using NpgsqlTypes;
-using NpOn.Core.Tests.Infrastructure;
 using ProtoBuf;
 using RabbitMQ.Client;
 using Xunit;
 using Xunit.Abstractions;
+using Common.Extensions.NpOn.Messaging;
+using Common.Extensions.NpOn.Saga.Ports;
+using NpOn.Core.Infras.Tests.Infrastructure;
 
-namespace NpOn.Core.Tests;
+namespace NpOn.Core.Infras.Tests;
 
 [Collection("PostgresAndRabbitMqSagaSerial")]
 [Trait("Category", "Integration")]

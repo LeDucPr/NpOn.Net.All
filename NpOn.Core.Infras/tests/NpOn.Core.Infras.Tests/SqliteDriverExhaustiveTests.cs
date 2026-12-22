@@ -7,12 +7,12 @@ using Common.Extensions.NpOn.HandleFlow;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 using Common.Extensions.NpOn.ICommonDb.DbResults.Extensions;
-using Common.Infrastructures.NpOn.SqliteExtCm.Connections;
-using Common.Infrastructures.NpOn.SqliteExtCm.Results;
 using Xunit;
 using Xunit.Abstractions;
+using NpOn.Data.Sqlite.Connections;
+using NpOn.Data.Sqlite.Results;
 
-namespace NpOn.Core.Tests;
+namespace NpOn.Core.Infras.Tests;
 
 #region SQLite Test Models
 

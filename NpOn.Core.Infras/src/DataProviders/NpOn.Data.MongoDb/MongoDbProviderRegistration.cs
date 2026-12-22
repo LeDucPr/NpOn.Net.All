@@ -2,10 +2,9 @@ using Common.Extensions.NpOn.BaseDbFactory.FactoryResults;
 using Common.Extensions.NpOn.BaseDbFactory.Generics;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.ICommonDb.Connections;
-using Common.Infrastructures.DbFactories.NpOn.MongoDbFactory.FactoryResults;
-using Common.Infrastructures.NpOn.MongoDbExtCm.Connections;
+using NpOn.Data.MongoDb.FactoryResults;
 
-namespace Common.Infrastructures.DbFactories.NpOn.MongoDbFactory;
+namespace NpOn.Data.MongoDb;
 
 /// <summary>
 /// Registers MongoDB driver and factory wrapper creation with <see cref="INpOnDbFactoryRegistry"/>.

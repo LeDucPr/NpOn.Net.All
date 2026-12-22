@@ -1,7 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using StackExchange.Redis;
 
-namespace Common.Infrastructures.NpOn.RedisExtCm.Commands;
+namespace NpOn.Data.Redis.Commands;
 
 /// <summary>
 /// Controls how key expiration is applied atomically inside Redis mutation Lua scripts.

@@ -1,15 +1,14 @@
-using Common.Applications.ApplicationsExtensions.NpOn.Neo4jAppExtUse;
 using Common.Extensions.NpOn.BaseDbFactory.Generics;
 using Common.Extensions.NpOn.CommonEnums.AppConfigEnums;
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
 using Common.Extensions.NpOn.CommonMode;
-using Common.Infrastructures.DbFactories.NpOn.Neo4jDbFactory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using NpOn.Data.Neo4j;
 
+// ReSharper disable once CheckNamespace
 namespace Microsoft.Extensions.DependencyInjection
 {
     /// <summary>
@@ -97,7 +96,7 @@ namespace Microsoft.Extensions.DependencyInjection
     }
 }
 
-namespace Common.Applications.ApplicationsExtensions.NpOn.Neo4jAppExtUse
+namespace NpOn.Data.Neo4j
 {
     /// <summary>
     /// Dependency injection compatibility extensions for registering Neo4j UDAL services on <see cref="IServiceCollection"/>.

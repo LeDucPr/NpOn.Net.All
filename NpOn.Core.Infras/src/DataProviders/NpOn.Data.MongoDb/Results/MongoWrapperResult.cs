@@ -2,7 +2,7 @@
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 using MongoDB.Bson;
 
-namespace Common.Infrastructures.NpOn.MongoDbExtCm.Results;
+namespace NpOn.Data.MongoDb.Results;
 
 /// <summary>
 /// Schema info of Field/Column in MongoDB.

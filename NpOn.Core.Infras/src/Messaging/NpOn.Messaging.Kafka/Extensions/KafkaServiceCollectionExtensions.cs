@@ -13,6 +13,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
+// ReSharper disable once CheckNamespace
 namespace Microsoft.Extensions.DependencyInjection
 {
     /// <summary>
@@ -30,7 +31,7 @@ namespace Microsoft.Extensions.DependencyInjection
                 .ValidateDataAnnotations()
                 .ValidateOnStart();
 
-            Common.Applications.ApplicationsExtensions.NpOn.KafkaAppExtUse.KafkaServiceCollectionExtensions.RegisterKafkaCore(services);
+            Common.Infrastructures.NpOn.KafkaExtCm.Extensions.KafkaServiceCollectionExtensions.RegisterKafkaCore(services);
             return services;
         }
 
@@ -51,7 +52,7 @@ namespace Microsoft.Extensions.DependencyInjection
             }
 
             optionsBuilder.ValidateDataAnnotations().ValidateOnStart();
-            Common.Applications.ApplicationsExtensions.NpOn.KafkaAppExtUse.KafkaServiceCollectionExtensions.RegisterKafkaCore(services);
+            Common.Infrastructures.NpOn.KafkaExtCm.Extensions.KafkaServiceCollectionExtensions.RegisterKafkaCore(services);
             return services;
         }
 
@@ -74,7 +75,7 @@ namespace Microsoft.Extensions.DependencyInjection
             }
 
             optionsBuilder.ValidateDataAnnotations().ValidateOnStart();
-            Common.Applications.ApplicationsExtensions.NpOn.KafkaAppExtUse.KafkaServiceCollectionExtensions.RegisterKafkaCore(services);
+            Common.Infrastructures.NpOn.KafkaExtCm.Extensions.KafkaServiceCollectionExtensions.RegisterKafkaCore(services);
             return services;
         }
 
@@ -90,13 +91,13 @@ namespace Microsoft.Extensions.DependencyInjection
                 .ValidateDataAnnotations()
                 .ValidateOnStart();
 
-            Common.Applications.ApplicationsExtensions.NpOn.KafkaAppExtUse.KafkaServiceCollectionExtensions.RegisterKafkaCore(services);
+            Common.Infrastructures.NpOn.KafkaExtCm.Extensions.KafkaServiceCollectionExtensions.RegisterKafkaCore(services);
             return services;
         }
     }
 }
 
-namespace Common.Applications.ApplicationsExtensions.NpOn.KafkaAppExtUse
+namespace Common.Infrastructures.NpOn.KafkaExtCm.Extensions
 {
     /// <summary>
     /// Configuration options for registering Kafka producer and topic infrastructure.

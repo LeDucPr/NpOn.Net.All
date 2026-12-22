@@ -3,7 +3,7 @@ using System.Globalization;
 using System.Text.Json;
 using Common.Extensions.NpOn.ICommonDb.DbResults.Extensions;
 
-namespace Common.Infrastructures.NpOn.SqliteExtCm.Results;
+namespace NpOn.Data.Sqlite.Results;
 
 public static class SqliteUtils
 {

@@ -7,12 +7,12 @@ using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
 using Common.Extensions.NpOn.HandleFlow.Attributes;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 using Common.Extensions.NpOn.Saga;
-using Common.Infrastructures.DbFactories.NpOn.PostgresDbFactory;
-using NpOn.Core.Tests.Infrastructure;
 using Xunit;
 using Xunit.Abstractions;
+using NpOn.Core.Infras.Tests.Infrastructure;
+using NpOn.Data.Postgres;
 
-namespace NpOn.Core.Tests;
+namespace NpOn.Core.Infras.Tests;
 
 [Collection("PostgresAndRabbitMqSagaSerial")]
 public sealed class PostgresConcurrentOccTests(ITestOutputHelper output)

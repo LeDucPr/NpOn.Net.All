@@ -1,5 +1,6 @@
 using NpOn.Hosting.AspNetCore;
 using NpOn.LocalQueryCatalog;
+using NpOn.Hosting.AspNetCore.Health;
 
 namespace MicroServices.Tracker.Service.NpOn.TrackerService.Health;
 

@@ -1,12 +1,12 @@
 using System.Globalization;
 using System.Text.Json;
-using Common.Extensions.NpOn.CommonGrpcContract;
-using Common.Infrastructures.DbFactories.NpOn.ClickHouseFactory;
 using Common.Infrastructures.NpOn.KafkaExtCm.Events;
 using Common.Infrastructures.NpOn.KafkaExtCm.Senders;
 using MicroServices.Tracker.Contract.NpOn.TrackerServiceDomain.Domains;
 using MicroServices.Tracker.Definitions.NpOn.TrackerEnum;
 using ProtoBuf;
+using Common.Extensions.NpOn.Messaging;
+using NpOn.Data.ClickHouse;
 
 namespace MicroServices.Tracker.Service.NpOn.TrackerService.Services;
 

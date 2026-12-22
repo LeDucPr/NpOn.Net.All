@@ -7,8 +7,6 @@ using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 using Common.Extensions.NpOn.Saga;
-using Common.Infrastructures.DbFactories.NpOn.ClickHouseFactory;
-using Common.Infrastructures.DbFactories.NpOn.PostgresDbFactory;
 using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands;
 using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Queries;
 using MicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModels;
@@ -19,6 +17,9 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Tokens;
 using NpOn.Grpc.Contracts;
 using NpOn.Security.Jwt.Services;
+using Common.Extensions.NpOn.Saga.Ports;
+using NpOn.Data.ClickHouse;
+using NpOn.Data.Postgres;
 
 namespace NpOn.Integration.Tests.Infrastructure;
 

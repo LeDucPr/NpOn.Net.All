@@ -6,7 +6,7 @@ using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 using StackExchange.Redis;
 
-namespace Common.Infrastructures.NpOn.RedisExtCm.Results;
+namespace NpOn.Data.Redis.Results;
 
 /// <summary>
 /// A container class to wrap the RedisValue struct, allowing it to be used as a reference type.

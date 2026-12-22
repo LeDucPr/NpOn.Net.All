@@ -6,11 +6,11 @@ using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.ICommonDb.Connections;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
-using Common.Infrastructures.DbFactories.NpOn.Neo4jDbFactory.FactoryResults;
-using Common.Infrastructures.NpOn.Neo4JExtCm.Connections;
-using Common.Infrastructures.NpOn.Neo4JExtCm.Results;
+using NpOn.Data.Neo4j.Connections;
+using NpOn.Data.Neo4j.FactoryResults;
+using NpOn.Data.Neo4j.Results;
 
-namespace Common.Infrastructures.DbFactories.NpOn.Neo4jDbFactory;
+namespace NpOn.Data.Neo4j;
 
 public class Neo4JFactoryWrapper : BaseDbFactoryWrapper, INeo4JFactoryWrapper, IActionGenerator
 {

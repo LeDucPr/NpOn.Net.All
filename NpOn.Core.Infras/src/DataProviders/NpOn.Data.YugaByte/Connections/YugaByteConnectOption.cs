@@ -2,7 +2,7 @@ using Common.Extensions.NpOn.CommonDb.Connections;
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
 using Microsoft.Extensions.Logging;
 
-namespace Common.Infrastructures.NpOn.YugaByteExtCm.Connections;
+namespace NpOn.Data.YugaByte.Connections;
 
 public class YugaByteConnectOption : NpOnDbConnectOption<YugaByteDriver>
 {

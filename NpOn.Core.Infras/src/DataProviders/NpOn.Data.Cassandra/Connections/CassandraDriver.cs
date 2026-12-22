@@ -8,10 +8,10 @@ using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 using Common.Extensions.NpOn.ICommonDb.Transactions;
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
-using Common.Infrastructures.NpOn.CassandraExtCm.Cql;
-using Common.Infrastructures.NpOn.CassandraExtCm.Results;
+using NpOn.Data.Cassandra.Cql;
+using NpOn.Data.Cassandra.Results;
 
-namespace Common.Infrastructures.NpOn.CassandraExtCm.Connections;
+namespace NpOn.Data.Cassandra.Connections;
 
 public class CassandraDriver : NpOnDbDriver
 {
@@ -242,7 +242,7 @@ public class CassandraDriver : NpOnDbDriver
 
             return new CassandraResultSetWrapper(rowSet, primaryKeys);
         }
-        catch (Cassandra.NoHostAvailableException)
+        catch (global::Cassandra.NoHostAvailableException)
         {
             // No Cassandra node is reachable
             throw; // System.Data.Common.DbException

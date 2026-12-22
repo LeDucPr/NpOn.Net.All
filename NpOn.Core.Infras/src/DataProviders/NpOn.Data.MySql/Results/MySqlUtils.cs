@@ -6,7 +6,7 @@ using System.Text.Json;
 using Common.Extensions.NpOn.ICommonDb.DbResults.Extensions;
 using MySqlConnector;
 
-namespace Common.Infrastructures.NpOn.MySqlExtCm.Results;
+namespace NpOn.Data.MySql.Results;
 
 public static class MySqlUtils
 {

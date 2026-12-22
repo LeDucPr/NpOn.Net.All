@@ -1,8 +1,8 @@
-using Common.Infrastructures.NpOn.RedisExtCm.Commands;
-using Common.Infrastructures.NpOn.RedisExtCm.Results;
 using StackExchange.Redis;
+using NpOn.Data.Redis.Commands;
+using NpOn.Data.Redis.Results;
 
-namespace Common.Infrastructures.DbFactories.NpOn.RedisFactory;
+namespace NpOn.Data.Redis;
 
 /// <summary>
 /// Atomic string, hash, set, and sorted-set Redis primitives.

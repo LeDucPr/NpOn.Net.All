@@ -1,11 +1,13 @@
 using System.ComponentModel.DataAnnotations;
 using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.Saga.Reconciliation;
-using Common.Infrastructures.DbFactories.NpOn.ClickHouseFactory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using Common.Extensions.NpOn.Saga.Plugins;
+using Common.Extensions.NpOn.Saga.Ports;
+using NpOn.Data.ClickHouse;
 
 namespace Common.Extensions.NpOn.Saga;
 

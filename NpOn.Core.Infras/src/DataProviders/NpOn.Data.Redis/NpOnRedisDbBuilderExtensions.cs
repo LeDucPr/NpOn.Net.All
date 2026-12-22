@@ -1,7 +1,6 @@
-using Common.Applications.ApplicationsExtensions.NpOn.RedisAppExtUse;
 using Common.Extensions.NpOn.BaseDbFactory.Generics;
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
-using Common.Infrastructures.DbFactories.NpOn.RedisFactory;
+using NpOn.Data.Redis;
 
 namespace Microsoft.Extensions.DependencyInjection;
 

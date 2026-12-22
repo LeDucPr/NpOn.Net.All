@@ -1,6 +1,6 @@
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
 
-namespace Common.Applications.ApplicationsExtensions.NpOn.YugaByteAppExtUse;
+namespace NpOn.Data.YugaByte;
 
 /// <summary>
 /// Configuration options for registering YugaByteDB (YSQL) UDAL services.

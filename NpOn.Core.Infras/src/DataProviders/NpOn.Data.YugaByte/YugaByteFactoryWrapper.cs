@@ -9,13 +9,13 @@ using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
 using Common.Extensions.NpOn.ICommonDb.Connections;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
-using Common.Infrastructures.DbFactories.NpOn.PostgresDbFactory;
-using Common.Infrastructures.DbFactories.NpOn.YugaByteFactory.FactoryResults;
-using Common.Infrastructures.NpOn.YugaByteExtCm.Connections;
 using Npgsql;
 using NpgsqlTypes;
+using NpOn.Data.Postgres;
+using NpOn.Data.YugaByte.Connections;
+using NpOn.Data.YugaByte.FactoryResults;
 
-namespace Common.Infrastructures.DbFactories.NpOn.YugaByteFactory;
+namespace NpOn.Data.YugaByte;
 
 public class YugaByteFactoryWrapper : BaseDbFactoryWrapper, IYugaByteFactoryWrapper, IActionGenerator, ISagaMergeCapableWrapper
 {

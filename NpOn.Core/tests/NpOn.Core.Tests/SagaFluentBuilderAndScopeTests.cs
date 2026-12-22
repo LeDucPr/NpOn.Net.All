@@ -10,6 +10,11 @@ using Common.Extensions.NpOn.Saga;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Common.Extensions.NpOn.Saga.Metadata;
+using Common.Extensions.NpOn.Saga.Plugins;
+using Common.Extensions.NpOn.Saga.Runtime;
+using Common.Extensions.NpOn.Saga.Inbox;
+using Common.Extensions.NpOn.Saga.Ports;
 
 namespace NpOn.Core.Tests;
 

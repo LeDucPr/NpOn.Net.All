@@ -1,8 +1,10 @@
 using Common.Extensions.NpOn.BaseDbFactory.Generics;
 using Common.Extensions.NpOn.CommonBaseDomain;
 using Common.Extensions.NpOn.CommonEnums;
+using Common.Extensions.NpOn.Saga.Metadata;
+using Common.Extensions.NpOn.Saga.Runtime;
 
-namespace Common.Extensions.NpOn.Saga;
+namespace Common.Extensions.NpOn.Saga.Ports;
 
 /// <summary>
 /// Represents a queued domain mutation batch inside a <see cref="SagaTransactionBuilder"/> transaction plan.

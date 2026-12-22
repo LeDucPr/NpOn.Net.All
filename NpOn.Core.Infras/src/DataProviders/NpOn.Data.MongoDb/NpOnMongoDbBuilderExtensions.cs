@@ -1,7 +1,6 @@
-using Common.Applications.ApplicationsExtensions.NpOn.MongoDbAppExtUse;
 using Common.Extensions.NpOn.BaseDbFactory.Generics;
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
-using Common.Infrastructures.DbFactories.NpOn.MongoDbFactory;
+using NpOn.Data.MongoDb;
 
 namespace Microsoft.Extensions.DependencyInjection;
 

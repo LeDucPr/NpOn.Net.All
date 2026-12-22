@@ -8,7 +8,7 @@ using NATS.Client.Core;
 using Xunit;
 using NpOnNatsValidator = Common.Infrastructures.NpOn.NatsExtCm.Results.NatsSubjectValidator;
 
-namespace NpOn.Core.Tests;
+namespace NpOn.Core.Infras.Tests;
 
 public class NatsJetStreamDriverTests
 {

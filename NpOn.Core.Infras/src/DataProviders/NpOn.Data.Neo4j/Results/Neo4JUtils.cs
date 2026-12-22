@@ -4,7 +4,7 @@ using System.Reflection;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.CommonMode;
 
-namespace Common.Infrastructures.NpOn.Neo4JExtCm.Results;
+namespace NpOn.Data.Neo4j.Results;
 
 public static class Neo4JUtils
 {
@@ -14,25 +14,25 @@ public static class Neo4JUtils
 
         return value switch
         {
-            Neo4j.Driver.INode node => NormalizeNode(node),
-            Neo4j.Driver.IRelationship rel => NormalizeRelationship(rel),
-            Neo4j.Driver.IPath path => NormalizePath(path),
-            Neo4j.Driver.ZonedDateTime zdt => zdt.ToDateTimeOffset(),
-            Neo4j.Driver.LocalDateTime ldt => new DateTime(ldt.Year, ldt.Month, ldt.Day,
+            global::Neo4j.Driver.INode node => NormalizeNode(node),
+            global::Neo4j.Driver.IRelationship rel => NormalizeRelationship(rel),
+            global::Neo4j.Driver.IPath path => NormalizePath(path),
+            global::Neo4j.Driver.ZonedDateTime zdt => zdt.ToDateTimeOffset(),
+            global::Neo4j.Driver.LocalDateTime ldt => new DateTime(ldt.Year, ldt.Month, ldt.Day,
                 ldt.Hour, ldt.Minute, ldt.Second).AddTicks(ldt.Nanosecond / 100),
-            Neo4j.Driver.LocalDate ld => new DateOnly(ld.Year, ld.Month, ld.Day),
-            Neo4j.Driver.LocalTime lt => new TimeOnly(lt.Hour, lt.Minute, lt.Second)
+            global::Neo4j.Driver.LocalDate ld => new DateOnly(ld.Year, ld.Month, ld.Day),
+            global::Neo4j.Driver.LocalTime lt => new TimeOnly(lt.Hour, lt.Minute, lt.Second)
                 .Add(TimeSpan.FromTicks(lt.Nanosecond / 100)),
-            Neo4j.Driver.OffsetTime ot => new TimeOnly(ot.Hour, ot.Minute, ot.Second)
+            global::Neo4j.Driver.OffsetTime ot => new TimeOnly(ot.Hour, ot.Minute, ot.Second)
                 .Add(TimeSpan.FromTicks(ot.Nanosecond / 100)),
-            Neo4j.Driver.Point point => new Dictionary<string, object?>
+            global::Neo4j.Driver.Point point => new Dictionary<string, object?>
             {
                 ["srid"] = point.SrId,
                 ["x"] = point.X,
                 ["y"] = point.Y,
                 ["z"] = point.Z
             },
-            Neo4j.Driver.Duration dur => TimeSpan.FromSeconds(
+            global::Neo4j.Driver.Duration dur => TimeSpan.FromSeconds(
                 dur.Seconds + dur.Months * 30.436875 * 86400 + dur.Days * 86400)
                 + TimeSpan.FromTicks(dur.Nanos / 100),
             byte[] bytes => bytes,
@@ -44,7 +44,7 @@ public static class Neo4JUtils
         };
     }
 
-    private static Dictionary<string, object?> NormalizeNode(Neo4j.Driver.INode node)
+    private static Dictionary<string, object?> NormalizeNode(global::Neo4j.Driver.INode node)
     {
         var dict = new Dictionary<string, object?>
         {
@@ -58,7 +58,7 @@ public static class Neo4JUtils
         return dict;
     }
 
-    private static Dictionary<string, object?> NormalizeRelationship(Neo4j.Driver.IRelationship rel)
+    private static Dictionary<string, object?> NormalizeRelationship(global::Neo4j.Driver.IRelationship rel)
     {
         var dict = new Dictionary<string, object?>
         {
@@ -74,7 +74,7 @@ public static class Neo4JUtils
         return dict;
     }
 
-    private static Dictionary<string, object?> NormalizePath(Neo4j.Driver.IPath path)
+    private static Dictionary<string, object?> NormalizePath(global::Neo4j.Driver.IPath path)
     {
         return new Dictionary<string, object?>
         {
@@ -120,9 +120,9 @@ public static class Neo4JUtils
             return raw;
 
         // Pass through native Neo4j temporal/spatial driver types
-        if (raw is Neo4j.Driver.LocalDate or Neo4j.Driver.LocalTime or Neo4j.Driver.OffsetTime
-            or Neo4j.Driver.LocalDateTime or Neo4j.Driver.ZonedDateTime or Neo4j.Driver.Duration
-            or Neo4j.Driver.Point)
+        if (raw is global::Neo4j.Driver.LocalDate or global::Neo4j.Driver.LocalTime or global::Neo4j.Driver.OffsetTime
+            or global::Neo4j.Driver.LocalDateTime or global::Neo4j.Driver.ZonedDateTime or global::Neo4j.Driver.Duration
+            or global::Neo4j.Driver.Point)
             return raw;
 
         if (raw is IDictionary dict)
@@ -176,25 +176,25 @@ public static class Neo4JUtils
         if (underlyingType == typeof(decimal) || underlyingType == typeof(double) || underlyingType == typeof(float))
             return ENeo4jDbType.Float;
         if (underlyingType == typeof(byte[])) return ENeo4jDbType.Bytes;
-        if (underlyingType == typeof(DateTime) || underlyingType == typeof(Neo4j.Driver.LocalDateTime))
+        if (underlyingType == typeof(DateTime) || underlyingType == typeof(global::Neo4j.Driver.LocalDateTime))
             return ENeo4jDbType.LocalDateTime;
-        if (underlyingType == typeof(DateTimeOffset) || underlyingType == typeof(Neo4j.Driver.ZonedDateTime))
+        if (underlyingType == typeof(DateTimeOffset) || underlyingType == typeof(global::Neo4j.Driver.ZonedDateTime))
             return ENeo4jDbType.DateTime;
-        if (underlyingType == typeof(DateOnly) || underlyingType == typeof(Neo4j.Driver.LocalDate))
+        if (underlyingType == typeof(DateOnly) || underlyingType == typeof(global::Neo4j.Driver.LocalDate))
             return ENeo4jDbType.Date;
-        if (underlyingType == typeof(TimeOnly) || underlyingType == typeof(Neo4j.Driver.LocalTime))
+        if (underlyingType == typeof(TimeOnly) || underlyingType == typeof(global::Neo4j.Driver.LocalTime))
             return ENeo4jDbType.LocalTime;
-        if (underlyingType == typeof(Neo4j.Driver.OffsetTime))
+        if (underlyingType == typeof(global::Neo4j.Driver.OffsetTime))
             return ENeo4jDbType.Time;
-        if (underlyingType == typeof(TimeSpan) || underlyingType == typeof(Neo4j.Driver.Duration))
+        if (underlyingType == typeof(TimeSpan) || underlyingType == typeof(global::Neo4j.Driver.Duration))
             return ENeo4jDbType.Duration;
-        if (underlyingType == typeof(Neo4j.Driver.Point))
+        if (underlyingType == typeof(global::Neo4j.Driver.Point))
             return ENeo4jDbType.Point;
-        if (typeof(Neo4j.Driver.INode).IsAssignableFrom(underlyingType))
+        if (typeof(global::Neo4j.Driver.INode).IsAssignableFrom(underlyingType))
             return ENeo4jDbType.Node;
-        if (typeof(Neo4j.Driver.IRelationship).IsAssignableFrom(underlyingType))
+        if (typeof(global::Neo4j.Driver.IRelationship).IsAssignableFrom(underlyingType))
             return ENeo4jDbType.Relationship;
-        if (typeof(Neo4j.Driver.IPath).IsAssignableFrom(underlyingType))
+        if (typeof(global::Neo4j.Driver.IPath).IsAssignableFrom(underlyingType))
             return ENeo4jDbType.Path;
 
         if (underlyingType.IsArray) return ENeo4jDbType.List;
@@ -230,16 +230,16 @@ public static class Neo4JUtils
             decimal => typeof(decimal),
             string => typeof(string),
             byte[] => typeof(byte[]),
-            Neo4j.Driver.INode => typeof(Dictionary<string, object?>),
-            Neo4j.Driver.IRelationship => typeof(Dictionary<string, object?>),
-            Neo4j.Driver.IPath => typeof(Dictionary<string, object?>),
-            Neo4j.Driver.ZonedDateTime => typeof(DateTimeOffset),
-            Neo4j.Driver.LocalDateTime => typeof(DateTime),
-            Neo4j.Driver.LocalDate => typeof(DateOnly),
-            Neo4j.Driver.LocalTime => typeof(TimeOnly),
-            Neo4j.Driver.OffsetTime => typeof(TimeOnly),
-            Neo4j.Driver.Duration => typeof(TimeSpan),
-            Neo4j.Driver.Point => typeof(Dictionary<string, object?>),
+            global::Neo4j.Driver.INode => typeof(Dictionary<string, object?>),
+            global::Neo4j.Driver.IRelationship => typeof(Dictionary<string, object?>),
+            global::Neo4j.Driver.IPath => typeof(Dictionary<string, object?>),
+            global::Neo4j.Driver.ZonedDateTime => typeof(DateTimeOffset),
+            global::Neo4j.Driver.LocalDateTime => typeof(DateTime),
+            global::Neo4j.Driver.LocalDate => typeof(DateOnly),
+            global::Neo4j.Driver.LocalTime => typeof(TimeOnly),
+            global::Neo4j.Driver.OffsetTime => typeof(TimeOnly),
+            global::Neo4j.Driver.Duration => typeof(TimeSpan),
+            global::Neo4j.Driver.Point => typeof(Dictionary<string, object?>),
             IDictionary<string, object?> => typeof(Dictionary<string, object?>),
             IReadOnlyDictionary<string, object> => typeof(Dictionary<string, object?>),
             IList<object?> => typeof(List<object?>),

@@ -4,7 +4,6 @@ using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
 using Common.Extensions.NpOn.CommonEnums;
-using Common.Extensions.NpOn.CommonGrpcContract;
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
 using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.Messaging;
@@ -27,7 +26,7 @@ using ProtoBuf;
 using RabbitMQ.Client;
 using Xunit;
 
-namespace NpOn.Core.Tests;
+namespace NpOn.Core.Infras.Tests;
 
 [Collection("DriverGcBenchmarks")]
 public class MessagingBrokersHardeningTests

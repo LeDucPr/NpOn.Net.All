@@ -2,9 +2,9 @@ using Common.Extensions.NpOn.BaseDbFactory.FactoryResults;
 using Common.Extensions.NpOn.CommonDb.Connections;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.ICommonDb.Connections;
-using Common.Infrastructures.NpOn.MinIoExtCm.Connections;
+using NpOn.Data.MinIo.Connections;
 
-namespace Common.Infrastructures.DbFactories.NpOn.MinIoFactory.FactoryResults;
+namespace NpOn.Data.MinIo.FactoryResults;
 
 /// <summary>
 /// Driver factory responsible for creating pooled <see cref="MinIoDriver"/> connections.

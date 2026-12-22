@@ -1,7 +1,7 @@
+using System.Security.Cryptography;
 using Common.Extensions.NpOn.CommonEnums;
 using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.Saga;
-using Common.Infrastructures.DbFactories.NpOn.PostgresDbFactory;
 using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands;
 using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Events;
 using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Queries;
@@ -19,6 +19,9 @@ using NpOn.Grpc.Auth;
 using NpOn.Grpc.Contracts;
 using NpOn.Hosting.AspNetCore.Services;
 using NpOn.Security.Jwt.Attributes;
+using Common.Extensions.NpOn.Saga.Ports;
+using Common.Extensions.NpOn.Saga.Runtime;
+using NpOn.Data.Postgres;
 
 namespace MicroServices.Account.Service.NpOn.AccountService.Services;
 
@@ -52,7 +55,18 @@ public sealed class AuthenticationService(
         jwtIssuer ?? throw new ArgumentNullException(nameof(jwtIssuer));
     private readonly JwtIssuerOptions _jwtOptions =
         (jwtOptions ?? throw new ArgumentNullException(nameof(jwtOptions))).Value;
+    private static readonly string DummyPasswordHash =
+        PasswordSecurityMode.HashPassword("npon-dummy-constant-time-guard");
+    private static readonly SemaphoreSlim[] RefreshTokenStripes =
+        Enumerable.Range(0, 64).Select(static _ => new SemaphoreSlim(1, 1)).ToArray();
+
     private readonly ISagaRuntimeAccessor? _sagaRuntimeAccessor = sagaRuntimeAccessor;
+
+    private static SemaphoreSlim GetRefreshTokenLock(string refreshToken)
+    {
+        int hash = StringComparer.Ordinal.GetHashCode(refreshToken) & 0x7FFFFFFF;
+        return RefreshTokenStripes[hash % RefreshTokenStripes.Length];
+    }
 
     #region Signup And Account Lifecycle
 
@@ -75,6 +89,12 @@ public sealed class AuthenticationService(
                     response.SetFail("UserName is Existed");
                 if (existAccounts.Any(x => x.Email == command.Email))
                     response.SetFail("Email is Existed");
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(command.Password))
+            {
+                response.SetFail("Password is required");
                 return;
             }
 
@@ -204,6 +224,13 @@ public sealed class AuthenticationService(
                 return;
             }
 
+            if (string.IsNullOrWhiteSpace(command.NewPassword))
+            {
+                response.SetFail("NewPassword is required");
+                response.Data = false;
+                return;
+            }
+
             string hashedPassword = HashPasswordIfNeeded(command.NewPassword);
             var updateCommand = command with { NewPassword = hashedPassword };
 
@@ -241,24 +268,6 @@ public sealed class AuthenticationService(
                         postVersion: 1);
                 }
             }
-            else
-            {
-                var accountRevokedEvent = new SessionRevokedEvent
-                {
-                    EventId = IndexerMode.CreateGuidV7(),
-                    AccountId = existingAccount.Id,
-                    SessionId = accountIdAsString,
-                    ExpiresUtc = fallbackExpiryUtc,
-                    Reason = "PasswordChanged",
-                    OccurredUtc = nowUtc
-                };
-                sagaBuilder.PublishOutboxEvent(
-                    nameof(SessionRevokedEvent),
-                    accountIdAsString,
-                    accountRevokedEvent,
-                    preVersion: 0,
-                    postVersion: 1);
-            }
 
             var sagaCommit = await sagaBuilder
                 .CommitAsync(response, "Account Change Password fail");
@@ -269,13 +278,18 @@ public sealed class AuthenticationService(
                 return;
             }
 
+            if (activeSessions.Count == 0)
+            {
+                await _redisRepository.BumpAccountPermissionVersionAsync(accountIdAsString);
+            }
+
             foreach (ActiveAccountSessionEntry activeSession in activeSessions)
             {
-                await _redisRepository.MarkSessionRevoked(activeSession.SessionId, activeSession.ExpiresUtc);
-                if (!string.IsNullOrWhiteSpace(activeSession.JwtId))
-                {
-                    await _redisRepository.MarkJwtRevoked(activeSession.JwtId, activeSession.ExpiresUtc);
-                }
+                if (!await _redisRepository.MarkSessionRevoked(activeSession.SessionId, activeSession.ExpiresUtc))
+                    logger.LogWarning("Failed to mark session revoked in Redis for account {AccountId}", accountIdAsString);
+                if (!string.IsNullOrWhiteSpace(activeSession.JwtId) &&
+                    !await _redisRepository.MarkJwtRevoked(activeSession.JwtId, activeSession.ExpiresUtc))
+                    logger.LogWarning("Failed to mark JWT revoked in Redis for account {AccountId}", accountIdAsString);
             }
 
             await _redisRepository.ClearActiveSessionsAsync(accountIdAsString);
@@ -300,6 +314,17 @@ public sealed class AuthenticationService(
             string userName = query.UserName.AsDefaultString();
             string inputPassword = query.Password.AsDefaultString();
 
+            string lockoutKey = (!string.IsNullOrWhiteSpace(userName) ? userName
+                : !string.IsNullOrWhiteSpace(email) ? email
+                : phoneNumber).Trim().ToLowerInvariant();
+
+            if (!string.IsNullOrWhiteSpace(lockoutKey) &&
+                await _redisRepository.IsAccountLockedOutAsync(lockoutKey))
+            {
+                response.SetFail("Account temporarily locked due to too many failed login attempts");
+                return;
+            }
+
             List<AccountRModel>? matchedAccounts =
                 await _authenticationStorageAdapter.AccountGetByNumberPhoneOrEmailOrUsername(
                     phoneNumber, email, userName);
@@ -309,21 +334,29 @@ public sealed class AuthenticationService(
                 (!string.IsNullOrWhiteSpace(email) && string.Equals(a.Email, email, StringComparison.OrdinalIgnoreCase)) ||
                 (!string.IsNullOrWhiteSpace(phoneNumber) && string.Equals(a.PhoneNumber, phoneNumber, StringComparison.Ordinal)));
 
-            if (accountRModel == null && !string.IsNullOrWhiteSpace(userName))
-            {
-                accountRModel = await _authenticationStorageAdapter.AccountGetByUsernameAndPassword(
-                    userName, inputPassword);
-            }
+            // Constant-time guard: always execute password verification even when account is missing.
+            string hashToVerify = accountRModel?.Password ?? DummyPasswordHash;
+            bool passwordMatches = PasswordSecurityMode.VerifyPassword(
+                inputPassword, hashToVerify, ContextServiceCode.DefaultSaltPassword);
 
             if (accountRModel == null ||
                 accountRModel.Status != EAccountStatus.Active ||
-                !PasswordSecurityMode.VerifyPassword(inputPassword, accountRModel.Password, ContextServiceCode.DefaultSaltPassword))
+                !passwordMatches)
             {
+                if (!string.IsNullOrWhiteSpace(lockoutKey))
+                    await _redisRepository.RecordFailedLoginAttemptAsync(lockoutKey);
                 response.SetFail("Account not found");
                 return;
             }
 
+            if (!string.IsNullOrWhiteSpace(lockoutKey))
+                await _redisRepository.ClearFailedLoginAttemptsAsync(lockoutKey);
+
             string accountIdStr = accountRModel.Id.ToString("D");
+            IReadOnlyList<ActiveAccountSessionEntry> existingSessions = query.IsEnableMultiDevice
+                ? []
+                : await _redisRepository.GetActiveSessionsAsync(accountIdStr);
+
             long catalogVersion = await _redisRepository.GetPermissionCatalogVersion();
             var healedPermission = await _accountPermissionService.HealAndRefreshPermissionState(accountIdStr);
             long accountVersion = await _redisRepository.GetAccountPermissionVersionAsync(accountIdStr);
@@ -349,6 +382,27 @@ public sealed class AuthenticationService(
                 sagaBuilder.Update([upgradedAccount]);
             }
 
+            DateTime nowUtc = DateTime.UtcNow;
+            foreach (ActiveAccountSessionEntry priorSession in existingSessions)
+            {
+                var revokedEvent = new SessionRevokedEvent
+                {
+                    EventId = IndexerMode.CreateGuidV7(),
+                    AccountId = accountRModel.Id,
+                    SessionId = priorSession.SessionId,
+                    JwtId = priorSession.JwtId,
+                    ExpiresUtc = priorSession.ExpiresUtc,
+                    Reason = "SingleDeviceLogin",
+                    OccurredUtc = nowUtc
+                };
+                sagaBuilder.PublishOutboxEvent(
+                    nameof(SessionRevokedEvent),
+                    priorSession.SessionId,
+                    revokedEvent,
+                    preVersion: 0,
+                    postVersion: 1);
+            }
+
             var loginCommit = await sagaBuilder
                 .Add([loginDomain])
                 .Add([loginHist])
@@ -357,6 +411,16 @@ public sealed class AuthenticationService(
             if (!loginCommit.Succeeded)
             {
                 return;
+            }
+
+            foreach (ActiveAccountSessionEntry priorSession in existingSessions)
+            {
+                if (!await _redisRepository.MarkSessionRevoked(priorSession.SessionId, priorSession.ExpiresUtc))
+                    logger.LogWarning("Failed to revoke prior session in Redis for account {AccountId}", accountIdStr);
+                if (!string.IsNullOrWhiteSpace(priorSession.JwtId) &&
+                    !await _redisRepository.MarkJwtRevoked(priorSession.JwtId, priorSession.ExpiresUtc))
+                    logger.LogWarning("Failed to revoke prior JWT in Redis for account {AccountId}", accountIdStr);
+                await _redisRepository.RemoveActiveSessionAsync(accountIdStr, priorSession.SessionId);
             }
 
             await _redisRepository.TrackActiveSessionAsync(
@@ -375,94 +439,131 @@ public sealed class AuthenticationService(
     {
         return await CommonProcess<AccountLoginRModel>(async response =>
         {
-            if (!string.IsNullOrWhiteSpace(query.SessionId) &&
-                await _redisRepository.IsSessionRevoked(query.SessionId))
-            {
-                response.SetFail("SessionId does not match");
-                return;
-            }
-
-            List<AccountLoginRModel>? accountInfoObjects =
-                await _authenticationStorageAdapter.AccountLoginInfoGetByRefreshToken(query.RefreshToken);
-
-            if (accountInfoObjects is not { Count: > 0 })
+            if (string.IsNullOrWhiteSpace(query.RefreshToken))
             {
                 response.SetFail("RefreshToken not found");
                 return;
             }
 
-            AccountLoginRModel existingLogin = accountInfoObjects.First();
-            if (existingLogin.SessionId != query.SessionId ||
-                existingLogin.TokenStatus != ETokenStatus.Active ||
-                await _redisRepository.IsSessionRevoked(existingLogin.SessionId))
+            SemaphoreSlim refreshLock = GetRefreshTokenLock(query.RefreshToken);
+            await refreshLock.WaitAsync();
+            try
             {
-                response.SetFail("SessionId does not match");
-                return;
+                List<AccountLoginRModel>? accountInfoObjects =
+                    await _authenticationStorageAdapter.AccountLoginInfoGetByRefreshToken(query.RefreshToken);
+
+                if (accountInfoObjects is not { Count: > 0 })
+                {
+                    response.SetFail("RefreshToken not found");
+                    return;
+                }
+
+                AccountLoginRModel existingLogin = accountInfoObjects.First();
+                string accountId = existingLogin.AccountId.AsDefaultString();
+
+                bool isSessionInactiveOrRevoked =
+                    existingLogin.TokenStatus != ETokenStatus.Active ||
+                    await _redisRepository.IsSessionRevoked(existingLogin.SessionId);
+
+                if (isSessionInactiveOrRevoked)
+                {
+                    await RevokeAllActiveSessionsOnReuseAsync(existingLogin.AccountId, accountId, "RefreshTokenReuseDetected", response);
+                    response.SetFail("RefreshToken reuse detected");
+                    return;
+                }
+
+                if (existingLogin.SessionId != query.SessionId)
+                {
+                    response.SetFail("SessionId does not match");
+                    return;
+                }
+
+                DateTime nowUtc = DateTime.UtcNow;
+                DateTime? effectiveRefreshExpiry = existingLogin.RefreshTokenDate
+                    ?? existingLogin.CreatedAt?.AddMinutes(Math.Max(5, _jwtOptions.RefreshTokenExpiresMinutes));
+                if (effectiveRefreshExpiry.HasValue && effectiveRefreshExpiry.Value <= nowUtc)
+                {
+                    response.SetFail("RefreshToken expired");
+                    return;
+                }
+
+                DateTime claimExpiry = effectiveRefreshExpiry ?? nowUtc.AddMinutes(Math.Max(5, _jwtOptions.RefreshTokenExpiresMinutes));
+                bool claimed = await _redisRepository.TryClaimRefreshTokenRotationAsync(query.RefreshToken, claimExpiry);
+                if (!claimed)
+                {
+                    await RevokeAllActiveSessionsOnReuseAsync(existingLogin.AccountId, accountId, "RefreshTokenReuseDetected", response);
+                    response.SetFail("RefreshToken reuse detected");
+                    return;
+                }
+
+                AccountRModel? accountObject =
+                    await _authenticationStorageAdapter.AccountGetById(accountId);
+                if (accountObject == null || accountObject.Status != EAccountStatus.Active)
+                {
+                    response.SetFail("Account not found");
+                    return;
+                }
+
+                long catalogVersion = await _redisRepository.GetPermissionCatalogVersion();
+                var healedPermission = await _accountPermissionService.HealAndRefreshPermissionState(accountId);
+                long accountVersion = await _redisRepository.GetAccountPermissionVersionAsync(accountId);
+                long permissionVersion = Math.Max(
+                    catalogVersion,
+                    Math.Max(healedPermission.Data?.PermissionVersion ?? 0L, accountVersion));
+
+                var oldLoginDomain = new AccountLogin(existingLogin);
+                oldLoginDomain.Logout();
+
+                (AccountLoginRModel newLoginRModel, string newJwtId, DateTime newExpiresUtc) = IssueLoginSession(
+                    accountObject,
+                    query.AuthType,
+                    existingLogin.LoginType,
+                    permissionVersion);
+
+                var newLoginDomain = new AccountLogin(newLoginRModel);
+                var newLoginHist = new AccountLoginHist(newLoginDomain);
+
+                DateTime oldExpiresUtc = nowUtc.AddMinutes(Math.Max(1, existingLogin.MinuteExpire));
+                var revokedEvent = new SessionRevokedEvent
+                {
+                    EventId = IndexerMode.CreateGuidV7(),
+                    AccountId = existingLogin.AccountId,
+                    SessionId = existingLogin.SessionId,
+                    ExpiresUtc = oldExpiresUtc,
+                    Reason = "RefreshTokenRotation",
+                    OccurredUtc = nowUtc
+                };
+
+                var refreshCommit = await _baseRepository
+                    .WithSaga(accountObject.Id, _sagaRuntimeAccessor)
+                    .Update([oldLoginDomain])
+                    .Add([newLoginDomain])
+                    .Add([newLoginHist])
+                    .PublishOutboxEvent(
+                        nameof(SessionRevokedEvent),
+                        existingLogin.SessionId,
+                        revokedEvent,
+                        preVersion: 1,
+                        postVersion: 2)
+                    .CommitAsync(response, "RefreshToken persistence fail");
+
+                if (!refreshCommit.Succeeded)
+                {
+                    return;
+                }
+
+                if (!await _redisRepository.MarkSessionRevoked(existingLogin.SessionId, oldExpiresUtc))
+                    logger.LogWarning("Failed to mark rotated session revoked in Redis for account {AccountId}", accountId);
+                await _redisRepository.RemoveActiveSessionAsync(accountId, existingLogin.SessionId);
+                await _redisRepository.TrackActiveSessionAsync(accountId, newLoginRModel.SessionId, newJwtId, newExpiresUtc);
+
+                response.Data = newLoginRModel;
+                response.SetSuccess();
             }
-
-            string accountId = existingLogin.AccountId.AsDefaultString();
-            AccountRModel? accountObject =
-                await _authenticationStorageAdapter.AccountGetById(accountId);
-            if (accountObject == null || accountObject.Status != EAccountStatus.Active)
+            finally
             {
-                response.SetFail("Account not found");
-                return;
+                refreshLock.Release();
             }
-
-            long catalogVersion = await _redisRepository.GetPermissionCatalogVersion();
-            var healedPermission = await _accountPermissionService.HealAndRefreshPermissionState(accountId);
-            long accountVersion = await _redisRepository.GetAccountPermissionVersionAsync(accountId);
-            long permissionVersion = Math.Max(
-                catalogVersion,
-                Math.Max(healedPermission.Data?.PermissionVersion ?? 0L, accountVersion));
-
-            var oldLoginDomain = new AccountLogin(existingLogin);
-            oldLoginDomain.Logout();
-
-            (AccountLoginRModel newLoginRModel, string newJwtId, DateTime newExpiresUtc) = IssueLoginSession(
-                accountObject,
-                query.AuthType,
-                existingLogin.LoginType,
-                permissionVersion);
-
-            var newLoginDomain = new AccountLogin(newLoginRModel);
-            var newLoginHist = new AccountLoginHist(newLoginDomain);
-
-            DateTime oldExpiresUtc = DateTime.UtcNow.AddMinutes(Math.Max(1, existingLogin.MinuteExpire));
-            var revokedEvent = new SessionRevokedEvent
-            {
-                EventId = IndexerMode.CreateGuidV7(),
-                AccountId = existingLogin.AccountId,
-                SessionId = existingLogin.SessionId,
-                ExpiresUtc = oldExpiresUtc,
-                Reason = "RefreshTokenRotation",
-                OccurredUtc = DateTime.UtcNow
-            };
-
-            var refreshCommit = await _baseRepository
-                .WithSaga(accountObject.Id, _sagaRuntimeAccessor)
-                .Update([oldLoginDomain])
-                .Add([newLoginDomain])
-                .Add([newLoginHist])
-                .PublishOutboxEvent(
-                    nameof(SessionRevokedEvent),
-                    existingLogin.SessionId,
-                    revokedEvent,
-                    preVersion: 1,
-                    postVersion: 2)
-                .CommitAsync(response, "RefreshToken persistence fail");
-
-            if (!refreshCommit.Succeeded)
-            {
-                return;
-            }
-
-            await _redisRepository.MarkSessionRevoked(existingLogin.SessionId, oldExpiresUtc);
-            await _redisRepository.RemoveActiveSessionAsync(accountId, existingLogin.SessionId);
-            await _redisRepository.TrackActiveSessionAsync(accountId, newLoginRModel.SessionId, newJwtId, newExpiresUtc);
-
-            response.Data = newLoginRModel;
-            response.SetSuccess();
         });
     }
 
@@ -673,7 +774,8 @@ public sealed class AuthenticationService(
             LoginType = loginType,
             SessionId = issued.SessionId,
             MinuteExpire = minuteExpire,
-            RefreshToken = IndexerMode.CreateGuidV7().ToString("N"),
+            RefreshToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant(),
+            RefreshTokenDate = DateTime.UtcNow.AddMinutes(Math.Max(5, _jwtOptions.RefreshTokenExpiresMinutes)),
             Permission = account.Permission,
             TokenStatus = ETokenStatus.Active,
             Token = issued.AccessToken,
@@ -682,6 +784,53 @@ public sealed class AuthenticationService(
         };
 
         return (model, issued.JwtId, issued.ExpiresUtc);
+    }
+
+    private async Task RevokeAllActiveSessionsOnReuseAsync(
+        Guid accountId,
+        string accountIdStr,
+        string reason,
+        CommonResponse<AccountLoginRModel> response)
+    {
+        logger.LogWarning("Refresh token reuse detected for account {AccountId}; revoking all active sessions", accountIdStr);
+        IReadOnlyList<ActiveAccountSessionEntry> activeSessions =
+            await _redisRepository.GetActiveSessionsAsync(accountIdStr);
+
+        if (activeSessions.Count > 0)
+        {
+            DateTime nowUtc = DateTime.UtcNow;
+            var sagaBuilder = _baseRepository.WithSaga(accountId, _sagaRuntimeAccessor);
+            foreach (ActiveAccountSessionEntry session in activeSessions)
+            {
+                var revokedEvent = new SessionRevokedEvent
+                {
+                    EventId = IndexerMode.CreateGuidV7(),
+                    AccountId = accountId,
+                    SessionId = session.SessionId,
+                    JwtId = session.JwtId,
+                    ExpiresUtc = session.ExpiresUtc,
+                    Reason = reason,
+                    OccurredUtc = nowUtc
+                };
+                sagaBuilder.PublishOutboxEvent(
+                    nameof(SessionRevokedEvent),
+                    session.SessionId,
+                    revokedEvent,
+                    preVersion: 0,
+                    postVersion: 1);
+            }
+
+            await sagaBuilder.CommitAsync(response, "RefreshToken reuse revocation fail");
+
+            foreach (ActiveAccountSessionEntry session in activeSessions)
+            {
+                await _redisRepository.MarkSessionRevoked(session.SessionId, session.ExpiresUtc);
+                if (!string.IsNullOrWhiteSpace(session.JwtId))
+                    await _redisRepository.MarkJwtRevoked(session.JwtId, session.ExpiresUtc);
+            }
+        }
+
+        await _redisRepository.ClearActiveSessionsAsync(accountIdStr);
     }
 
     #endregion Private Helpers

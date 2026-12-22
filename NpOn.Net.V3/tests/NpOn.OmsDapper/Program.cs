@@ -1,10 +1,10 @@
 using System.Text;
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
-using Common.Infrastructures.DbFactories.NpOn.PostgresDbFactory;
-using Common.Infrastructures.NpOn.PostgresExtCm.Results;
 using Dapper;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using NpOn.Data.Postgres;
+using NpOn.Data.Postgres.Results;
 
 namespace NpOn.OmsDapper;
 

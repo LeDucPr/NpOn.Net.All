@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 using Common.Extensions.NpOn.ICommonDb.DbResults.Extensions;
 
-namespace Common.Infrastructures.NpOn.ElasticSearchExtCm.Results;
+namespace NpOn.Data.ElasticSearch.Results;
 
 public class ElasticSearchValueWrapper : NpOnWrapperResult<ElasticSearchValueContainer, string?>
 {

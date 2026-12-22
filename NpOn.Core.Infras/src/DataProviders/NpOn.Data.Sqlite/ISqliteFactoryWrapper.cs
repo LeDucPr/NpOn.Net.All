@@ -1,6 +1,6 @@
 using Common.Extensions.NpOn.BaseDbFactory.Generics;
 
-namespace Common.Infrastructures.DbFactories.NpOn.SqliteFactory;
+namespace NpOn.Data.Sqlite;
 
 /// <summary>
 /// SQLite UDAL factory wrapper contract.

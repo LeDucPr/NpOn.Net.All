@@ -52,7 +52,7 @@ public sealed record AccountLogin : BaseAccountDomain
         Id = loginRModel.Id ?? IndexerMode.CreateGuidV7();
         AccountId = loginRModel.AccountId;
         UserName = loginRModel.UserName;
-        Password = loginRModel.Password;
+        Password = string.Empty;
         AuthType = loginRModel.AuthType;
         LoginType = loginRModel.LoginType;
         Permission = loginRModel.Permission;
@@ -68,7 +68,7 @@ public sealed record AccountLogin : BaseAccountDomain
         TokenStatus = loginRModel.TokenStatus;
         Email = loginRModel.Email;
         AvatarUrl = loginRModel.AvatarUrl;
-        RefreshTokenDate = DateTime.UtcNow.AddMinutes(Math.Max(1, loginRModel.MinuteExpire));
+        RefreshTokenDate = loginRModel.RefreshTokenDate ?? DateTime.UtcNow.AddMinutes(Math.Max(5, loginRModel.MinuteExpire));
         LastSyncDate = DateTime.UtcNow;
     }
 
@@ -86,15 +86,15 @@ public sealed record AccountLoginHist : BaseAccountDomain
     [ProtoMember(1)] [Field("id")] [Pk("id")] public Guid Id { get; set; }
     [ProtoMember(2)] [Field("acc_srv_account_id")] public Guid AccountId { get; set; }
     [ProtoMember(3)] [Field("username")] public string UserName { get; set; } = string.Empty;
-    [ProtoMember(4)] [Field("password")] public string Password { get; set; } = string.Empty;
+    [ProtoMember(4)] [Field("password")] [SagaIgnore] public string Password { get; set; } = string.Empty;
     [ProtoMember(5)] [Field("auth_type")] public EAuthentication AuthType { get; set; }
     [ProtoMember(6)] [Field("login_type")] public ELoginType LoginType { get; set; }
     [ProtoMember(7)] [Field("permission")] public EPermission? Permission { get; set; }
     [ProtoMember(8)] [Field("full_name")] public string? FullName { get; set; }
-    [ProtoMember(9)] [Field("phone_number")] public string? PhoneNumber { get; set; }
+    [ProtoMember(9)] [Field("phone_number")] [SagaMask(ESagaMaskMode.KeepLast4)] public string? PhoneNumber { get; set; }
     [ProtoMember(10)] [Field("device_id")] public string? DeviceId { get; set; }
-    [ProtoMember(11)] [Field("token")] public string? Token { get; set; }
-    [ProtoMember(12)] [Field("refresh_token")] public string? RefreshToken { get; set; }
+    [ProtoMember(11)] [Field("token")] [SagaIgnore] public string? Token { get; set; }
+    [ProtoMember(12)] [Field("refresh_token")] [SagaIgnore] public string? RefreshToken { get; set; }
     [ProtoMember(13)] [Field("created_at")] public DateTime? CreatedAt { get; set; }
     [ProtoMember(14)] [Field("updated_at")] public DateTime? UpdatedAt { get; set; }
     [ProtoMember(15)] [Field("session_id")] public string SessionId { get; set; } = string.Empty;
@@ -114,7 +114,7 @@ public sealed record AccountLoginHist : BaseAccountDomain
         Id = IndexerMode.CreateGuidV7();
         AccountId = login.AccountId;
         UserName = login.UserName;
-        Password = login.Password;
+        Password = string.Empty;
         AuthType = login.AuthType;
         LoginType = login.LoginType;
         Permission = login.Permission;

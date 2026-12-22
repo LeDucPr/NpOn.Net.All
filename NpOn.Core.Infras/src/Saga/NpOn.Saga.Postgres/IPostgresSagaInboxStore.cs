@@ -1,9 +1,11 @@
 using Common.Extensions.NpOn.CommonEnums;
 using Common.Extensions.NpOn.CommonMode;
-using Common.Infrastructures.DbFactories.NpOn.PostgresDbFactory;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using NpgsqlTypes;
+using Common.Extensions.NpOn.Saga.Inbox;
+using Common.Extensions.NpOn.Saga.Ports;
+using NpOn.Data.Postgres;
 
 namespace Common.Extensions.NpOn.Saga;
 

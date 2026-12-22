@@ -4,11 +4,11 @@ using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
 using Common.Extensions.NpOn.ICommonDb.Connections;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
-using Common.Infrastructures.NpOn.PostgresExtCm.Connections;
-using Common.Infrastructures.NpOn.YugaByteExtCm.Results;
 using Npgsql;
+using NpOn.Data.Postgres.Connections;
+using NpOn.Data.YugaByte.Results;
 
-namespace Common.Infrastructures.NpOn.YugaByteExtCm.Connections;
+namespace NpOn.Data.YugaByte.Connections;
 
 public class YugaByteDriver : PostgresDriver
 {

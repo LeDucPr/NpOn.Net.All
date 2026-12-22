@@ -1,10 +1,10 @@
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.ICommonDb.DbResults.Extensions;
-using Common.Infrastructures.DbFactories.NpOn.PostgresDbFactory;
 using MicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModels;
 using MicroServices.Account.Definitions.NpOn.AccountEnum;
 using NpOn.LocalQueryCatalog;
+using NpOn.Data.Postgres;
 
 namespace MicroServices.Account.StorageAdapter.NpOn.AccountStorageAdapter;
 

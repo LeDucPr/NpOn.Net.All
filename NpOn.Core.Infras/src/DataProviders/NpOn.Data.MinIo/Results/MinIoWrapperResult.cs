@@ -1,9 +1,9 @@
 using System.Data;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
-using Common.Infrastructures.NpOn.MinIoExtCm.Connections;
+using NpOn.Data.MinIo.Connections;
 
-namespace Common.Infrastructures.NpOn.MinIoExtCm.Results;
+namespace NpOn.Data.MinIo.Results;
 
 public sealed class MinIoObjectMetadata
 {

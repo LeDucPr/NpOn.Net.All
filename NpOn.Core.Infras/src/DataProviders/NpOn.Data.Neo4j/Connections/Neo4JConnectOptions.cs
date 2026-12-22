@@ -1,7 +1,7 @@
 using Common.Extensions.NpOn.CommonDb.Connections;
 using Microsoft.Extensions.Logging;
 
-namespace Common.Infrastructures.NpOn.Neo4JExtCm.Connections;
+namespace NpOn.Data.Neo4j.Connections;
 
 public class Neo4JConnectOption : NpOnDbConnectOption<Neo4JDriver>
 {

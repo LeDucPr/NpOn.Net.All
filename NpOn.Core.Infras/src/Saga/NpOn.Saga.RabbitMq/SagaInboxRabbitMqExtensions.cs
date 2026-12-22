@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Common.Extensions.NpOn.Saga.Inbox;
 
 namespace Common.Extensions.NpOn.Saga;
 

@@ -5,9 +5,6 @@ using Common.Extensions.NpOn.CommonEnums;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.Messaging;
 using Common.Extensions.NpOn.Saga;
-using Common.Infrastructures.DbFactories.NpOn.CassandraFactory;
-using Common.Infrastructures.DbFactories.NpOn.PostgresDbFactory;
-using Common.Infrastructures.DbFactories.NpOn.YugaByteFactory;
 using Common.Infrastructures.NpOn.KafkaExtCm;
 using Common.Infrastructures.NpOn.MqttExtCm;
 using Common.Infrastructures.NpOn.NatsExtCm;
@@ -27,6 +24,8 @@ using NpOn.Data.Postgres;
 using NpOn.Data.Redis;
 using NpOn.Data.Sqlite;
 using NpOn.Data.YugaByte;
+using Common.Extensions.NpOn.Saga.Inbox;
+using Common.Extensions.NpOn.Saga.Ports;
 
 namespace NpOn.Core.Infras.Tests;
 
@@ -107,7 +106,7 @@ public class InfrasComplianceTests
     [Fact]
     public void All21InfrasSrcProjects_MustNotReferenceApplicationConfigModeConfigs_OrPlatform()
     {
-        string repoRoot = NpOn.Core.Tests.Infrastructure.LiveTestEndpoints.FindRepoRoot();
+        string repoRoot = NpOn.Core.Infras.Tests.Infrastructure.LiveTestEndpoints.FindRepoRoot();
         string srcRoot = Path.Combine(repoRoot, "src");
         string[] csFiles = Directory.GetFiles(srcRoot, "*.cs", SearchOption.AllDirectories)
             .Where(p => !p.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)

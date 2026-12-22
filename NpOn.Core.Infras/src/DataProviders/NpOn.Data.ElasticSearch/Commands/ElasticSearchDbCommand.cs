@@ -5,9 +5,9 @@ using System.Text.Json.Nodes;
 using Common.Extensions.NpOn.CommonDb.DbCommands;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
-using Common.Infrastructures.NpOn.ElasticSearchExtCm.Results;
+using NpOn.Data.ElasticSearch.Results;
 
-namespace Common.Infrastructures.NpOn.ElasticSearchExtCm.Commands;
+namespace NpOn.Data.ElasticSearch.Commands;
 
 public class ElasticSearchDbCommand : NpOnDbCommand
 {

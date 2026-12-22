@@ -1,7 +1,6 @@
-using Common.Applications.ApplicationsExtensions.NpOn.MinIoAppExtUse;
 using Common.Extensions.NpOn.BaseDbFactory.Generics;
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
-using Common.Infrastructures.DbFactories.NpOn.MinIoFactory;
+using NpOn.Data.MinIo;
 
 namespace Microsoft.Extensions.DependencyInjection;
 

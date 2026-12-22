@@ -2,7 +2,7 @@ using Common.Extensions.NpOn.CommonDb.Connections;
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
 using Microsoft.Extensions.Logging;
 
-namespace Common.Infrastructures.NpOn.PostgresExtCm.Connections;
+namespace NpOn.Data.Postgres.Connections;
 
 public class PostgresConnectOption : NpOnDbConnectOption<PostgresDriver>
 {

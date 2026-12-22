@@ -1,7 +1,7 @@
 using MongoDB.Bson;
 using MongoDB.Driver;
 
-namespace Common.Infrastructures.NpOn.MongoDbExtCm.Bsons;
+namespace NpOn.Data.MongoDb.Bsons;
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Join descriptor  ($lookup)

@@ -13,26 +13,27 @@ using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 using Common.Extensions.NpOn.Saga;
 using Common.Extensions.NpOn.Saga.Reconciliation;
-using Common.Infrastructures.DbFactories.NpOn.CassandraFactory;
-using Common.Infrastructures.DbFactories.NpOn.ClickHouseFactory;
-using Common.Infrastructures.DbFactories.NpOn.DuckDbFactory;
-using Common.Infrastructures.DbFactories.NpOn.SqliteFactory.FactoryResults;
-using Common.Infrastructures.DbFactories.NpOn.MongoDbFactory;
-using Common.Infrastructures.DbFactories.NpOn.MongoDbFactory.FactoryResults;
-using Common.Infrastructures.DbFactories.NpOn.MySqlFactory;
-using Common.Infrastructures.DbFactories.NpOn.PostgresDbFactory;
-using Common.Infrastructures.NpOn.CassandraExtCm.Connections;
-using Common.Infrastructures.NpOn.MongoDbExtCm.Connections;
-using Common.Infrastructures.NpOn.SqliteExtCm.Connections;
 using MongoDB.Bson;
 using MongoDB.Driver;
 using MySqlConnector;
 using Npgsql;
-using NpOn.Core.Tests.Infrastructure;
 using Xunit;
 using Xunit.Abstractions;
+using Common.Extensions.NpOn.Saga.Ports;
+using NpOn.Core.Infras.Tests.Infrastructure;
+using NpOn.Data.Cassandra;
+using NpOn.Data.Cassandra.Connections;
+using NpOn.Data.ClickHouse;
+using NpOn.Data.DuckDb;
+using NpOn.Data.MongoDb;
+using NpOn.Data.MongoDb.Connections;
+using NpOn.Data.MongoDb.FactoryResults;
+using NpOn.Data.MySql;
+using NpOn.Data.Postgres;
+using NpOn.Data.Sqlite.Connections;
+using NpOn.Data.Sqlite.FactoryResults;
 
-namespace NpOn.Core.Tests;
+namespace NpOn.Core.Infras.Tests;
 
 [Collection("PostgresAndRabbitMqSagaSerial")]
 public sealed class MultiEngineSagaLiveIntegrationTests(ITestOutputHelper output)
@@ -223,7 +224,7 @@ public sealed class MultiEngineSagaLiveIntegrationTests(ITestOutputHelper output
         const string coll = "saga_m3_live_entity";
         var mongo = new MongoDbFactoryWrapper(MongoConnStr, LiveTestEndpoints.MongoDatabase, coll, isUseCaching: false);
         await mongo.ExecuteAsync(
-            Common.Infrastructures.NpOn.MongoDbExtCm.Bsons.MongoDbCommand.ForDeleteMany(new MongoDB.Bson.BsonDocument()).WithCollection(coll));
+            NpOn.Data.MongoDb.Bsons.MongoDbCommand.ForDeleteMany(new MongoDB.Bson.BsonDocument()).WithCollection(coll));
 
         var id1 = Guid.NewGuid();
         var ent = new M3LiveParityEntity { Id = id1, VersionId = 1, Balance = 1000, Nickname = "MongoUser" };
@@ -450,7 +451,7 @@ public sealed class MultiEngineSagaLiveIntegrationTests(ITestOutputHelper output
         await duck.ExecuteAsync($"CREATE TABLE {tableName} (id UUID PRIMARY KEY, version_id BIGINT NOT NULL);", []);
         await sqlite.ExecuteAsync($"CREATE TABLE {tableName} (id TEXT PRIMARY KEY, version_id INTEGER NOT NULL);", []);
         await mongo.ExecuteAsync(
-            Common.Infrastructures.NpOn.MongoDbExtCm.Bsons.MongoDbCommand.ForDeleteMany(new MongoDB.Bson.BsonDocument()).WithCollection(tableName));
+            NpOn.Data.MongoDb.Bsons.MongoDbCommand.ForDeleteMany(new MongoDB.Bson.BsonDocument()).WithCollection(tableName));
 
         // Populate 10 active keys at v=3 across all 7 engines (plus stale v=1, v=2 parts + 2 deleted tombstones in ClickHouse)
         var ids = Enumerable.Range(0, 10).Select(_ => Guid.NewGuid()).ToArray();
@@ -467,7 +468,7 @@ public sealed class MultiEngineSagaLiveIntegrationTests(ITestOutputHelper output
                 await sqlite.ExecuteAsync($"INSERT INTO {tableName} (id, version_id) VALUES (@id, 3);", [new NpOnDbCommandParam("id", id.ToString("D"))]);
                 await scylla.ExecuteAsync($"INSERT INTO {tableName} (id, version_id) VALUES (?, ?);", [new NpOnDbCommandParam("id", id), new NpOnDbCommandParam("v", 3L)]);
                 await mongo.ExecuteAsync(
-                    Common.Infrastructures.NpOn.MongoDbExtCm.Bsons.MongoDbCommand.ForInsertOne(
+                    NpOn.Data.MongoDb.Bsons.MongoDbCommand.ForInsertOne(
                         new MongoDB.Bson.BsonDocument
                         {
                             { "_id", new MongoDB.Bson.BsonBinaryData(id, MongoDB.Bson.GuidRepresentation.Standard) },
@@ -586,7 +587,7 @@ public sealed class MultiEngineSagaLiveIntegrationTests(ITestOutputHelper output
         const string coll = "saga_m3_mongo_ignore";
         var mongo = new MongoDbFactoryWrapper(MongoConnStr, LiveTestEndpoints.MongoDatabase, coll, isUseCaching: false);
         await mongo.ExecuteAsync(
-            Common.Infrastructures.NpOn.MongoDbExtCm.Bsons.MongoDbCommand.ForDeleteMany(new MongoDB.Bson.BsonDocument()).WithCollection(coll));
+            NpOn.Data.MongoDb.Bsons.MongoDbCommand.ForDeleteMany(new MongoDB.Bson.BsonDocument()).WithCollection(coll));
 
         var id1 = Guid.NewGuid();
         var id2 = Guid.NewGuid();
@@ -909,7 +910,7 @@ public sealed class MultiEngineSagaLiveIntegrationTests(ITestOutputHelper output
         const string coll = "saga_m3_mongo_midflight_race";
         var racer = new MongoDbFactoryWrapper(MongoConnStr, LiveTestEndpoints.MongoDatabase, coll, isUseCaching: false);
         await racer.ExecuteAsync(
-            Common.Infrastructures.NpOn.MongoDbExtCm.Bsons.MongoDbCommand
+            NpOn.Data.MongoDb.Bsons.MongoDbCommand
                 .ForDeleteMany(new BsonDocument())
                 .WithCollection(coll));
 
@@ -1135,8 +1136,8 @@ public sealed class MultiEngineSagaLiveIntegrationTests(ITestOutputHelper output
         Assert.Equal("abc_text", ((INpOnTableWrapper)r2!).RawData![0][1]?.ToString());
 
         // 2. Live Postgres QueryAsync<T> (StreamReaderCache)
-        await using var drv = new Common.Infrastructures.NpOn.PostgresExtCm.Connections.PostgresDriver(
-            new Common.Infrastructures.NpOn.PostgresExtCm.Connections.PostgresConnectOption().SetConnectionString(PostgresConnStr));
+        await using var drv = new NpOn.Data.Postgres.Connections.PostgresDriver(
+            new NpOn.Data.Postgres.Connections.PostgresConnectOption().SetConnectionString(PostgresConnStr));
         await drv.ConnectAsync(CancellationToken.None);
         var s1 = await drv.QueryAsync<StreamDynamicValModel>(new NpOnDbCommand(EDb.Postgres, "SELECT 1::int4 AS val;"));
         var s2 = await drv.QueryAsync<StreamDynamicValModel>(new NpOnDbCommand(EDb.Postgres, "SELECT 9999999999::int8 AS val;"));
@@ -1255,7 +1256,7 @@ public sealed class MultiEngineSagaLiveIntegrationTests(ITestOutputHelper output
         const string mongoColl = "saga_m3_mongo_ignore";
         var mongo = new MongoDbFactoryWrapper(MongoConnStr, LiveTestEndpoints.MongoDatabase, mongoColl, isUseCaching: false);
         await mongo.ExecuteAsync(
-            Common.Infrastructures.NpOn.MongoDbExtCm.Bsons.MongoDbCommand.ForDeleteMany(new BsonDocument()).WithCollection(mongoColl));
+            NpOn.Data.MongoDb.Bsons.MongoDbCommand.ForDeleteMany(new BsonDocument()).WithCollection(mongoColl));
 
         var mId = Guid.NewGuid();
         var mInit = new MongoIgnoreEntity { Id = mId, VersionId = 1, Balance = 100, PhoneNumber = "0905556666", SecretNote = "m1" };
@@ -1270,7 +1271,7 @@ public sealed class MultiEngineSagaLiveIntegrationTests(ITestOutputHelper output
         Assert.Empty(mUpd.MergeOutcomes[0].Deltas);
         Assert.Equal(2L, await mongo.ReadVersionAsync(mongoColl, "id", mId, "version_id"));
         using (var mCheck = await mongo.ExecuteAsync(
-            Common.Infrastructures.NpOn.MongoDbExtCm.Bsons.MongoDbCommand
+            NpOn.Data.MongoDb.Bsons.MongoDbCommand
                 .ForFindOne(new BsonDocument("_id", new BsonBinaryData(mId, GuidRepresentation.Standard)))
                 .WithCollection(mongoColl)))
         {
@@ -1281,7 +1282,7 @@ public sealed class MultiEngineSagaLiveIntegrationTests(ITestOutputHelper output
         const string enumColl = "saga_t5_mongo_enum";
         var mongoEnum = new MongoDbFactoryWrapper(MongoConnStr, LiveTestEndpoints.MongoDatabase, enumColl, isUseCaching: false);
         await mongoEnum.ExecuteAsync(
-            Common.Infrastructures.NpOn.MongoDbExtCm.Bsons.MongoDbCommand.ForDeleteMany(new BsonDocument()).WithCollection(enumColl));
+            NpOn.Data.MongoDb.Bsons.MongoDbCommand.ForDeleteMany(new BsonDocument()).WithCollection(enumColl));
         var enumEnt = new MongoUlongEnumEntity { Id = Guid.NewGuid(), VersionId = 1, Role = ELiveMongoUlongRole.HighPrivilege };
         var enumRes = await mongoEnum.WithSaga().WithoutOutbox().MergeWithDeltaAudit([enumEnt]).CommitOrThrowAsync();
         Assert.Equal(1, enumRes.InsertedCount);

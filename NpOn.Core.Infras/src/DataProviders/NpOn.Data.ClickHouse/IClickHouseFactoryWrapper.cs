@@ -2,7 +2,7 @@ using Common.Extensions.NpOn.BaseDbFactory.Generics;
 using Common.Extensions.NpOn.CommonBaseDomain;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 
-namespace Common.Infrastructures.DbFactories.NpOn.ClickHouseFactory;
+namespace NpOn.Data.ClickHouse;
 
 public interface IClickHouseFactoryWrapper : IBulkCapableFactoryWrapper
 {

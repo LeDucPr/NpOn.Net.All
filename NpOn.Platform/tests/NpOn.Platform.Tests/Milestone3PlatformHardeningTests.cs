@@ -45,6 +45,7 @@ using NpOn.Security.Jwt.Options;
 using NpOn.Security.Jwt.Services;
 using ProtoBuf.Grpc.Client;
 using ProtoBuf.Grpc.Server;
+using NpOn.Hosting.AspNetCore.Health;
 
 namespace NpOn.Platform.Tests;
 

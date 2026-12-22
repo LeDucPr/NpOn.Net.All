@@ -1,6 +1,6 @@
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
 
-namespace Common.Applications.ApplicationsExtensions.NpOn.RedisAppExtUse;
+namespace NpOn.Data.Redis;
 
 /// <summary>
 /// Configuration options for registering Redis UDAL services.

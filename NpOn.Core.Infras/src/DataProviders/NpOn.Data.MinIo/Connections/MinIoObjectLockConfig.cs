@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace Common.Infrastructures.NpOn.MinIoExtCm.Connections;
+namespace NpOn.Data.MinIo.Connections;
 
 public enum EMinIoRetentionMode : byte
 {

@@ -5,7 +5,7 @@ using System.Reflection.Emit;
 using Common.Extensions.NpOn.CommonDb.Results;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 
-namespace Common.Infrastructures.NpOn.MssqlExtCm.Results;
+namespace NpOn.Data.Mssql.Results;
 
 public static class MssqlMappingExtensions
 {

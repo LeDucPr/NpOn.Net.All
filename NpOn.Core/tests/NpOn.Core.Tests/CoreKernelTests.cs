@@ -6,11 +6,11 @@ using Common.Extensions.NpOn.CommonBaseDomain;
 using Common.Extensions.NpOn.CommonEnums;
 using Common.Extensions.NpOn.CommonEnums.AppConfigEnums;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
-using Common.Extensions.NpOn.CommonGrpcContract;
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
 using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.HandleFlow;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
+using Common.Extensions.NpOn.Messaging;
 
 namespace NpOn.Core.Tests;
 
@@ -114,7 +114,7 @@ public class CoreKernelTests
             typeof(INpOnWrapperResult).Assembly,
             typeof(INpOnDbFactoryRegistry).Assembly,
             typeof(Common.Extensions.NpOn.Messaging.IMessagingProducer).Assembly,
-            typeof(Common.Extensions.NpOn.Saga.ISagaOutboxStore).Assembly
+            typeof(Common.Extensions.NpOn.Saga.Ports.ISagaOutboxStore).Assembly
         ];
 
         string[] forbiddenPrefixes = ["Microsoft.AspNetCore", "Npgsql", "StackExchange.Redis", "Confluent.Kafka", "RabbitMQ.Client"];

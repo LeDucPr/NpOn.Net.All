@@ -1,6 +1,6 @@
 using Common.Extensions.NpOn.BaseDbFactory.Generics;
 
-namespace Common.Infrastructures.DbFactories.NpOn.MssqlFactory;
+namespace NpOn.Data.Mssql;
 
 public interface IMssqlFactoryWrapper : IBulkCapableFactoryWrapper
 {

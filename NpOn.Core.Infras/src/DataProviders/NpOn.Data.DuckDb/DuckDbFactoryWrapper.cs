@@ -12,12 +12,12 @@ using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.ICommonDb.Connections;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
-using Common.Infrastructures.DbFactories.NpOn.DuckDbFactory.FactoryResults;
-using Common.Infrastructures.NpOn.DuckDbExtCm.Connections;
-using Common.Infrastructures.NpOn.DuckDbExtCm.Results;
 using DuckDB.NET.Data;
+using NpOn.Data.DuckDb.Connections;
+using NpOn.Data.DuckDb.FactoryResults;
+using NpOn.Data.DuckDb.Results;
 
-namespace Common.Infrastructures.DbFactories.NpOn.DuckDbFactory;
+namespace NpOn.Data.DuckDb;
 
 public class DuckDbFactoryWrapper : BaseDbFactoryWrapper, IDuckDbFactoryWrapper, IActionGenerator, ISagaMergeCapableWrapper
 {

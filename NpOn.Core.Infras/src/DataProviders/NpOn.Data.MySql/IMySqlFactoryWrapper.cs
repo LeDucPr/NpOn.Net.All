@@ -1,6 +1,6 @@
 ﻿using Common.Extensions.NpOn.BaseDbFactory.Generics;
 
-namespace Common.Infrastructures.DbFactories.NpOn.MySqlFactory;
+namespace NpOn.Data.MySql;
 
 public interface IMySqlFactoryWrapper : IBulkCapableFactoryWrapper
 {

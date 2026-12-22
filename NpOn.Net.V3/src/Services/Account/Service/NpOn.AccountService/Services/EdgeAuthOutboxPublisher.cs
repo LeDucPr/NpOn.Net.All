@@ -7,6 +7,7 @@ using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Events;
 using MicroServices.Account.Definitions.NpOn.ShareAccountConstant;
 using NpOn.Security.Jwt;
 using RabbitMQ.Client;
+using Common.Extensions.NpOn.Saga.Ports;
 
 namespace MicroServices.Account.Service.NpOn.AccountService.Services;
 

@@ -9,11 +9,11 @@ using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
-using Common.Infrastructures.NpOn.PostgresExtCm.Results;
 using Npgsql;
 using NpgsqlTypes;
+using NpOn.Data.Postgres.Results;
 
-namespace Common.Infrastructures.DbFactories.NpOn.PostgresDbFactory;
+namespace NpOn.Data.Postgres;
 
 /// <summary>
 /// Shared PG-wire Saga/OCC/MERGE execution helpers used by both <see cref="PostgresFactoryWrapper"/>

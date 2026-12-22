@@ -4,7 +4,7 @@ using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using Common.Extensions.NpOn.Saga.Reconciliation;
-using Common.Infrastructures.DbFactories.NpOn.ClickHouseFactory;
+using NpOn.Data.ClickHouse;
 
 namespace Common.Extensions.NpOn.Saga;
 

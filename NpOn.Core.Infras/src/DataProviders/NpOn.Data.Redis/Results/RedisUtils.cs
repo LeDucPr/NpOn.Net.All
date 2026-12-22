@@ -2,7 +2,7 @@
 using System.Text.Json;
 using StackExchange.Redis;
 
-namespace Common.Infrastructures.NpOn.RedisExtCm.Results;
+namespace NpOn.Data.Redis.Results;
 
 /// <summary>
 /// Provides utility and extension methods for working with Redis data types.

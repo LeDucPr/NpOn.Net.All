@@ -1,7 +1,7 @@
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 
-namespace NpOn.Core.Tests;
+namespace NpOn.Core.Infras.Tests.Infrastructure;
 
 public class MockRowWrapper : INpOnRowWrapper
 {

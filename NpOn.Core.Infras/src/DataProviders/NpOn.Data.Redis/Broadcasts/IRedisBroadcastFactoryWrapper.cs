@@ -3,7 +3,7 @@ using Common.Extensions.NpOn.BaseDbFactory.FactoryResults;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 
-namespace Common.Infrastructures.DbFactories.NpOn.RedisFactory.Broadcasts;
+namespace NpOn.Data.Redis.Broadcasts;
 
 public  interface IRedisBroadcastFactoryWrapper : IBaseBroadcastFactoryWrapper
 {

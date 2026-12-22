@@ -3,7 +3,7 @@ using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
 using Microsoft.Extensions.Logging;
 
-namespace Common.Infrastructures.NpOn.CassandraExtCm.Connections;
+namespace NpOn.Data.Cassandra.Connections;
 
 public class CassandraConnectOption : NpOnDbConnectOption<CassandraDriver>
 {

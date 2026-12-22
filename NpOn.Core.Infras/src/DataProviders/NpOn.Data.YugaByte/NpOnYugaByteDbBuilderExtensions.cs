@@ -1,7 +1,6 @@
-using Common.Applications.ApplicationsExtensions.NpOn.YugaByteAppExtUse;
 using Common.Extensions.NpOn.BaseDbFactory.Generics;
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
-using Common.Infrastructures.DbFactories.NpOn.YugaByteFactory;
+using NpOn.Data.YugaByte;
 
 namespace Microsoft.Extensions.DependencyInjection;
 

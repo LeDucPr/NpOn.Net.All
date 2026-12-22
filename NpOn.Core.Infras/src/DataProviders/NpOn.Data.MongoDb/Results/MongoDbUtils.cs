@@ -1,7 +1,7 @@
 ﻿using System.Data;
 using MongoDB.Bson;
 
-namespace Common.Infrastructures.NpOn.MongoDbExtCm.Results;
+namespace NpOn.Data.MongoDb.Results;
 
 public static class MongoDbUtils
 {

@@ -2,7 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using Common.Extensions.NpOn.CommonDb.Connections;
 using Microsoft.Extensions.Logging;
 
-namespace Common.Infrastructures.NpOn.SqliteExtCm.Connections;
+namespace NpOn.Data.Sqlite.Connections;
 
 public enum ESqliteJournalMode : byte
 {

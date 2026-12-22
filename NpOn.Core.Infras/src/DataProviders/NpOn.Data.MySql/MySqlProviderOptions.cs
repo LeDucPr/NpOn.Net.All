@@ -1,6 +1,6 @@
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
 
-namespace Common.Applications.ApplicationsExtensions.NpOn.MySqlAppExtUse;
+namespace NpOn.Data.MySql;
 
 /// <summary>
 /// Configuration options for registering MySQL UDAL services.

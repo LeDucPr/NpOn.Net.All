@@ -11,10 +11,10 @@ using Common.Extensions.NpOn.ICommonDb.Connections;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 using Common.Extensions.NpOn.ICommonDb.Transactions;
-using Common.Infrastructures.NpOn.MssqlExtCm.Results;
 using Microsoft.Data.SqlClient;
+using NpOn.Data.Mssql.Results;
 
-namespace Common.Infrastructures.NpOn.MssqlExtCm.Connections;
+namespace NpOn.Data.Mssql.Connections;
 
 public class MssqlDriver : NpOnDbDriver
 {

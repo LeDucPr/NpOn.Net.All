@@ -4,9 +4,9 @@ using Common.Extensions.NpOn.CommonDb.DbCommands;
 using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
-using Common.Infrastructures.NpOn.DuckDbExtCm.Results;
+using NpOn.Data.DuckDb.Results;
 
-namespace Common.Infrastructures.DbFactories.NpOn.DuckDbFactory;
+namespace NpOn.Data.DuckDb;
 
 public static class TableDuckDbExtensions
 {

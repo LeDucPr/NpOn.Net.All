@@ -2,9 +2,9 @@
 using Common.Extensions.NpOn.BaseDbFactory.Generics;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
-using Common.Infrastructures.NpOn.RedisExtCm.Results;
+using NpOn.Data.Redis.Results;
 
-namespace Common.Infrastructures.DbFactories.NpOn.RedisFactory;
+namespace NpOn.Data.Redis;
 
 /// <summary>
 /// High-level Redis UDAL factory wrapper contract.

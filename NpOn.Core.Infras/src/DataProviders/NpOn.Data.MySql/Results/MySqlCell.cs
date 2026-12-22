@@ -5,7 +5,7 @@ using Common.Extensions.NpOn.CommonInternalCache.ObjectCachings;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 using MySqlConnector;
 
-namespace Common.Infrastructures.NpOn.MySqlExtCm.Results;
+namespace NpOn.Data.MySql.Results;
 
 public class MySqlCell<T> : NpOnCell<T>
 {

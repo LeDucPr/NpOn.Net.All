@@ -1,5 +1,4 @@
 using System.Data;
-using Common.Applications.ApplicationsExtensions.NpOn.PostgresAppExtUse;
 using Common.Extensions.NpOn.BaseDbFactory.FactoryResults;
 using Common.Extensions.NpOn.BaseDbFactory.Generics;
 using Common.Extensions.NpOn.BaseDbFactory.ReadReplicas;
@@ -12,17 +11,17 @@ using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.ICommonDb.Connections;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
-using Common.Infrastructures.DbFactories.NpOn.PostgresDbFactory;
-using Common.Infrastructures.NpOn.ElasticSearchExtCm.Commands;
-using Common.Infrastructures.NpOn.MongoDbExtCm.Bsons;
-using Common.Infrastructures.NpOn.PostgresExtCm.Connections;
-using Common.Infrastructures.NpOn.RedisExtCm.Commands;
 using Microsoft.Extensions.DependencyInjection;
 using MongoDB.Bson;
 using StackExchange.Redis;
 using Xunit;
+using NpOn.Data.ElasticSearch.Commands;
+using NpOn.Data.MongoDb.Bsons;
+using NpOn.Data.Postgres;
+using NpOn.Data.Postgres.Connections;
+using NpOn.Data.Redis.Commands;
 
-namespace NpOn.Core.Tests;
+namespace NpOn.Core.Infras.Tests;
 
 public sealed class ReadReplicaRoutingTests
 {

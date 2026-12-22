@@ -22,6 +22,7 @@ using NpOn.Security.Grpc;
 using NpOn.Security.Jwt;
 using NpOn.Security.Jwt.Middlewares;
 using ProtoBuf.Grpc.Server;
+using NpOn.Hosting.AspNetCore.Health;
 
 namespace Controllers.NpOn.SSO;
 

@@ -2,10 +2,10 @@ using Common.Extensions.NpOn.BaseDbFactory.FactoryResults;
 using Common.Extensions.NpOn.BaseDbFactory.Generics;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.ICommonDb.Connections;
-using Common.Infrastructures.DbFactories.NpOn.MySqlFactory.FactoryResults;
-using Common.Infrastructures.NpOn.MySqlExtCm.Connections;
+using NpOn.Data.MySql.Connections;
+using NpOn.Data.MySql.FactoryResults;
 
-namespace Common.Infrastructures.DbFactories.NpOn.MySqlFactory;
+namespace NpOn.Data.MySql;
 
 /// <summary>
 /// Registers MySQL driver and factory wrapper creation with <see cref="INpOnDbFactoryRegistry"/>.

@@ -15,12 +15,12 @@ using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.ICommonDb.Connections;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
-using Common.Infrastructures.DbFactories.NpOn.MssqlFactory.FactoryResults;
-using Common.Infrastructures.NpOn.MssqlExtCm.Connections;
-using Common.Infrastructures.NpOn.MssqlExtCm.Results;
 using Microsoft.Data.SqlClient;
+using NpOn.Data.Mssql.Connections;
+using NpOn.Data.Mssql.FactoryResults;
+using NpOn.Data.Mssql.Results;
 
-namespace Common.Infrastructures.DbFactories.NpOn.MssqlFactory;
+namespace NpOn.Data.Mssql;
 
 public class MssqlFactoryWrapper : BaseDbFactoryWrapper, IMssqlFactoryWrapper, IActionGenerator, ISagaMergeCapableWrapper
 {

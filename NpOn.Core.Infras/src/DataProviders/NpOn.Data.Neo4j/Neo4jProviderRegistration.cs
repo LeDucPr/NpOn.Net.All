@@ -2,10 +2,10 @@ using Common.Extensions.NpOn.BaseDbFactory.FactoryResults;
 using Common.Extensions.NpOn.BaseDbFactory.Generics;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.ICommonDb.Connections;
-using Common.Infrastructures.DbFactories.NpOn.Neo4jDbFactory.FactoryResults;
-using Common.Infrastructures.NpOn.Neo4JExtCm.Connections;
+using NpOn.Data.Neo4j.Connections;
+using NpOn.Data.Neo4j.FactoryResults;
 
-namespace Common.Infrastructures.DbFactories.NpOn.Neo4jDbFactory;
+namespace NpOn.Data.Neo4j;
 
 /// <summary>
 /// Registers Neo4j driver and factory wrapper creation with <see cref="INpOnDbFactoryRegistry"/>.

@@ -4,7 +4,7 @@ using System.Reflection.Emit;
 using Common.Extensions.NpOn.CommonInternalCache.ObjectCachings;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 
-namespace Common.Infrastructures.NpOn.SqliteExtCm.Results;
+namespace NpOn.Data.Sqlite.Results;
 
 public class SqliteCell<T> : NpOnCell<T>
 {

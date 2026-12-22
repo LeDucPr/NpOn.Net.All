@@ -1,6 +1,6 @@
 using Common.Extensions.NpOn.CommonDb.DbCommands;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
-using Common.Infrastructures.DbFactories.NpOn.ClickHouseFactory;
+using NpOn.Data.ClickHouse;
 
 namespace MicroServices.Tracker.Service.NpOn.TrackerService.Services;
 

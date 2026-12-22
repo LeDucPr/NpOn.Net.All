@@ -1,4 +1,4 @@
-namespace Common.Extensions.NpOn.Saga;
+namespace Common.Extensions.NpOn.Saga.Ports;
 
 /// <summary>
 /// Broker transport port used by <see cref="SagaOutboxRelayWorker"/> to declare topology,

@@ -3,9 +3,9 @@ using Common.Extensions.NpOn.CommonDb.Connections;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
 using Common.Extensions.NpOn.ICommonDb.Connections;
-using Common.Infrastructures.NpOn.PostgresExtCm.Connections;
+using NpOn.Data.Postgres.Connections;
 
-namespace Common.Infrastructures.DbFactories.NpOn.PostgresDbFactory.FactoryResults;
+namespace NpOn.Data.Postgres.FactoryResults;
 
 public class PostgresDriverFactory : BaseDbDriverFactory
 {

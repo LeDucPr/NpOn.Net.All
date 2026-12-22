@@ -2,9 +2,9 @@ using Common.Extensions.NpOn.BaseDbFactory.FactoryResults;
 using Common.Extensions.NpOn.BaseDbFactory.Generics;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.ICommonDb.Connections;
-using Common.Infrastructures.DbFactories.NpOn.SqliteFactory.FactoryResults;
+using NpOn.Data.Sqlite.FactoryResults;
 
-namespace Common.Infrastructures.DbFactories.NpOn.SqliteFactory;
+namespace NpOn.Data.Sqlite;
 
 /// <summary>
 /// Registers SQLite driver and factory wrapper creation with <see cref="INpOnDbFactoryRegistry"/>.

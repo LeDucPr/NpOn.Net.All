@@ -1,8 +1,8 @@
 using System.Text;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
-using Common.Infrastructures.NpOn.Neo4JExtCm.Results;
+using NpOn.Data.Neo4j.Results;
 
-namespace Common.Infrastructures.DbFactories.NpOn.Neo4jDbFactory;
+namespace NpOn.Data.Neo4j;
 
 public static class TableNeo4JExtensions
 {

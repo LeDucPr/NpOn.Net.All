@@ -1,12 +1,12 @@
 using System.Collections.Concurrent;
 using Common.Extensions.NpOn.CommonEnums;
-using Common.Extensions.NpOn.CommonGrpcContract;
 using Common.Extensions.NpOn.CommonMode;
 using Common.Infrastructures.NpOn.RabbitMqExtMs.Events;
 using Common.Infrastructures.NpOn.RabbitMqExtMs.Generics;
 using Microsoft.Extensions.Logging;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
+using Common.Extensions.NpOn.Messaging;
 
 namespace Common.Infrastructures.NpOn.RabbitMqExtMs.Receivers;
 

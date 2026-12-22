@@ -1,7 +1,6 @@
-using Common.Applications.ApplicationsExtensions.NpOn.DuckDbAppExtUse;
 using Common.Extensions.NpOn.BaseDbFactory.Generics;
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
-using Common.Infrastructures.DbFactories.NpOn.DuckDbFactory;
+using NpOn.Data.DuckDb;
 
 namespace Microsoft.Extensions.DependencyInjection;
 

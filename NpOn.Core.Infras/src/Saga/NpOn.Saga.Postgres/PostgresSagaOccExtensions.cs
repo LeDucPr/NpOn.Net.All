@@ -8,8 +8,10 @@ using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
-using Common.Infrastructures.DbFactories.NpOn.PostgresDbFactory;
 using NpgsqlTypes;
+using Common.Extensions.NpOn.Saga.Metadata;
+using Common.Extensions.NpOn.Saga.Ports;
+using NpOn.Data.Postgres;
 
 namespace Common.Extensions.NpOn.Saga;
 

@@ -6,7 +6,7 @@ using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 using Common.Extensions.NpOn.ICommonDb.DbResults.Extensions;
 
-namespace Common.Infrastructures.NpOn.ElasticSearchExtCm.Results;
+namespace NpOn.Data.ElasticSearch.Results;
 
 /// <summary>
 /// A container class to wrap the ElasticSearch response.

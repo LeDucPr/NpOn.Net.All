@@ -1,7 +1,7 @@
 using Common.Extensions.NpOn.CommonDb.Connections;
 using Microsoft.Extensions.Logging;
 
-namespace Common.Infrastructures.NpOn.RedisExtCm.Connections;
+namespace NpOn.Data.Redis.Connections;
 
 /// <summary>
 /// Defines connection options for Redis, inheriting from the common DbNpOnConnectOption.

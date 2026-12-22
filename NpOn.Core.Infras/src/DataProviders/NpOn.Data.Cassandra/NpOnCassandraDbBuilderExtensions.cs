@@ -1,7 +1,6 @@
-using Common.Applications.ApplicationsExtensions.NpOn.CassandraAppExtUse;
 using Common.Extensions.NpOn.BaseDbFactory.Generics;
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
-using Common.Infrastructures.DbFactories.NpOn.CassandraFactory;
+using NpOn.Data.Cassandra;
 
 namespace Microsoft.Extensions.DependencyInjection;
 

@@ -11,6 +11,7 @@ using NpOn.Observability.Tracker;
 using NpOn.Security.EdgeSync;
 using NpOn.Security.Grpc.Interceptors;
 using NpOn.Security.Jwt;
+using NpOn.Security.Jwt.Services;
 
 namespace NpOn.Platform.Tests;
 
@@ -73,6 +74,31 @@ public class PlatformTests
 
         string proto = AutoGenerateGrpcProtoExtensions.GenerateStandaloneProtoSchema(typeof(ISamplePlatformContract));
         Assert.Contains("syntax = \"proto3\";", proto);
+    }
+
+    [Fact]
+    public void Observability_MasksMedicalPiiPhi_AndKeepsOperationalFields()
+    {
+        string json = "{\"email\":\"a@b.vn\",\"phoneNumber\":\"0901234567\",\"fullName\":\"Nguyen Van A\",\"dob\":\"1990-01-01\",\"cccd\":\"012345678901\",\"patientId\":\"P-77\",\"diagnosis\":\"J45\",\"address\":\"1 Le Loi\",\"status\":\"OK\",\"traceId\":\"t-1\"}";
+        string masked = SensitiveDataMasker.MaskJson(json);
+        foreach (string secret in new[] { "a@b.vn", "0901234567", "Nguyen Van A", "1990-01-01", "012345678901", "P-77", "J45", "1 Le Loi" })
+            Assert.DoesNotContain(secret, masked);
+        Assert.Contains("\"status\":\"OK\"", masked);
+        Assert.Contains("t-1", masked);
+
+        string qs = SensitiveDataMasker.MaskQueryString("?patient_id=P-1&email=x@y.vn&operation=login");
+        Assert.DoesNotContain("P-1", qs);
+        Assert.DoesNotContain("x@y.vn", qs);
+        Assert.Contains("operation=login", qs);
+
+        string raw = SensitiveDataMasker.Mask("payload {\"national_id\":\"999\",\"diagnosis\":\"C50\"}");
+        Assert.DoesNotContain("999", raw);
+        Assert.DoesNotContain("C50", raw);
+
+        Assert.True(SensitiveDataMasker.IsSensitiveKey("Patient-Id"));
+        Assert.True(SensitiveDataMasker.IsSensitiveKey("dob"));
+        Assert.False(SensitiveDataMasker.IsSensitiveKey("status"));
+        Assert.False(SensitiveDataMasker.IsSensitiveKey("traceId"));
     }
 
     [Fact]

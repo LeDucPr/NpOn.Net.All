@@ -1,6 +1,6 @@
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
 
-namespace Common.Applications.ApplicationsExtensions.NpOn.CassandraAppExtUse;
+namespace NpOn.Data.Cassandra;
 
 /// <summary>
 /// Configuration options for registering Cassandra / ScyllaDB UDAL services.

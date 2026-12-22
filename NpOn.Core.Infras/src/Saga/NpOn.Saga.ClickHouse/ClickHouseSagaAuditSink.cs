@@ -1,7 +1,8 @@
 using Common.Extensions.NpOn.CommonEnums;
 using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
-using Common.Infrastructures.DbFactories.NpOn.ClickHouseFactory;
+using Common.Extensions.NpOn.Saga.Ports;
+using NpOn.Data.ClickHouse;
 
 namespace Common.Extensions.NpOn.Saga;
 

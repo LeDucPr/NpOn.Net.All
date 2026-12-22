@@ -12,12 +12,12 @@ using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.ICommonDb.Connections;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
-using Common.Infrastructures.DbFactories.NpOn.MySqlFactory.FactoryResults;
-using Common.Infrastructures.NpOn.MySqlExtCm.Connections;
-using Common.Infrastructures.NpOn.MySqlExtCm.Results;
 using MySqlConnector;
+using NpOn.Data.MySql.Connections;
+using NpOn.Data.MySql.FactoryResults;
+using NpOn.Data.MySql.Results;
 
-namespace Common.Infrastructures.DbFactories.NpOn.MySqlFactory;
+namespace NpOn.Data.MySql;
 
 public class MySqlFactoryWrapper : BaseDbFactoryWrapper, IMySqlFactoryWrapper, IActionGenerator, ISagaMergeCapableWrapper
 {

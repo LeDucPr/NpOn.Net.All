@@ -1,11 +1,11 @@
 using System.Text;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
-using Common.Infrastructures.NpOn.MinIoExtCm.Commands;
-using Common.Infrastructures.NpOn.MinIoExtCm.Connections;
-using Common.Infrastructures.NpOn.MinIoExtCm.Results;
 using Xunit;
+using NpOn.Data.MinIo.Commands;
+using NpOn.Data.MinIo.Connections;
+using NpOn.Data.MinIo.Results;
 
-namespace NpOn.Core.Tests;
+namespace NpOn.Core.Infras.Tests;
 
 public class MinIoDriverTests
 {

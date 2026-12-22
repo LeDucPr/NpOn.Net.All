@@ -1,4 +1,6 @@
-namespace Common.Extensions.NpOn.Saga;
+using Common.Extensions.NpOn.Saga.Ports;
+
+namespace Common.Extensions.NpOn.Saga.Inbox;
 
 /// <summary>
 /// Transport-neutral delivery metadata exposed to <see cref="SagaInboxConsumerDecorator{TEvent}"/>.

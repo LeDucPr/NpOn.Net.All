@@ -6,7 +6,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
-namespace Common.Applications.ApplicationsExtensions.NpOn.ZeroMqAppExtUse;
+namespace Common.Infrastructures.NpOn.ZeroMqExtCm.Extensions;
 
 /// <summary>
 /// Dependency injection extensions for multi-target ZeroMQ two-way clients and receiver handlers.

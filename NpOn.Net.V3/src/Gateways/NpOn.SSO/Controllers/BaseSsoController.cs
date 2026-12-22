@@ -3,8 +3,8 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Cors;
 using Microsoft.AspNetCore.Mvc;
-using NpOn.Security.Jwt.Controllers;
 using NpOn.Security.Jwt.Services;
+using NpOn.Hosting.AspNetCore.Controllers;
 
 namespace Controllers.NpOn.SSO.Controllers;
 

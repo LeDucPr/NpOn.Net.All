@@ -2,12 +2,12 @@ using System.Data;
 using System.Diagnostics;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.ICommonDb.DbResults.Extensions;
-using Common.Infrastructures.NpOn.Neo4JExtCm.Results;
 using Neo4j.Driver;
 using Xunit;
 using Xunit.Abstractions;
+using NpOn.Data.Neo4j.Results;
 
-namespace NpOn.Core.Tests;
+namespace NpOn.Core.Infras.Tests;
 
 public enum ENeo4JTestRelationKind
 {

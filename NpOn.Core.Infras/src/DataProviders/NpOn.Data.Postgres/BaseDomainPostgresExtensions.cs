@@ -4,11 +4,11 @@ using System.Text;
 using Common.Extensions.NpOn.CommonBaseDomain;
 using Common.Extensions.NpOn.CommonBaseDomain.Attributes;
 using Common.Extensions.NpOn.HandleFlow.Attributes;
-using Common.Infrastructures.NpOn.PostgresExtCm.Results;
 using Npgsql;
 using NpgsqlTypes;
+using NpOn.Data.Postgres.Results;
 
-namespace Common.Infrastructures.DbFactories.NpOn.PostgresDbFactory;
+namespace NpOn.Data.Postgres;
 
 public class DomainFieldMetadata
 {

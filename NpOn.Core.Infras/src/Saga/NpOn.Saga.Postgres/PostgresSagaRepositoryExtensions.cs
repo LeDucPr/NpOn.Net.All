@@ -1,7 +1,9 @@
 using Common.Extensions.NpOn.BaseDbFactory.Generics;
 using Common.Extensions.NpOn.CommonMode;
-using Common.Infrastructures.DbFactories.NpOn.PostgresDbFactory;
 using Microsoft.Extensions.Logging;
+using Common.Extensions.NpOn.Saga.Ports;
+using Common.Extensions.NpOn.Saga.Runtime;
+using NpOn.Data.Postgres;
 
 namespace Common.Extensions.NpOn.Saga;
 

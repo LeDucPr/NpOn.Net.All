@@ -7,6 +7,8 @@ using Common.Extensions.NpOn.CommonBaseDomain.Attributes;
 using Common.Extensions.NpOn.HandleFlow.Attributes;
 using Common.Extensions.NpOn.Saga;
 using Xunit.Abstractions;
+using Common.Extensions.NpOn.Saga.Metadata;
+using Common.Extensions.NpOn.Saga.Plugins;
 
 namespace NpOn.Core.Tests;
 

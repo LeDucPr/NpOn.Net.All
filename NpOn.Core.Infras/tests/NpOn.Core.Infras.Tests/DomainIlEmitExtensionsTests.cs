@@ -3,15 +3,16 @@ using Common.Extensions.NpOn.CommonBaseDomain;
 using Common.Extensions.NpOn.CommonBaseDomain.Attributes;
 using Common.Extensions.NpOn.HandleFlow.Attributes;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
-using Common.Infrastructures.DbFactories.NpOn.CassandraFactory;
-using Common.Infrastructures.DbFactories.NpOn.ClickHouseFactory;
-using Common.Infrastructures.DbFactories.NpOn.MssqlFactory;
-using Common.Infrastructures.DbFactories.NpOn.MySqlFactory;
-using Common.Infrastructures.DbFactories.NpOn.Neo4jDbFactory;
-using Common.Infrastructures.NpOn.MySqlExtCm.Results;
 using Xunit;
+using NpOn.Core.Infras.Tests.Infrastructure;
+using NpOn.Data.Cassandra;
+using NpOn.Data.ClickHouse;
+using NpOn.Data.Mssql;
+using NpOn.Data.MySql;
+using NpOn.Data.MySql.Results;
+using NpOn.Data.Neo4j;
 
-namespace NpOn.Core.Tests;
+namespace NpOn.Core.Infras.Tests;
 
 public enum EIlTestState : short
 {

@@ -3,7 +3,7 @@ using Common.Extensions.NpOn.CommonDb.DbCommands;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
 
-namespace Common.Infrastructures.NpOn.CassandraExtCm.Cql;
+namespace NpOn.Data.Cassandra.Cql;
 
 public class CassandraCommand : NpOnDbCommand
 {

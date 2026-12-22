@@ -8,7 +8,7 @@ using MQTTnet.Formatter;
 using Xunit;
 using NpOnMqttTopicValidator = Common.Infrastructures.NpOn.MqttExtCm.Results.MqttTopicValidator;
 
-namespace NpOn.Core.Tests;
+namespace NpOn.Core.Infras.Tests;
 
 public class MqttDriverTests
 {

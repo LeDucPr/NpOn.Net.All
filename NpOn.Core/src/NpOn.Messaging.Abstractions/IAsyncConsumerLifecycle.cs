@@ -1,4 +1,4 @@
-namespace Common.Extensions.NpOn.CommonGrpcContract;
+namespace Common.Extensions.NpOn.Messaging;
 
 /// <summary>
 /// Lifecycle contract for asynchronous message broker consumers managed by hosted services.

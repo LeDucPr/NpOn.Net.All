@@ -34,6 +34,7 @@ using NpOn.Security.Jwt.Options;
 using NpOn.Security.Jwt.Services;
 using ProtoBuf;
 using ProtoBuf.Meta;
+using NpOn.Hosting.AspNetCore.Health;
 using AccountHostingApp = MicroServices.Account.Service.NpOn.AccountService.Services.HostingApp;
 using TrackerHostingApp = MicroServices.Tracker.Service.NpOn.TrackerService.Services.HostingApp;
 

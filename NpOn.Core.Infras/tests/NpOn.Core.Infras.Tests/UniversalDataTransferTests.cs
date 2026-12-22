@@ -16,14 +16,14 @@ using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 using Common.Extensions.NpOn.HandleFlow;
 using Common.Extensions.NpOn.ICommonDb.Transfers;
-using Common.Infrastructures.DbFactories.NpOn.PostgresDbFactory;
-using Common.Infrastructures.NpOn.DuckDbExtCm.Connections;
-using Common.Infrastructures.NpOn.SqliteExtCm.Connections;
-using NpOn.Core.Tests.Infrastructure;
 using Xunit;
 using Xunit.Abstractions;
+using NpOn.Core.Infras.Tests.Infrastructure;
+using NpOn.Data.DuckDb.Connections;
+using NpOn.Data.Postgres;
+using NpOn.Data.Sqlite.Connections;
 
-namespace NpOn.Core.Tests;
+namespace NpOn.Core.Infras.Tests;
 
 #region Transfer Verification ReadModels
 

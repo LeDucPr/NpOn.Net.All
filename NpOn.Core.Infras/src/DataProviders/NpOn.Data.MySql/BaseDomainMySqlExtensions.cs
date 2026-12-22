@@ -1,9 +1,9 @@
 ﻿using System.Text;
 using Common.Extensions.NpOn.CommonBaseDomain;
-using Common.Infrastructures.NpOn.MySqlExtCm.Results;
 using MySqlConnector;
+using NpOn.Data.MySql.Results;
 
-namespace Common.Infrastructures.DbFactories.NpOn.MySqlFactory;
+namespace NpOn.Data.MySql;
 
 public static class BaseDomainExtensions
 {

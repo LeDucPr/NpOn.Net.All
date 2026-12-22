@@ -2,10 +2,10 @@ using Common.Extensions.NpOn.BaseDbFactory.FactoryResults;
 using Common.Extensions.NpOn.BaseDbFactory.Generics;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.ICommonDb.Connections;
-using Common.Infrastructures.DbFactories.NpOn.YugaByteFactory.FactoryResults;
-using Common.Infrastructures.NpOn.YugaByteExtCm.Connections;
+using NpOn.Data.YugaByte.Connections;
+using NpOn.Data.YugaByte.FactoryResults;
 
-namespace Common.Infrastructures.DbFactories.NpOn.YugaByteFactory;
+namespace NpOn.Data.YugaByte;
 
 /// <summary>
 /// Registers YugaByteDB (YSQL) driver and factory wrapper creation with <see cref="INpOnDbFactoryRegistry"/>.

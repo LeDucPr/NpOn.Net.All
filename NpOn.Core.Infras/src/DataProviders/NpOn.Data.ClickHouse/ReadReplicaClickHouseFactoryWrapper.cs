@@ -4,7 +4,7 @@ using Common.Extensions.NpOn.CommonDb.DbCommands;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 
-namespace Common.Infrastructures.DbFactories.NpOn.ClickHouseFactory;
+namespace NpOn.Data.ClickHouse;
 
 /// <summary>
 /// Opt-in Decorator wrapping a Primary <see cref="IClickHouseFactoryWrapper"/> with Read-Replica routing.

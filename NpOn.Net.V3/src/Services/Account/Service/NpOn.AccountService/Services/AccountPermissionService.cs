@@ -1,6 +1,5 @@
 using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.Saga;
-using Common.Infrastructures.DbFactories.NpOn.PostgresDbFactory;
 using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Events;
 using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Queries;
 using MicroServices.Account.Contracts.NpOn.AccountServiceDomain.Domains;
@@ -13,6 +12,9 @@ using Microsoft.Extensions.Logging;
 using NpOn.Grpc.Contracts;
 using NpOn.Hosting.AspNetCore.Services;
 using NpOn.Security.Jwt.Attributes;
+using Common.Extensions.NpOn.Saga.Ports;
+using Common.Extensions.NpOn.Saga.Runtime;
+using NpOn.Data.Postgres;
 using AccountDomain = MicroServices.Account.Contracts.NpOn.AccountServiceDomain.Domains.Account;
 
 namespace MicroServices.Account.Service.NpOn.AccountService.Services;

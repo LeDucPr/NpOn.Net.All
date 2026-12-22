@@ -10,7 +10,6 @@ using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 using Common.Extensions.NpOn.Saga;
-using Common.Infrastructures.DbFactories.NpOn.PostgresDbFactory;
 using Controllers.NpOn.SSO.Controllers;
 using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands;
 using MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Events;
@@ -38,6 +37,9 @@ using NpOn.Security.Jwt;
 using NpOn.Security.Jwt.Attributes;
 using NpOn.Security.Jwt.Options;
 using NpOn.Security.Jwt.Services;
+using Common.Extensions.NpOn.Saga.Ports;
+using Common.Extensions.NpOn.Saga.Runtime;
+using NpOn.Data.Postgres;
 using AccountHostingApp = MicroServices.Account.Service.NpOn.AccountService.Services.HostingApp;
 
 namespace NpOn.Integration.Tests;
@@ -1133,7 +1135,7 @@ public sealed class M4SecurityAndCatalogSyncTests
             Task.FromResult<List<AccountGroupRModel>?>([]);
     }
 
-    private sealed class ColdStartTestRedisFactoryWrapper : Common.Infrastructures.DbFactories.NpOn.RedisFactory.IRedisFactoryWrapper
+    private sealed class ColdStartTestRedisFactoryWrapper : NpOn.Data.Redis.IRedisFactoryWrapper
     {
         private readonly ConcurrentDictionary<string, string> _store = new(StringComparer.Ordinal);
         private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, string>> _hashes = new(StringComparer.Ordinal);
@@ -1162,35 +1164,35 @@ public sealed class M4SecurityAndCatalogSyncTests
             _store.TryRemove(key, out _);
             return Task.FromResult<INpOnWrapperResult?>(Ok());
         }
-        public Task<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?> Get(string key)
+        public Task<NpOn.Data.Redis.Results.RedisValueWrapper?> Get(string key)
         {
             StackExchange.Redis.RedisValue val = _store.TryGetValue(key, out string? v) ? (StackExchange.Redis.RedisValue)v : StackExchange.Redis.RedisValue.Null;
-            return Task.FromResult<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?>(new(new(val)));
+            return Task.FromResult<NpOn.Data.Redis.Results.RedisValueWrapper?>(new(new(val)));
         }
-        public Task<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?> Set(string key, string value, TimeSpan? expiry = null)
+        public Task<NpOn.Data.Redis.Results.RedisValueWrapper?> Set(string key, string value, TimeSpan? expiry = null)
         {
             _store[key] = value;
-            return Task.FromResult<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?>(new(new((StackExchange.Redis.RedisValue)value)));
+            return Task.FromResult<NpOn.Data.Redis.Results.RedisValueWrapper?>(new(new((StackExchange.Redis.RedisValue)value)));
         }
-        public Task<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?> Delete(string key) => Task.FromResult<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?>(new(new((StackExchange.Redis.RedisValue)"1")));
+        public Task<NpOn.Data.Redis.Results.RedisValueWrapper?> Delete(string key) => Task.FromResult<NpOn.Data.Redis.Results.RedisValueWrapper?>(new(new((StackExchange.Redis.RedisValue)"1")));
         public Task<INpOnWrapperResult?> GetManyAsBaseResult(params string[] keys) => Task.FromResult<INpOnWrapperResult?>(Ok());
         public Task<INpOnWrapperResult?> SetManyAsBaseResult(Dictionary<string, string> keyValues, TimeSpan? expiry = null) => Task.FromResult<INpOnWrapperResult?>(Ok());
         public Task<INpOnWrapperResult?> DeleteManyAsBaseResult(params string[] keys) => Task.FromResult<INpOnWrapperResult?>(Ok());
-        public Task<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?> GetMany(params string[] keys) => Task.FromResult<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?>(null);
-        public Task<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?> SetMany(Dictionary<string, string> keyValues, TimeSpan? expiry = null) => Task.FromResult<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?>(null);
-        public Task<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?> DeleteMany(params string[] keys) => Task.FromResult<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?>(null);
-        public Task<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?> CustomizeString(string commandText) => Task.FromResult<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?>(null);
-        public Task<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?> CustomizeCommand(INpOnDbCommand command) => Task.FromResult<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?>(null);
+        public Task<NpOn.Data.Redis.Results.RedisValueWrapper?> GetMany(params string[] keys) => Task.FromResult<NpOn.Data.Redis.Results.RedisValueWrapper?>(null);
+        public Task<NpOn.Data.Redis.Results.RedisValueWrapper?> SetMany(Dictionary<string, string> keyValues, TimeSpan? expiry = null) => Task.FromResult<NpOn.Data.Redis.Results.RedisValueWrapper?>(null);
+        public Task<NpOn.Data.Redis.Results.RedisValueWrapper?> DeleteMany(params string[] keys) => Task.FromResult<NpOn.Data.Redis.Results.RedisValueWrapper?>(null);
+        public Task<NpOn.Data.Redis.Results.RedisValueWrapper?> CustomizeString(string commandText) => Task.FromResult<NpOn.Data.Redis.Results.RedisValueWrapper?>(null);
+        public Task<NpOn.Data.Redis.Results.RedisValueWrapper?> CustomizeCommand(INpOnDbCommand command) => Task.FromResult<NpOn.Data.Redis.Results.RedisValueWrapper?>(null);
         public Task<INpOnWrapperResult?> CustomizeStringAsBaseResult(string commandText) => Task.FromResult<INpOnWrapperResult?>(Ok());
         public Task<INpOnWrapperResult?> CustomizeCommandAsBaseResult(INpOnDbCommand command) => Task.FromResult<INpOnWrapperResult?>(Ok());
         public Task<INpOnWrapperResult?> Publish(string channel) => Task.FromResult<INpOnWrapperResult?>(Ok());
         public Task<INpOnWrapperResult?> Subscribe(Common.Extensions.NpOn.BaseDbFactory.Broadcasts.BaseBroadcastMessage message) => Task.FromResult<INpOnWrapperResult?>(Ok());
-        public Task<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?> SetIfNotExistsAsync(string key, string value, TimeSpan? expiry = null)
+        public Task<NpOn.Data.Redis.Results.RedisValueWrapper?> SetIfNotExistsAsync(string key, string value, TimeSpan? expiry = null)
         {
             bool added = _store.TryAdd(key, value);
-            return Task.FromResult<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?>(new(new((StackExchange.Redis.RedisValue)added)));
+            return Task.FromResult<NpOn.Data.Redis.Results.RedisValueWrapper?>(new(new((StackExchange.Redis.RedisValue)added)));
         }
-        public Task<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?> StringIncrementAsync(string key, long value = 1, TimeSpan? expiry = null)
+        public Task<NpOn.Data.Redis.Results.RedisValueWrapper?> StringIncrementAsync(string key, long value = 1, TimeSpan? expiry = null)
         {
             long next;
             lock (_lock)
@@ -1199,71 +1201,71 @@ public sealed class M4SecurityAndCatalogSyncTests
                 next = cur + value;
                 _store[key] = next.ToString();
             }
-            return Task.FromResult<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?>(new(new((StackExchange.Redis.RedisValue)next)));
+            return Task.FromResult<NpOn.Data.Redis.Results.RedisValueWrapper?>(new(new((StackExchange.Redis.RedisValue)next)));
         }
-        public Task<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?> HashGetAsync(string key, string field)
+        public Task<NpOn.Data.Redis.Results.RedisValueWrapper?> HashGetAsync(string key, string field)
         {
             StackExchange.Redis.RedisValue val = _hashes.TryGetValue(key, out var h) && h.TryGetValue(field, out string? v)
                 ? (StackExchange.Redis.RedisValue)v
                 : StackExchange.Redis.RedisValue.Null;
-            return Task.FromResult<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?>(new(new(val)));
+            return Task.FromResult<NpOn.Data.Redis.Results.RedisValueWrapper?>(new(new(val)));
         }
-        public Task<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?> HashSetEntryAsync(string key, string field, string value, TimeSpan? expiry = null)
+        public Task<NpOn.Data.Redis.Results.RedisValueWrapper?> HashSetEntryAsync(string key, string field, string value, TimeSpan? expiry = null)
         {
             var h = _hashes.GetOrAdd(key, static _ => new ConcurrentDictionary<string, string>(StringComparer.Ordinal));
             h[field] = value;
-            return Task.FromResult<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?>(new(new((StackExchange.Redis.RedisValue)true)));
+            return Task.FromResult<NpOn.Data.Redis.Results.RedisValueWrapper?>(new(new((StackExchange.Redis.RedisValue)true)));
         }
-        public Task<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?> HashSetAsync(string key, StackExchange.Redis.HashEntry[] entries, TimeSpan? expiry = null)
+        public Task<NpOn.Data.Redis.Results.RedisValueWrapper?> HashSetAsync(string key, StackExchange.Redis.HashEntry[] entries, TimeSpan? expiry = null)
         {
             var h = _hashes.GetOrAdd(key, static _ => new ConcurrentDictionary<string, string>(StringComparer.Ordinal));
             foreach (var e in entries) h[e.Name.ToString()] = e.Value.ToString();
-            return Task.FromResult<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?>(new(new((StackExchange.Redis.RedisValue)true)));
+            return Task.FromResult<NpOn.Data.Redis.Results.RedisValueWrapper?>(new(new((StackExchange.Redis.RedisValue)true)));
         }
-        public Task<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisHashWrapper?> HashGetAllAsync(string key)
+        public Task<NpOn.Data.Redis.Results.RedisHashWrapper?> HashGetAllAsync(string key)
         {
             StackExchange.Redis.HashEntry[] entries = _hashes.TryGetValue(key, out var h)
                 ? h.Select(kvp => new StackExchange.Redis.HashEntry(kvp.Key, kvp.Value)).ToArray()
                 : [];
-            return Task.FromResult<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisHashWrapper?>(new(entries));
+            return Task.FromResult<NpOn.Data.Redis.Results.RedisHashWrapper?>(new(entries));
         }
-        public Task<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?> HashDeleteAsync(string key, string field) => HashDeleteAsync(key, [field]);
-        public Task<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?> HashDeleteAsync(string key, params string[] fields)
+        public Task<NpOn.Data.Redis.Results.RedisValueWrapper?> HashDeleteAsync(string key, string field) => HashDeleteAsync(key, [field]);
+        public Task<NpOn.Data.Redis.Results.RedisValueWrapper?> HashDeleteAsync(string key, params string[] fields)
         {
             long removed = 0;
             if (_hashes.TryGetValue(key, out var h))
                 foreach (var f in fields) if (h.TryRemove(f, out _)) removed++;
-            return Task.FromResult<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?>(new(new((StackExchange.Redis.RedisValue)removed)));
+            return Task.FromResult<NpOn.Data.Redis.Results.RedisValueWrapper?>(new(new((StackExchange.Redis.RedisValue)removed)));
         }
-        public Task<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?> SetAddAsync(string key, string member, TimeSpan? expiry = null) => SetAddAsync(key, [member], expiry);
-        public Task<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?> SetAddAsync(string key, string[] members, TimeSpan? expiry = null)
+        public Task<NpOn.Data.Redis.Results.RedisValueWrapper?> SetAddAsync(string key, string member, TimeSpan? expiry = null) => SetAddAsync(key, [member], expiry);
+        public Task<NpOn.Data.Redis.Results.RedisValueWrapper?> SetAddAsync(string key, string[] members, TimeSpan? expiry = null)
         {
             var s = _sets.GetOrAdd(key, static _ => new ConcurrentDictionary<string, byte>(StringComparer.Ordinal));
             long added = 0;
             foreach (var m in members) if (s.TryAdd(m, 1)) added++;
-            return Task.FromResult<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?>(new(new((StackExchange.Redis.RedisValue)added)));
+            return Task.FromResult<NpOn.Data.Redis.Results.RedisValueWrapper?>(new(new((StackExchange.Redis.RedisValue)added)));
         }
-        public Task<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?> SetRemoveAsync(string key, string member) => SetRemoveAsync(key, [member]);
-        public Task<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?> SetRemoveAsync(string key, string[] members) => Task.FromResult<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?>(new(new((StackExchange.Redis.RedisValue)0L)));
-        public Task<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?> SetMembersAsync(string key)
+        public Task<NpOn.Data.Redis.Results.RedisValueWrapper?> SetRemoveAsync(string key, string member) => SetRemoveAsync(key, [member]);
+        public Task<NpOn.Data.Redis.Results.RedisValueWrapper?> SetRemoveAsync(string key, string[] members) => Task.FromResult<NpOn.Data.Redis.Results.RedisValueWrapper?>(new(new((StackExchange.Redis.RedisValue)0L)));
+        public Task<NpOn.Data.Redis.Results.RedisValueWrapper?> SetMembersAsync(string key)
         {
             StackExchange.Redis.RedisValue[] vals = _sets.TryGetValue(key, out var s)
                 ? s.Keys.Select(static k => (StackExchange.Redis.RedisValue)k).ToArray()
                 : [];
-            return Task.FromResult<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?>(new(new(vals)));
+            return Task.FromResult<NpOn.Data.Redis.Results.RedisValueWrapper?>(new(new(vals)));
         }
-        public Task<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?> SortedSetAddAsync(string key, string member, double score, TimeSpan? expiry = null)
+        public Task<NpOn.Data.Redis.Results.RedisValueWrapper?> SortedSetAddAsync(string key, string member, double score, TimeSpan? expiry = null)
         {
             var z = _zsets.GetOrAdd(key, static _ => new ConcurrentDictionary<string, double>(StringComparer.Ordinal));
             z[member] = score;
-            return Task.FromResult<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?>(new(new((StackExchange.Redis.RedisValue)1L)));
+            return Task.FromResult<NpOn.Data.Redis.Results.RedisValueWrapper?>(new(new((StackExchange.Redis.RedisValue)1L)));
         }
-        public Task<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?> SortedSetRemoveAsync(string key, string member) => SortedSetRemoveAsync(key, [member]);
-        public Task<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?> SortedSetRemoveAsync(string key, string[] members) => Task.FromResult<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?>(new(new((StackExchange.Redis.RedisValue)0L)));
-        public Task<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?> SortedSetRangeByScoreAsync(string key, double minScore = double.NegativeInfinity, double maxScore = double.PositiveInfinity, StackExchange.Redis.Exclude exclude = StackExchange.Redis.Exclude.None, StackExchange.Redis.Order order = StackExchange.Redis.Order.Ascending, long skip = 0, long take = -1) =>
-            Task.FromResult<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?>(new(new(Array.Empty<StackExchange.Redis.RedisValue>())));
-        public Task<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?> SortedSetRemoveRangeByScoreAsync(string key, double minScore = double.NegativeInfinity, double maxScore = double.PositiveInfinity, StackExchange.Redis.Exclude exclude = StackExchange.Redis.Exclude.None) =>
-            Task.FromResult<Common.Infrastructures.NpOn.RedisExtCm.Results.RedisValueWrapper?>(new(new((StackExchange.Redis.RedisValue)0L)));
+        public Task<NpOn.Data.Redis.Results.RedisValueWrapper?> SortedSetRemoveAsync(string key, string member) => SortedSetRemoveAsync(key, [member]);
+        public Task<NpOn.Data.Redis.Results.RedisValueWrapper?> SortedSetRemoveAsync(string key, string[] members) => Task.FromResult<NpOn.Data.Redis.Results.RedisValueWrapper?>(new(new((StackExchange.Redis.RedisValue)0L)));
+        public Task<NpOn.Data.Redis.Results.RedisValueWrapper?> SortedSetRangeByScoreAsync(string key, double minScore = double.NegativeInfinity, double maxScore = double.PositiveInfinity, StackExchange.Redis.Exclude exclude = StackExchange.Redis.Exclude.None, StackExchange.Redis.Order order = StackExchange.Redis.Order.Ascending, long skip = 0, long take = -1) =>
+            Task.FromResult<NpOn.Data.Redis.Results.RedisValueWrapper?>(new(new(Array.Empty<StackExchange.Redis.RedisValue>())));
+        public Task<NpOn.Data.Redis.Results.RedisValueWrapper?> SortedSetRemoveRangeByScoreAsync(string key, double minScore = double.NegativeInfinity, double maxScore = double.PositiveInfinity, StackExchange.Redis.Exclude exclude = StackExchange.Redis.Exclude.None) =>
+            Task.FromResult<NpOn.Data.Redis.Results.RedisValueWrapper?>(new(new((StackExchange.Redis.RedisValue)0L)));
 
         public Task<INpOnWrapperResult?> Execute(NpOnDbExecuteCommand npOnExecuteCommand) => Task.FromResult<INpOnWrapperResult?>(Ok());
         public Task<INpOnWrapperResult?> ExecuteAsync(IBaseNpOnDbCommand dbCommand) => Task.FromResult<INpOnWrapperResult?>(Ok());

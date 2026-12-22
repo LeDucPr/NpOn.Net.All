@@ -4,7 +4,7 @@ using System.Numerics;
 using System.Text.Json;
 using Common.Extensions.NpOn.ICommonDb.DbResults.Extensions;
 
-namespace Common.Infrastructures.NpOn.DuckDbExtCm.Results;
+namespace NpOn.Data.DuckDb.Results;
 
 public static class DuckDbUtils
 {

@@ -1,6 +1,6 @@
 using Common.Extensions.NpOn.BaseDbFactory.ReadReplicas;
 
-namespace Common.Infrastructures.DbFactories.NpOn.ClickHouseFactory;
+namespace NpOn.Data.ClickHouse;
 
 /// <summary>
 /// Compile-time read-only ClickHouse factory contract backed by configured Read Replica HTTP endpoints.

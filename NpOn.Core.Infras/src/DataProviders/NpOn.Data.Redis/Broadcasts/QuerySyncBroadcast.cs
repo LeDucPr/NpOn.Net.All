@@ -1,6 +1,6 @@
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 
-namespace Common.Infrastructures.DbFactories.NpOn.RedisFactory.Broadcasts;
+namespace NpOn.Data.Redis.Broadcasts;
 
 public sealed record QuerySyncItem(string Code, EDb DbType);
 

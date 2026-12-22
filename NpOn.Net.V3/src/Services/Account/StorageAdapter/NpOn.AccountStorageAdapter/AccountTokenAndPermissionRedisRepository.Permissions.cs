@@ -1,9 +1,9 @@
 using System.Globalization;
 using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
-using Common.Infrastructures.NpOn.RedisExtCm.Results;
 using MicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModels;
 using StackExchange.Redis;
+using NpOn.Data.Redis.Results;
 
 namespace MicroServices.Account.StorageAdapter.NpOn.AccountStorageAdapter;
 

@@ -8,10 +8,10 @@ using Common.Extensions.NpOn.ICommonDb.Connections;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 using Common.Extensions.NpOn.ICommonDb.Transactions;
-using Common.Infrastructures.NpOn.DuckDbExtCm.Results;
 using DuckDB.NET.Data;
+using NpOn.Data.DuckDb.Results;
 
-namespace Common.Infrastructures.NpOn.DuckDbExtCm.Connections;
+namespace NpOn.Data.DuckDb.Connections;
 
 public class DuckDbDriver : NpOnDbDriver
 {

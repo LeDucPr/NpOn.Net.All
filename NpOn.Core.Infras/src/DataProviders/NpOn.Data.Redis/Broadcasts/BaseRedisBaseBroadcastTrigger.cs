@@ -1,6 +1,6 @@
 using Common.Extensions.NpOn.BaseDbFactory.Broadcasts;
 
-namespace Common.Infrastructures.DbFactories.NpOn.RedisFactory.Broadcasts;
+namespace NpOn.Data.Redis.Broadcasts;
 
 public abstract class BaseRedisBaseBroadcastTrigger<T> : BaseBroadcastTrigger
 {

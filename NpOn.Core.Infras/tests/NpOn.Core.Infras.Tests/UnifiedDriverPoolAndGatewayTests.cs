@@ -14,29 +14,29 @@ using Common.Extensions.NpOn.ICommonDb.Connections;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 using Common.Extensions.NpOn.HandleFlow;
-using Common.Infrastructures.DbFactories.NpOn.DuckDbFactory.FactoryResults;
-using Common.Infrastructures.NpOn.CassandraExtCm.Connections;
-using Common.Infrastructures.NpOn.ClickHouseExtCm.Connections;
-using Common.Infrastructures.NpOn.DuckDbExtCm.Connections;
-using Common.Infrastructures.NpOn.ElasticSearchExtCm.Connections;
-using Common.Infrastructures.NpOn.MinIoExtCm.Connections;
-using Common.Infrastructures.NpOn.MongoDbExtCm.Connections;
 using Common.Infrastructures.NpOn.MqttExtCm.Connections;
-using Common.Infrastructures.NpOn.MssqlExtCm.Connections;
-using Common.Infrastructures.NpOn.MySqlExtCm.Connections;
 using Common.Infrastructures.NpOn.NatsExtCm.Connections;
-using Common.Infrastructures.NpOn.Neo4JExtCm.Connections;
-using Common.Infrastructures.NpOn.PostgresExtCm.Connections;
-using Common.Infrastructures.NpOn.RedisExtCm.Connections;
-using Common.Infrastructures.NpOn.SqliteExtCm.Connections;
-using Common.Infrastructures.NpOn.YugaByteExtCm.Connections;
 using Microsoft.Data.SqlClient;
 using MySqlConnector;
 using Npgsql;
 using Xunit;
 using Xunit.Abstractions;
+using NpOn.Data.Cassandra.Connections;
+using NpOn.Data.ClickHouse.Connections;
+using NpOn.Data.DuckDb.Connections;
+using NpOn.Data.DuckDb.FactoryResults;
+using NpOn.Data.ElasticSearch.Connections;
+using NpOn.Data.MinIo.Connections;
+using NpOn.Data.MongoDb.Connections;
+using NpOn.Data.Mssql.Connections;
+using NpOn.Data.MySql.Connections;
+using NpOn.Data.Neo4j.Connections;
+using NpOn.Data.Postgres.Connections;
+using NpOn.Data.Redis.Connections;
+using NpOn.Data.Sqlite.Connections;
+using NpOn.Data.YugaByte.Connections;
 
-namespace NpOn.Core.Tests;
+namespace NpOn.Core.Infras.Tests;
 
 public class UnifiedDriverPoolAndGatewayTests(ITestOutputHelper output)
 {

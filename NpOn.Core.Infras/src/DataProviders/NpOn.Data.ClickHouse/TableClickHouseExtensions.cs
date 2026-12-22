@@ -3,9 +3,8 @@ using System.Text;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 using Common.Extensions.NpOn.CommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
-using Common.Infrastructures.NpOn.ClickHouseExtCm.Results;
 
-namespace Common.Infrastructures.DbFactories.NpOn.ClickHouseFactory;
+namespace NpOn.Data.ClickHouse;
 
 public static class TableClickHouseExtensions
 {

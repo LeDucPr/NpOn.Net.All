@@ -1,6 +1,6 @@
-using Common.Extensions.NpOn.CommonGrpcContract;
 using Common.Extensions.NpOn.CommonMode;
 using ProtoBuf;
+using Common.Extensions.NpOn.Messaging;
 
 namespace Common.Infrastructures.NpOn.KafkaExtCm.Events;
 

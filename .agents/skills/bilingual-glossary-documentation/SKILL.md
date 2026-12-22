@@ -26,8 +26,9 @@ Kỹ năng này hướng dẫn AI Agent và Developer chuẩn hóa cách dịch 
 - **Giữ nguyên tên định danh mã nguồn** (`ObjectPoolStore`, `SemaphoreSlim`, `EInterServiceIdentity`, `HttpEdgeProgram`, `GrpcWorkerProgram`) và **tên sản phẩm/giao thức chuẩn quốc tế** (`Envoy`, `YARP`, `gRPC`, `JWKS`, `PostgreSQL`, `ScyllaDB`, `SPIFFE`, `XFCC`) bên cạnh phần dịch nghĩa Tiếng Việt tự nhiên.
 - Đối chiếu với nguồn sự thật thống nhất tại [GLOSSARY.md](../../../GLOSSARY.md) để giữ đồng bộ bản dịch giữa 4 repo.
 
-### 2.2 Quy tắc bắt buộc ở cuối file Markdown
-Ở **cuối mỗi tài liệu Markdown kỹ thuật**, **BẮT BUỘC** tạo một mục phụ lục theo đúng cấu trúc bảng 3 cột sau:
+### 2.2 Quy tắc bảng phụ lục ở cuối file Markdown
+- **Tài liệu hướng người dùng / kiến trúc ngoài** (`README.md`, `AGENTS.md`, `ARCHITECTURE.md`, `GLOSSARY.md`, báo cáo kiểm toán): tạo mục phụ lục bảng 3 cột ở cuối file:
+- **Tài liệu nội bộ của Agent** (`.agents/skills/*/SKILL.md` và `.agents/rules/*.md`): **chỉ chèn 1 dòng liên kết về [GLOSSARY.md](../../../GLOSSARY.md)** thay vì lặp lại bảng thuật ngữ (tiết kiệm ~67 KB token cho mỗi lần nạp ngữ cảnh).
 
 ```markdown
 ## 🇻🇳 Bảng Dịch & Mô Tả Thuật Ngữ (Tiếng Anh → Tiếng Việt → Mô Tả Tiếng Việt)

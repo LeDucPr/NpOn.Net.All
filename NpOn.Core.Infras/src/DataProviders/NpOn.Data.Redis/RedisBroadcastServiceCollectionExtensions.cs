@@ -1,16 +1,16 @@
 using Common.Extensions.NpOn.CommonEnums.AppConfigEnums;
 using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.ICommonDb.Connections;
-using Common.Infrastructures.DbFactories.NpOn.RedisFactory.Broadcasts;
-using Common.Infrastructures.NpOn.RedisExtCm.Connections;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NpOn.Data.Redis;
+using NpOn.Data.Redis.Broadcasts;
+using NpOn.Data.Redis.Connections;
 
-namespace Common.Applications.ApplicationsExtensions.NpOn.RedisAppExtUse;
+namespace NpOn.Data.Redis;
 
 /// <summary>
 /// Dependency injection extensions for registering Redis pub/sub broadcast services.

@@ -3,12 +3,12 @@ using Common.Extensions.NpOn.CommonDb.DbCommands;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.ICommonDb.Connections;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
-using Common.Infrastructures.DbFactories.NpOn.ElasticSearchFactory.FactoryResults;
-using Common.Infrastructures.NpOn.ElasticSearchExtCm.Commands;
-using Common.Infrastructures.NpOn.ElasticSearchExtCm.Connections;
-using Common.Infrastructures.NpOn.ElasticSearchExtCm.Results;
+using NpOn.Data.ElasticSearch.Commands;
+using NpOn.Data.ElasticSearch.Connections;
+using NpOn.Data.ElasticSearch.FactoryResults;
+using NpOn.Data.ElasticSearch.Results;
 
-namespace Common.Infrastructures.DbFactories.NpOn.ElasticSearchFactory;
+namespace NpOn.Data.ElasticSearch;
 
 public class ElasticSearchFactoryWrapper : BaseDbFactoryWrapper, IElasticSearchFactoryWrapper
 {

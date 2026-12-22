@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Common.Extensions.NpOn.Saga.Ports;
 
 namespace Common.Extensions.NpOn.Saga;
 

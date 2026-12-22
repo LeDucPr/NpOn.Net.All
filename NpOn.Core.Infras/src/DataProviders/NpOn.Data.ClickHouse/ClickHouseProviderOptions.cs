@@ -1,6 +1,6 @@
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
 
-namespace Common.Applications.ApplicationsExtensions.NpOn.ClickHouseAppExtUse;
+namespace NpOn.Data.ClickHouse;
 
 /// <summary>
 /// Configuration options for registering ClickHouse UDAL services.

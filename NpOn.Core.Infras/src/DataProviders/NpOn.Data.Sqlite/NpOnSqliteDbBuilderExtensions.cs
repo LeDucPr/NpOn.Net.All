@@ -1,7 +1,6 @@
-using Common.Applications.ApplicationsExtensions.NpOn.SqliteAppExtUse;
 using Common.Extensions.NpOn.BaseDbFactory.Generics;
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
-using Common.Infrastructures.DbFactories.NpOn.SqliteFactory;
+using NpOn.Data.Sqlite;
 
 namespace Microsoft.Extensions.DependencyInjection;
 

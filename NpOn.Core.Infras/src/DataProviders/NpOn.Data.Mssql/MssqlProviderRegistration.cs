@@ -2,10 +2,10 @@ using Common.Extensions.NpOn.BaseDbFactory.FactoryResults;
 using Common.Extensions.NpOn.BaseDbFactory.Generics;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.ICommonDb.Connections;
-using Common.Infrastructures.DbFactories.NpOn.MssqlFactory.FactoryResults;
-using Common.Infrastructures.NpOn.MssqlExtCm.Connections;
+using NpOn.Data.Mssql.Connections;
+using NpOn.Data.Mssql.FactoryResults;
 
-namespace Common.Infrastructures.DbFactories.NpOn.MssqlFactory;
+namespace NpOn.Data.Mssql;
 
 /// <summary>
 /// Registers SQL Server (MSSQL) driver and factory wrapper creation with <see cref="INpOnDbFactoryRegistry"/>.

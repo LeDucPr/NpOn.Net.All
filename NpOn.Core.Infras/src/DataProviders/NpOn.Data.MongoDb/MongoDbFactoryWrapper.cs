@@ -13,14 +13,14 @@ using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.ICommonDb.Connections;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
-using Common.Infrastructures.DbFactories.NpOn.MongoDbFactory.FactoryResults;
-using Common.Infrastructures.NpOn.MongoDbExtCm.Bsons;
-using Common.Infrastructures.NpOn.MongoDbExtCm.Connections;
-using Common.Infrastructures.NpOn.MongoDbExtCm.Results;
 using MongoDB.Bson;
 using MongoDB.Driver;
+using NpOn.Data.MongoDb.Bsons;
+using NpOn.Data.MongoDb.Connections;
+using NpOn.Data.MongoDb.FactoryResults;
+using NpOn.Data.MongoDb.Results;
 
-namespace Common.Infrastructures.DbFactories.NpOn.MongoDbFactory;
+namespace NpOn.Data.MongoDb;
 
 public class MongoDbFactoryWrapper : BaseDbFactoryWrapper, IMongoDbFactoryWrapper, IActionGenerator, ISagaMergeCapableWrapper
 {

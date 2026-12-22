@@ -5,7 +5,7 @@ using System.Reflection.Emit;
 using Common.Extensions.NpOn.CommonDb.Results;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 
-namespace Common.Infrastructures.NpOn.ClickHouseExtCm.Results;
+namespace NpOn.Data.ClickHouse.Results;
 
 public static class ClickHouseMappingExtensions
 {

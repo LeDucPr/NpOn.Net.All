@@ -1,6 +1,6 @@
 using Common.Extensions.NpOn.BaseDbFactory.ReadReplicas;
 
-namespace Common.Infrastructures.DbFactories.NpOn.MySqlFactory;
+namespace NpOn.Data.MySql;
 
 /// <summary>
 /// Opt-in Decorator wrapping a Primary <see cref="IMySqlFactoryWrapper"/> with Read-Replica routing.

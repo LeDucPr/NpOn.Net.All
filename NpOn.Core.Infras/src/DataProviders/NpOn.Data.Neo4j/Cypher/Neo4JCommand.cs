@@ -1,7 +1,7 @@
 using Common.Extensions.NpOn.CommonDb.DbCommands;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 
-namespace Common.Infrastructures.NpOn.Neo4JExtCm.Cypher;
+namespace NpOn.Data.Neo4j.Cypher;
 
 public class Neo4JCommand : NpOnDbCommand
 {

@@ -12,6 +12,7 @@ using NpOn.Security.EdgeSync;
 using NpOn.Security.Jwt;
 using NpOn.Security.Jwt.Options;
 using NpOn.Security.Jwt.Services;
+using NpOn.Hosting.AspNetCore.Health;
 
 namespace MicroServices.Account.Service.NpOn.AccountService.Security;
 

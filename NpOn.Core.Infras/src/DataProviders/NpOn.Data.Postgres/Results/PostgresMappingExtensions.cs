@@ -5,7 +5,7 @@ using System.Reflection.Emit;
 using Common.Extensions.NpOn.CommonDb.Results;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 
-namespace Common.Infrastructures.NpOn.PostgresExtCm.Results;
+namespace NpOn.Data.Postgres.Results;
 
 public static class PostgresMappingExtensions
 {

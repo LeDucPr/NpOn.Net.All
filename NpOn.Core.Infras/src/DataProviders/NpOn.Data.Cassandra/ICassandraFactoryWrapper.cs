@@ -1,6 +1,6 @@
 using Common.Extensions.NpOn.BaseDbFactory.Generics;
 
-namespace Common.Infrastructures.DbFactories.NpOn.CassandraFactory;
+namespace NpOn.Data.Cassandra;
 
 public interface ICassandraFactoryWrapper : IBulkCapableFactoryWrapper
 {

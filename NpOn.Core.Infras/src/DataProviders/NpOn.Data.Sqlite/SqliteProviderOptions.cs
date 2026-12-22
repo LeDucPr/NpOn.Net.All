@@ -1,6 +1,6 @@
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
 
-namespace Common.Applications.ApplicationsExtensions.NpOn.SqliteAppExtUse;
+namespace NpOn.Data.Sqlite;
 
 /// <summary>
 /// Configuration options for registering SQLite UDAL services.

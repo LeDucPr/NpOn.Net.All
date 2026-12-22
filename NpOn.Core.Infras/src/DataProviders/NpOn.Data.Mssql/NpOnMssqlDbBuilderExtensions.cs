@@ -1,9 +1,8 @@
-using Common.Applications.ApplicationsExtensions.NpOn.MssqlAppExtUse;
 using Common.Extensions.NpOn.BaseDbFactory.Generics;
 using Common.Extensions.NpOn.BaseDbFactory.ReadReplicas;
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
-using Common.Infrastructures.DbFactories.NpOn.MssqlFactory;
 using Microsoft.Extensions.Configuration;
+using NpOn.Data.Mssql;
 
 namespace Microsoft.Extensions.DependencyInjection;
 

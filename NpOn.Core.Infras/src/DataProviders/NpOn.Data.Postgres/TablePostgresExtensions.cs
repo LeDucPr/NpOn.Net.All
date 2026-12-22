@@ -1,10 +1,10 @@
 using System.Text;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
-using Common.Infrastructures.NpOn.PostgresExtCm.Results;
 using Npgsql;
 using NpgsqlTypes;
+using NpOn.Data.Postgres.Results;
 
-namespace Common.Infrastructures.DbFactories.NpOn.PostgresDbFactory;
+namespace NpOn.Data.Postgres;
 
 public static class TablePostgresExtensions
 {

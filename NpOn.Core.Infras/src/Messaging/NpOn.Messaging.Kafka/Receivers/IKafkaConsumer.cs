@@ -1,4 +1,4 @@
-using Common.Extensions.NpOn.CommonGrpcContract;
+using Common.Extensions.NpOn.Messaging;
 
 namespace Common.Infrastructures.NpOn.KafkaExtCm.Receivers;
 

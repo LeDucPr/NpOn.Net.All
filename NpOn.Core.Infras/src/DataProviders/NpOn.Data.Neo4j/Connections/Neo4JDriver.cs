@@ -3,10 +3,10 @@ using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.ICommonDb.Connections;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
-using Common.Infrastructures.NpOn.Neo4JExtCm.Results;
 using Neo4j.Driver;
+using NpOn.Data.Neo4j.Results;
 
-namespace Common.Infrastructures.NpOn.Neo4JExtCm.Connections;
+namespace NpOn.Data.Neo4j.Connections;
 
 public class Neo4JDriver : NpOnDbDriver
 {
@@ -211,9 +211,9 @@ public class Neo4JDriver : NpOnDbDriver
             }
         }
         catch (Exception ex) when (ex is
-                                       Neo4j.Driver.ServiceUnavailableException or     // Không connect được server nào trong cluster
-                                       Neo4j.Driver.SessionExpiredException or          // Session bị đứt giữa chừng
-                                       Neo4j.Driver.TransientException or               // Lỗi tạm thời phía server (retry được)
+                                       global::Neo4j.Driver.ServiceUnavailableException or     // Không connect được server nào trong cluster
+                                       global::Neo4j.Driver.SessionExpiredException or          // Session bị đứt giữa chừng
+                                       global::Neo4j.Driver.TransientException or               // Lỗi tạm thời phía server (retry được)
                                        System.Net.Sockets.SocketException or            // TCP refused / reset
                                        System.IO.IOException or                         // Stream gãy
                                        System.Threading.Tasks.TaskCanceledException or  // Timeout

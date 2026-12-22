@@ -1,11 +1,11 @@
 using System.Diagnostics;
 using System.Text.Json;
 using Common.Extensions.NpOn.ICommonDb.DbResults.Extensions;
-using Common.Infrastructures.NpOn.ElasticSearchExtCm.Results;
 using Xunit;
 using Xunit.Abstractions;
+using NpOn.Data.ElasticSearch.Results;
 
-namespace NpOn.Core.Tests;
+namespace NpOn.Core.Infras.Tests;
 
 public enum EElasticTestCategory
 {

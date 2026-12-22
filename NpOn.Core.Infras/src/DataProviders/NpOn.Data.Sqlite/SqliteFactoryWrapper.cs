@@ -2,10 +2,10 @@ using Common.Extensions.NpOn.BaseDbFactory.Generics;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
 using Common.Extensions.NpOn.ICommonDb.Connections;
-using Common.Infrastructures.DbFactories.NpOn.SqliteFactory.FactoryResults;
-using Common.Infrastructures.NpOn.SqliteExtCm.Connections;
+using NpOn.Data.Sqlite.Connections;
+using NpOn.Data.Sqlite.FactoryResults;
 
-namespace Common.Infrastructures.DbFactories.NpOn.SqliteFactory;
+namespace NpOn.Data.Sqlite;
 
 /// <summary>
 /// UDAL factory wrapper for SQLite databases.

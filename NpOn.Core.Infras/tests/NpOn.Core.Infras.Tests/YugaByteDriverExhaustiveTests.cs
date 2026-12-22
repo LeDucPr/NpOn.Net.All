@@ -7,16 +7,17 @@ using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.HandleFlow;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 using Common.Extensions.NpOn.ICommonDb.DbResults.Extensions;
-using Common.Infrastructures.NpOn.PostgresExtCm.Results;
-using Common.Infrastructures.NpOn.YugaByteExtCm.Connections;
-using Common.Infrastructures.NpOn.YugaByteExtCm.Results;
-using Common.Infrastructures.NpOn.YugaByteExtCm.Sql;
 using Npgsql;
 using NpgsqlTypes;
 using Xunit;
 using Xunit.Abstractions;
+using NpOn.Core.Infras.Tests.Infrastructure;
+using NpOn.Data.Postgres.Results;
+using NpOn.Data.YugaByte.Connections;
+using NpOn.Data.YugaByte.Results;
+using NpOn.Data.YugaByte.Sql;
 
-namespace NpOn.Core.Tests;
+namespace NpOn.Core.Infras.Tests;
 
 #region YugaByte Test Models
 

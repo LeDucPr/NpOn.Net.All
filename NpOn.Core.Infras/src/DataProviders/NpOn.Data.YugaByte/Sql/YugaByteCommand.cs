@@ -1,7 +1,7 @@
 using Common.Extensions.NpOn.CommonDb.DbCommands;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 
-namespace Common.Infrastructures.NpOn.YugaByteExtCm.Sql;
+namespace NpOn.Data.YugaByte.Sql;
 
 public class YugaByteCommand : NpOnDbCommand
 {

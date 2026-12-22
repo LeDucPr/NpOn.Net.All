@@ -23,27 +23,54 @@ public static partial class SensitiveDataMasker
         "apikey",
         "jwt",
         "privatekey",
-        "connectionstring"
+        "connectionstring",
+        "email",
+        "phone",
+        "phonenumber",
+        "mobile",
+        "fullname",
+        "firstname",
+        "lastname",
+        "dateofbirth",
+        "birthdate",
+        "cccd",
+        "cmnd",
+        "nationalid",
+        "citizenid",
+        "patientid",
+        "patientname",
+        "diagnosis",
+        "medicalrecord",
+        "healthrecord",
+        "insuranceid",
+        "bhyt",
+        "address",
+        "homeaddress"
     ];
 
     private static readonly string[] ExactTokenSensitiveKeywords =
     [
         "otp",
-        "pin"
+        "pin",
+        "dob",
+        "ssn"
     ];
 
+    private const string SensitivePattern =
+        "password|passwd|passcode|pwd|token|secret|authorization|cookie|api[-_]?key|jwt|private[-_]?key|connection[-_]?string|\\botp\\b|\\bpin\\b|email|phone(?:[-_]?number)?|mobile|full[-_]?name|first[-_]?name|last[-_]?name|date[-_]?of[-_]?birth|birth[-_]?date|cccd|cmnd|national[-_]?id|citizen[-_]?id|patient[-_]?id|patient[-_]?name|diagnosis|medical[-_]?record|health[-_]?record|insurance[-_]?id|bhyt|(?:home[-_]?)?address|\\bdob\\b|\\bssn\\b";
+
     [GeneratedRegex(
-        "(\"(?<key>[^\"]*(?:password|passwd|passcode|pwd|token|secret|authorization|cookie|api[-_]?key|jwt|private[-_]?key|connection[-_]?string|\\botp\\b|\\bpin\\b)[^\"]*)\"\\s*:\\s*)(\"(?:\\\\.|[^\"\\\\])*\"|[^,\\}\\]]+)",
+        "(\"(?<key>[^\"]*(?:" + SensitivePattern + ")[^\"]*)\"\\s*:\\s*)(\"(?:\\\\.|[^\"\\\\])*\"|[^,\\}\\]]+)",
         RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex JsonSensitiveKeyValueRegex();
 
     [GeneratedRegex(
-        "(\\\\\"(?<key>(?:[^\"\\\\]|\\\\.)*(?:password|passwd|passcode|pwd|token|secret|authorization|cookie|api[-_]?key|jwt|private[-_]?key|connection[-_]?string|\\botp\\b|\\bpin\\b)(?:[^\"\\\\]|\\\\.)*)\\\\\"\\s*:\\s*)(\\\\\"(?:\\\\\\\\.|[^\"\\\\])*\\\\\"|[^,\\}\\]]+)",
+        "(\\\\\"(?<key>(?:[^\"\\\\]|\\\\.)*(?:" + SensitivePattern + ")(?:[^\"\\\\]|\\\\.)*)\\\\\"\\s*:\\s*)(\\\\\"(?:\\\\\\\\.|[^\"\\\\])*\\\\\"|[^,\\}\\]]+)",
         RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex EscapedJsonSensitiveKeyValueRegex();
 
     [GeneratedRegex(
-        "(?<prefix>(?:^|[?&;\\s])(?<key>[a-z0-9_.-]*(?:password|passwd|passcode|pwd|token|secret|authorization|cookie|api[-_]?key|jwt|private[-_]?key|connection[-_]?string|\\botp\\b|\\bpin\\b)[a-z0-9_.-]*)\\s*=\\s*)(?<val>[^&;\\s]*)",
+        "(?<prefix>(?:^|[?&;\\s])(?<key>[a-z0-9_.-]*(?:" + SensitivePattern + ")[a-z0-9_.-]*)\\s*=\\s*)(?<val>[^&;\\s]*)",
         RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex KeyValuePairSensitiveRegex();
 

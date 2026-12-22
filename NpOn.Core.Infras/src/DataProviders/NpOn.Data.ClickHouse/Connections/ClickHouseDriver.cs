@@ -13,9 +13,9 @@ using Common.Extensions.NpOn.ICommonDb.Connections;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 using Common.Extensions.NpOn.ICommonDb.Transactions;
-using Common.Infrastructures.NpOn.ClickHouseExtCm.Results;
+using NpOn.Data.ClickHouse.Results;
 
-namespace Common.Infrastructures.NpOn.ClickHouseExtCm.Connections;
+namespace NpOn.Data.ClickHouse.Connections;
 
 public class ClickHouseDriver : NpOnDbDriver
 {

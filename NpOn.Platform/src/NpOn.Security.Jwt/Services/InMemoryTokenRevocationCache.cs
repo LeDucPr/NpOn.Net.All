@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NpOn.Security.Jwt.Options;
 
-namespace NpOn.Security.Jwt;
+namespace NpOn.Security.Jwt.Services;
 
 /// <summary>
 /// Thread-safe L1 revocation and disabled-account store using immutable <see cref="FrozenDictionary{TKey,TValue}"/> /

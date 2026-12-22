@@ -33,6 +33,7 @@ public sealed record AccountLoginRModel : BaseAccountRModelFromGrpcTable
     [ProtoMember(19)] public string? AvatarUrl { get; set; }
     [ProtoMember(20)] public string? JwtId { get; set; }
     [ProtoMember(21)] public long PermissionVersion { get; set; } = 1;
+    [ProtoMember(22)] public DateTime? RefreshTokenDate { get; set; }
 
     protected override void FieldMapper()
     {
@@ -40,7 +41,6 @@ public sealed record AccountLoginRModel : BaseAccountRModelFromGrpcTable
         FieldMap.Add(nameof(Id), "id");
         FieldMap.Add(nameof(AccountId), "acc_srv_account_id");
         FieldMap.Add(nameof(UserName), "username");
-        FieldMap.Add(nameof(Password), "password");
         FieldMap.Add(nameof(FullName), "full_name");
         FieldMap.Add(nameof(PhoneNumber), "phone_number");
         FieldMap.Add(nameof(Email), "email");
@@ -56,6 +56,7 @@ public sealed record AccountLoginRModel : BaseAccountRModelFromGrpcTable
         FieldMap.Add(nameof(RefreshToken), "refresh_token");
         FieldMap.Add(nameof(SessionId), "session_id");
         FieldMap.Add(nameof(MinuteExpire), "minute_expire");
+        FieldMap.Add(nameof(RefreshTokenDate), "refresh_token_date");
     }
 }
 
@@ -68,7 +69,7 @@ public static class AccountLoginInfoObjectExtensions
             Id = loginRModel.Id,
             AccountId = loginRModel.AccountId,
             UserName = loginRModel.UserName,
-            Password = loginRModel.Password,
+            Password = string.Empty,
             AuthType = loginRModel.AuthType,
             LoginType = loginRModel.LoginType,
             Permission = loginRModel.Permission,
@@ -94,7 +95,7 @@ public static class AccountLoginInfoObjectExtensions
             Id = loginRModel.Id,
             AccountId = loginRModel.AccountId,
             UserName = loginRModel.UserName,
-            Password = loginRModel.Password,
+            Password = string.Empty,
             AuthType = loginRModel.AuthType,
             LoginType = loginRModel.LoginType,
             Permission = loginRModel.Permission,
@@ -123,7 +124,7 @@ public static class AccountSaveLoginEventExtensions
             Id = @event.Id,
             AccountId = @event.AccountId,
             UserName = @event.UserName,
-            Password = @event.Password,
+            Password = string.Empty,
             AuthType = @event.AuthType,
             LoginType = @event.LoginType,
             Permission = @event.Permission,
@@ -149,7 +150,7 @@ public static class AccountSaveLoginEventExtensions
             Id = @event.Id,
             AccountId = @event.AccountId,
             UserName = @event.UserName,
-            Password = @event.Password,
+            Password = string.Empty,
             AuthType = @event.AuthType,
             LoginType = @event.LoginType,
             Permission = @event.Permission,

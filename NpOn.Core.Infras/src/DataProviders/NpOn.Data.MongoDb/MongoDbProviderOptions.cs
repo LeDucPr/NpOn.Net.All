@@ -1,6 +1,6 @@
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
 
-namespace Common.Applications.ApplicationsExtensions.NpOn.MongoDbAppExtUse;
+namespace NpOn.Data.MongoDb;
 
 /// <summary>
 /// Configuration options for registering MongoDB UDAL services.

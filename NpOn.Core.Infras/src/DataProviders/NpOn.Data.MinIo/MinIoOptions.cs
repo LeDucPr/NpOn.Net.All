@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
-using Common.Infrastructures.NpOn.MinIoExtCm.Connections;
+using NpOn.Data.MinIo.Connections;
 
 namespace NpOn.Data.MinIo;
 

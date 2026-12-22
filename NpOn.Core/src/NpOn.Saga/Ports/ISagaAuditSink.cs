@@ -1,6 +1,6 @@
 using Common.Extensions.NpOn.CommonEnums;
 
-namespace Common.Extensions.NpOn.Saga;
+namespace Common.Extensions.NpOn.Saga.Ports;
 
 /// <summary>
 /// Outcome returned by an <see cref="ISagaAuditSink"/> flush operation.

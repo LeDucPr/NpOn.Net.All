@@ -2,9 +2,9 @@ using Common.Extensions.NpOn.BaseDbFactory.FactoryResults;
 using Common.Extensions.NpOn.CommonDb.Connections;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.ICommonDb.Connections;
-using Common.Infrastructures.NpOn.Neo4JExtCm.Connections;
+using NpOn.Data.Neo4j.Connections;
 
-namespace Common.Infrastructures.DbFactories.NpOn.Neo4jDbFactory.FactoryResults;
+namespace NpOn.Data.Neo4j.FactoryResults;
 
 public class Neo4JDriverFactory : BaseDbDriverFactory
 {

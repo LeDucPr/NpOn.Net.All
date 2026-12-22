@@ -7,11 +7,12 @@ using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
 using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.HandleFlow.Attributes;
 using Common.Extensions.NpOn.Saga;
-using Common.Infrastructures.DbFactories.NpOn.DuckDbFactory;
-using Common.Infrastructures.DbFactories.NpOn.PostgresDbFactory;
 using Npgsql;
 using NpOn.Integration.Tests.Infrastructure;
 using Xunit.Abstractions;
+using Common.Extensions.NpOn.Saga.Inbox;
+using NpOn.Data.DuckDb;
+using NpOn.Data.Postgres;
 
 namespace NpOn.Integration.Tests;
 

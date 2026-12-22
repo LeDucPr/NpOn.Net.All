@@ -6,7 +6,7 @@ using System.Text.Json;
 using Common.Extensions.NpOn.ICommonDb.DbResults.Extensions;
 using Microsoft.Data.SqlClient;
 
-namespace Common.Infrastructures.NpOn.MssqlExtCm.Results;
+namespace NpOn.Data.Mssql.Results;
 
 public static class MssqlUtils
 {

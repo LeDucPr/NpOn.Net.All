@@ -1,6 +1,8 @@
 using System.Threading.Channels;
 using Common.Extensions.NpOn.CommonEnums;
 using Common.Extensions.NpOn.Saga;
+using Common.Extensions.NpOn.Saga.Inbox;
+using Common.Extensions.NpOn.Saga.Ports;
 
 namespace NpOn.Core.Tests;
 

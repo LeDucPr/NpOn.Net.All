@@ -3,13 +3,13 @@ using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.ICommonDb.Connections;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
-using Common.Infrastructures.NpOn.MinIoExtCm.Commands;
-using Common.Infrastructures.NpOn.MinIoExtCm.Results;
 using Minio;
 using Minio.DataModel.Args;
 using Minio.DataModel.ObjectLock;
+using NpOn.Data.MinIo.Commands;
+using NpOn.Data.MinIo.Results;
 
-namespace Common.Infrastructures.NpOn.MinIoExtCm.Connections;
+namespace NpOn.Data.MinIo.Connections;
 
 public class MinIoDriver : NpOnDbDriver
 {

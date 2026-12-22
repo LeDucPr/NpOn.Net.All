@@ -1,6 +1,6 @@
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
 
-namespace Common.Applications.ApplicationsExtensions.NpOn.DuckDbAppExtUse;
+namespace NpOn.Data.DuckDb;
 
 /// <summary>
 /// Configuration options for registering DuckDB UDAL services.

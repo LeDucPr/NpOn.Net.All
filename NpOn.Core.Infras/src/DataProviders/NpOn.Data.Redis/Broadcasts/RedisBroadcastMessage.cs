@@ -1,7 +1,7 @@
 using Common.Extensions.NpOn.BaseDbFactory.Broadcasts;
 using Common.Extensions.NpOn.CommonMode;
 
-namespace Common.Infrastructures.DbFactories.NpOn.RedisFactory.Broadcasts;
+namespace NpOn.Data.Redis.Broadcasts;
 
 
 public class RedisBroadcastMessage<T> : BaseBroadcastMessage

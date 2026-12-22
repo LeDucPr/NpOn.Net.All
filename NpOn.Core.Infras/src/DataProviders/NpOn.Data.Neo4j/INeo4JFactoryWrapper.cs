@@ -4,7 +4,7 @@ using Common.Extensions.NpOn.CommonBaseDomain;
 using Common.Extensions.NpOn.CommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 
-namespace Common.Infrastructures.DbFactories.NpOn.Neo4jDbFactory;
+namespace NpOn.Data.Neo4j;
 
 public interface INeo4JFactoryWrapper : IDbFactoryWrapper, IBaseDbCommandBuilder
 {

@@ -1,7 +1,7 @@
 using Common.Extensions.NpOn.BaseDbFactory.Broadcasts;
 using StackExchange.Redis;
 
-namespace Common.Infrastructures.DbFactories.NpOn.RedisFactory.Broadcasts;
+namespace NpOn.Data.Redis.Broadcasts;
 
 public abstract class BaseRedisBroadcastHandler : BaseBroadcastHandler
 {

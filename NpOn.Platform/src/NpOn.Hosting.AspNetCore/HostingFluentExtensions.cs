@@ -11,6 +11,7 @@ using NpOn.Grpc.Options;
 using NpOn.Hosting.AspNetCore.Extensions;
 using NpOn.Hosting.AspNetCore.Options;
 using NpOn.Security.Jwt;
+using NpOn.Hosting.AspNetCore.Health;
 
 namespace NpOn.Hosting.AspNetCore;
 

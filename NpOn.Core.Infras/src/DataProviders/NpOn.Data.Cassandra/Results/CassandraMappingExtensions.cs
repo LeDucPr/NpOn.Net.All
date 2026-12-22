@@ -5,7 +5,7 @@ using Cassandra;
 using Common.Extensions.NpOn.CommonDb.Results;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 
-namespace Common.Infrastructures.NpOn.CassandraExtCm.Results;
+namespace NpOn.Data.Cassandra.Results;
 
 public static class CassandraMappingExtensions
 {

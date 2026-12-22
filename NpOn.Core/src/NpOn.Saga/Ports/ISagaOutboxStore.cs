@@ -1,4 +1,4 @@
-namespace Common.Extensions.NpOn.Saga;
+namespace Common.Extensions.NpOn.Saga.Ports;
 
 /// <summary>
 /// Persistent store port for claiming, recovering, and acknowledging Transactional Outbox rows.

@@ -11,7 +11,7 @@ using NpOn.Grpc.Contracts;
 using NpOn.Security.Jwt.Services;
 using ProtoBuf;
 
-namespace NpOn.Security.Jwt.Controllers;
+namespace NpOn.Hosting.AspNetCore.Controllers;
 
 /// <summary>
 /// Base MVC controller providing unified exception handling, trace-ID header propagation, and scoped logging.

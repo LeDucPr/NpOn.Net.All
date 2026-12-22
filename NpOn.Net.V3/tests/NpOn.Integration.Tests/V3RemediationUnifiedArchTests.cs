@@ -49,6 +49,9 @@ using NpOn.Security.Jwt.Options;
 using NpOn.Security.Jwt.Services;
 using ProtoBuf.Grpc.Client;
 using ProtoBuf.Grpc.Server;
+using Common.Extensions.NpOn.Saga.Ports;
+using Common.Extensions.NpOn.Saga.Runtime;
+using NpOn.Hosting.AspNetCore.Health;
 
 namespace NpOn.Integration.Tests;
 
@@ -269,7 +272,7 @@ public sealed class V3RemediationUnifiedArchTests
             k.Listen(IPAddress.Loopback, 0, o => o.Protocols = HttpProtocols.Http2));
         builder.Services.AddNpOnGrpc(o => o.EnableUnencrypted = true);
         builder.Services.AddSingleton<IInterServiceTokenService>(s2sTokenService);
-        builder.Services.AddSingleton<Common.Infrastructures.DbFactories.NpOn.PostgresDbFactory.IPostgresFactoryWrapper>(pg);
+        builder.Services.AddSingleton<NpOn.Data.Postgres.IPostgresFactoryWrapper>(pg);
         builder.Services.AddSingleton<IAuthenticationStorageAdapter>(new MultiHostAuthAdapter(store));
         builder.Services.AddSingleton<IAccountPermissionInternalService>(permService);
         builder.Services.AddSingleton<IAccountTokenAndPermissionRedisRepository>(redisRepo);

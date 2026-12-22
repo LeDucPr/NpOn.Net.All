@@ -3,9 +3,9 @@ using Common.Extensions.NpOn.CommonDb.Connections;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
 using Common.Extensions.NpOn.ICommonDb.Connections;
-using Common.Infrastructures.NpOn.YugaByteExtCm.Connections;
+using NpOn.Data.YugaByte.Connections;
 
-namespace Common.Infrastructures.DbFactories.NpOn.YugaByteFactory.FactoryResults;
+namespace NpOn.Data.YugaByte.FactoryResults;
 
 public class YugaByteDriverFactory : BaseDbDriverFactory
 {

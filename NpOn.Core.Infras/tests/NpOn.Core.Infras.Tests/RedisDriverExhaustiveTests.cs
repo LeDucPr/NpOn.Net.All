@@ -1,12 +1,12 @@
 using System.Diagnostics;
 using System.Text.Json;
 using Common.Extensions.NpOn.ICommonDb.DbResults.Extensions;
-using Common.Infrastructures.NpOn.RedisExtCm.Results;
 using StackExchange.Redis;
 using Xunit;
 using Xunit.Abstractions;
+using NpOn.Data.Redis.Results;
 
-namespace NpOn.Core.Tests;
+namespace NpOn.Core.Infras.Tests;
 
 public enum ERedisTestRole
 {

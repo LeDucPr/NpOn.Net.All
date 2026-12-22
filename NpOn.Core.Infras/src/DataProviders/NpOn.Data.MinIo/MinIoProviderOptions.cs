@@ -1,7 +1,7 @@
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
-using Common.Infrastructures.NpOn.MinIoExtCm.Connections;
+using NpOn.Data.MinIo.Connections;
 
-namespace Common.Applications.ApplicationsExtensions.NpOn.MinIoAppExtUse;
+namespace NpOn.Data.MinIo;
 
 /// <summary>
 /// Configuration options for registering MinIO object storage UDAL services.

@@ -1,6 +1,6 @@
-using Common.Extensions.NpOn.CommonGrpcContract;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Common.Extensions.NpOn.Messaging;
 
 namespace NpOn.Hosting.AspNetCore.Services;
 

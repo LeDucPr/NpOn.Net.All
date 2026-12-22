@@ -1,6 +1,6 @@
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
 
-namespace Common.Applications.ApplicationsExtensions.NpOn.Neo4jAppExtUse;
+namespace NpOn.Data.Neo4j;
 
 /// <summary>
 /// Configuration options for registering Neo4j UDAL services.

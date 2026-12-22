@@ -3,13 +3,13 @@ using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 using Common.Extensions.NpOn.ICommonDb.Transactions;
-using Common.Infrastructures.NpOn.MongoDbExtCm.Bsons;
-using Common.Infrastructures.NpOn.MongoDbExtCm.Results;
 using MongoDB.Bson;
 using MongoDB.Driver;
 using MongoDB.Driver.Core.Clusters;
+using NpOn.Data.MongoDb.Bsons;
+using NpOn.Data.MongoDb.Results;
 
-namespace Common.Infrastructures.NpOn.MongoDbExtCm.Connections;
+namespace NpOn.Data.MongoDb.Connections;
 
 /// <summary>
 /// MongoDB driver implementation.

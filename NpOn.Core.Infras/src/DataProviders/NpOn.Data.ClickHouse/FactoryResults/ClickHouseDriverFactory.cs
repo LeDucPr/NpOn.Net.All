@@ -3,9 +3,9 @@ using Common.Extensions.NpOn.CommonDb.Connections;
 using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
 using Common.Extensions.NpOn.ICommonDb.Connections;
-using Common.Infrastructures.NpOn.ClickHouseExtCm.Connections;
+using NpOn.Data.ClickHouse.Connections;
 
-namespace Common.Infrastructures.DbFactories.NpOn.ClickHouseFactory.FactoryResults;
+namespace NpOn.Data.ClickHouse.FactoryResults;
 
 public class ClickHouseDriverFactory : BaseDbDriverFactory
 {

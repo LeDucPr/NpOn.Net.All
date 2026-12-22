@@ -17,6 +17,12 @@ public sealed partial class AccountTokenAndPermissionRedisRepository
             new(StringComparer.OrdinalIgnoreCase);
         public ConcurrentDictionary<string, DateTime> RevokedTokens { get; } =
             new(StringComparer.Ordinal);
+        public ConcurrentDictionary<string, DateTime> ConsumedRefreshTokens { get; } =
+            new(StringComparer.Ordinal);
+        public ConcurrentDictionary<string, (int Count, DateTime WindowExpiryUtc)> FailedLoginAttempts { get; } =
+            new(StringComparer.OrdinalIgnoreCase);
+        public ConcurrentDictionary<string, DateTime> LockedOutAccounts { get; } =
+            new(StringComparer.OrdinalIgnoreCase);
         public ConcurrentDictionary<string, ConcurrentDictionary<string, ActiveAccountSessionEntry>> ActiveSessions { get; } =
             new(StringComparer.OrdinalIgnoreCase);
         public long CatalogVersion = 1;

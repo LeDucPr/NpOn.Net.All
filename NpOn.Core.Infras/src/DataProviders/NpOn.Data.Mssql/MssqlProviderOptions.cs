@@ -1,6 +1,6 @@
 using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
 
-namespace Common.Applications.ApplicationsExtensions.NpOn.MssqlAppExtUse;
+namespace NpOn.Data.Mssql;
 
 /// <summary>
 /// Configuration options for registering SQL Server (MSSQL) UDAL services.

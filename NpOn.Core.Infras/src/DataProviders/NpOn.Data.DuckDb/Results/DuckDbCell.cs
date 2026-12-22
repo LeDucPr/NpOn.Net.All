@@ -4,7 +4,7 @@ using System.Reflection.Emit;
 using Common.Extensions.NpOn.CommonInternalCache.ObjectCachings;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 
-namespace Common.Infrastructures.NpOn.DuckDbExtCm.Results;
+namespace NpOn.Data.DuckDb.Results;
 
 public class DuckDbCell<T> : NpOnCell<T>
 {

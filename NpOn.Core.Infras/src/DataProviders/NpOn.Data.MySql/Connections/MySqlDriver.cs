@@ -11,10 +11,10 @@ using Common.Extensions.NpOn.ICommonDb.Connections;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 using Common.Extensions.NpOn.ICommonDb.Transactions;
-using Common.Infrastructures.NpOn.MySqlExtCm.Results;
 using MySqlConnector;
+using NpOn.Data.MySql.Results;
 
-namespace Common.Infrastructures.NpOn.MySqlExtCm.Connections;
+namespace NpOn.Data.MySql.Connections;
 
 public class MySqlDriver : NpOnDbDriver
 {

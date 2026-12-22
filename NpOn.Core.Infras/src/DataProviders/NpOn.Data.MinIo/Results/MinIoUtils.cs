@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text;
 
-namespace Common.Infrastructures.NpOn.MinIoExtCm.Results;
+namespace NpOn.Data.MinIo.Results;
 
 public static class MinIoUtils
 {

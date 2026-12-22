@@ -10,7 +10,7 @@ using Common.Extensions.NpOn.CommonMode;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using StackExchange.Redis;
 
-namespace Common.Infrastructures.NpOn.RedisExtCm.Commands;
+namespace NpOn.Data.Redis.Commands;
 
 public sealed record RedisFilterCriterion(
     string FieldName,

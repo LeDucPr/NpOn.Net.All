@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
-namespace NpOn.Hosting.AspNetCore;
+namespace NpOn.Hosting.AspNetCore.Health;
 
 /// <summary>
 /// Options configuring bounded timeout behavior for readiness probe execution.

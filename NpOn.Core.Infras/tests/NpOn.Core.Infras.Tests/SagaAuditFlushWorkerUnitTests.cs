@@ -6,12 +6,12 @@ using Common.Extensions.NpOn.CommonEnums.DatabaseEnums;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
 using Common.Extensions.NpOn.Saga;
-using Common.Infrastructures.DbFactories.NpOn.ClickHouseFactory;
-using Common.Infrastructures.DbFactories.NpOn.PostgresDbFactory;
 using NpgsqlTypes;
 using Xunit;
+using NpOn.Data.ClickHouse;
+using NpOn.Data.Postgres;
 
-namespace NpOn.Core.Tests;
+namespace NpOn.Core.Infras.Tests;
 
 public sealed class SagaAuditFlushWorkerUnitTests
 {

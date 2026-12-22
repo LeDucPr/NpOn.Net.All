@@ -10,12 +10,12 @@ using Common.Extensions.NpOn.CommonInternalCache.ObjectPoolings;
 using Common.Extensions.NpOn.ICommonDb.Connections;
 using Common.Extensions.NpOn.ICommonDb.DbCommands;
 using Common.Extensions.NpOn.ICommonDb.DbResults;
-using Common.Infrastructures.DbFactories.NpOn.PostgresDbFactory.FactoryResults;
-using Common.Infrastructures.NpOn.PostgresExtCm.Connections;
 using Npgsql;
 using NpgsqlTypes;
+using NpOn.Data.Postgres.Connections;
+using NpOn.Data.Postgres.FactoryResults;
 
-namespace Common.Infrastructures.DbFactories.NpOn.PostgresDbFactory;
+namespace NpOn.Data.Postgres;
 
 public class PostgresFactoryWrapper : BaseDbFactoryWrapper, IPostgresFactoryWrapper, IActionGenerator, ISagaMergeCapableWrapper
 {
