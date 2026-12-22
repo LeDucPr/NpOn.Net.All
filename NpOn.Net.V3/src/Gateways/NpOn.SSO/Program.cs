@@ -1,7 +1,6 @@
 using Common.Extensions.NpOn.CommonEnums;
 using Common.Extensions.NpOn.CommonEnums.AppConfigEnums;
 using Common.Extensions.NpOn.CommonMode;
-using Controllers.NpOn.SSO.Controllers;
 using Controllers.NpOn.SSO.Security;
 using MicroServices.Account.Service.NpOn.IAccountService;
 using MicroServices.Tracker.Service.NpOn.ITrackerService;
@@ -21,7 +20,6 @@ using NpOn.Security.EdgeSync;
 using NpOn.Security.Grpc;
 using NpOn.Security.Jwt;
 using NpOn.Security.Jwt.Middlewares;
-using ProtoBuf.Grpc.Server;
 using NpOn.Hosting.AspNetCore.Health;
 
 namespace Controllers.NpOn.SSO;
@@ -52,8 +50,6 @@ public sealed class SsoEdgeProgram : HttpEdgeProgram
     {
         await base.ConfigureServices(services).ConfigureAwait(false);
 
-        IConfiguration? configuration = Configuration;
-
         services.AddNpOnKestrel()
             .AddNpOnGrpc();
 
@@ -67,24 +63,24 @@ public sealed class SsoEdgeProgram : HttpEdgeProgram
                 serviceName);
         });
 
-        string? accountUrl = configuration?.ResolveConfigValue(EUrlConfiguration.AccountServiceUrl)
-                             ?? configuration?["ServiceUrls:AccountService"];
+        string? accountUrl = Configuration?.ResolveConfigValue(EUrlConfiguration.AccountServiceUrl)
+                             ?? Configuration?["ServiceUrls:AccountService"];
         if (!string.IsNullOrWhiteSpace(accountUrl))
         {
             services.AddConnectService(new AccountServiceClientResolver(), accountUrl);
         }
 
-        string? trackerUrl = configuration?.ResolveConfigValue(EUrlConfiguration.TrackerServiceUrl);
+        string? trackerUrl = Configuration?.ResolveConfigValue(EUrlConfiguration.TrackerServiceUrl);
         if (!string.IsNullOrWhiteSpace(trackerUrl))
         {
             services.AddConnectService(new TrackerServiceClientResolver(), trackerUrl);
         }
 
-        services.AddNpOnEdgeSecurity(configuration);
-        services.AddNpOnGrpcAuthorization(configuration);
-        services.AddNpOnTracker(configuration);
+        services.AddNpOnEdgeSecurity(Configuration);
+        services.AddNpOnGrpcAuthorization(Configuration);
+        services.AddNpOnTracker(Configuration);
 
-        bool isUseRabbitMq = configuration?.GetValue("Messaging:RabbitMq:Enabled", true) ?? true;
+        bool isUseRabbitMq = Configuration?.GetValue("Messaging:RabbitMq:Enabled", true) ?? true;
         if (isUseRabbitMq)
         {
             services.AddNpOnRabbitMq();
@@ -92,10 +88,10 @@ public sealed class SsoEdgeProgram : HttpEdgeProgram
         }
 
         services.TryAddSingleton<IEdgeAuthSnapshotClient, GrpcEdgeAuthSnapshotClient>();
-        services.AddNpOnEdgeAuthSync(configuration);
+        services.AddNpOnEdgeAuthSync(Configuration);
 
         services.TryAddSingleton<IPermissionCatalogSyncTransport, GrpcPermissionCatalogSyncTransport>();
-        services.AddNpOnPermissionCatalogSync(configuration);
+        services.AddNpOnPermissionCatalogSync(Configuration);
 
         services.AddNpOnReadinessCheck<SsoEdgeReadinessCheck>();
     }
@@ -108,10 +104,6 @@ public sealed class SsoEdgeProgram : HttpEdgeProgram
 
     protected override Task ConfigurePipeline(WebApplication app)
     {
-        app.MapGrpcService<AccountController>();
-        app.MapCodeFirstGrpcReflectionService();
-        app.ExportStandaloneProtoFileOnDev(typeof(SsoEdgeProgram).Assembly);
-
         app.UsePermissionValidation();
         app.MapTrackerClientMetrics();
 

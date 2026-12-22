@@ -49,8 +49,6 @@ public sealed class Program : GrpcWorkerProgram
 
     protected override Task ConfigureServices(IServiceCollection services)
     {
-        IConfiguration? configuration = Configuration;
-
         services.AddNpOnKestrel()
             .AddNpOnGrpc();
 
@@ -74,19 +72,19 @@ public sealed class Program : GrpcWorkerProgram
 
         var dataBuilder = services.AddNpOnData(opt => opt.ObjectPoolStore = poolStore);
 
-        bool isUseClickHouse = configuration?.GetValue("Databases:ClickHouse:Enabled", true) ?? true;
+        bool isUseClickHouse = Configuration?.GetValue("Databases:ClickHouse:Enabled", true) ?? true;
         if (isUseClickHouse)
         {
             dataBuilder
                 .AddClickHouse(poolStore: poolStore)
-                .AddClickHouseReadReplicas(poolStore: poolStore, configuration: configuration);
+                .AddClickHouseReadReplicas(poolStore: poolStore, configuration: Configuration);
 
             services.AddTransient<ISystemLogStorageAdapter>(sp => new SystemLogStorageAdapter(
                 sp.GetRequiredService<IClickHouseFactoryWrapper>(),
                 sp.GetRequiredService<ILocalQueryCatalogClient>()));
         }
 
-        bool isUseKafka = configuration?.GetValue("Messaging:Kafka:Enabled", false) ?? false;
+        bool isUseKafka = Configuration?.GetValue("Messaging:Kafka:Enabled", false) ?? false;
         if (isUseKafka)
         {
             services.AddNpOnKafka();
@@ -96,7 +94,7 @@ public sealed class Program : GrpcWorkerProgram
         services.AddSingleton<ITrackerLogBatchSink, ClickHouseKafkaTrackerLogSink>();
         services.AddHostedService<TrackerLogBatchWriterService>();
 
-        bool isStartAsync = configuration?.GetValue("App:IsStartAsync", false) ?? false;
+        bool isStartAsync = Configuration?.GetValue("App:IsStartAsync", false) ?? false;
         if (isStartAsync)
         {
             services.AddHostedService<HostingApp>();

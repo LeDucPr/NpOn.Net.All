@@ -6,7 +6,7 @@ Logging:
 App:
   Name: AccountService
   IsDevEnvironment: true
-  IsStartAsync: false
+  IsStartAsync: true
   WorkerThreadMin: 2500
 
 Host:

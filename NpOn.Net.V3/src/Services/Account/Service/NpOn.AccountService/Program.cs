@@ -59,8 +59,6 @@ public sealed class Program : GrpcWorkerProgram
 
     protected override Task ConfigureServices(IServiceCollection services)
     {
-        IConfiguration? configuration = Configuration;
-
         services.AddNpOnKestrel()
             .AddNpOnGrpc();
 
@@ -74,14 +72,14 @@ public sealed class Program : GrpcWorkerProgram
                 serviceName);
         });
 
-        if (configuration is not null)
+        if (Configuration is not null)
         {
-            string? trackerUrl = configuration.ResolveConfigValue(EUrlConfiguration.TrackerServiceUrl);
+            string? trackerUrl = Configuration.ResolveConfigValue(EUrlConfiguration.TrackerServiceUrl);
             if (!string.IsNullOrWhiteSpace(trackerUrl))
             {
                 services.AddConnectService(
                     new TrackerServiceClientResolver(),
-                    configuration,
+                    Configuration,
                     EUrlConfiguration.TrackerServiceUrl);
             }
         }
@@ -109,10 +107,10 @@ public sealed class Program : GrpcWorkerProgram
 
         services.AddNpOnData(opt => opt.ObjectPoolStore = poolStore)
             .AddPostgres(poolStore: poolStore)
-            .AddPostgresReadReplicas(poolStore: poolStore, configuration: configuration)
+            .AddPostgresReadReplicas(poolStore: poolStore, configuration: Configuration)
             .AddRedis();
 
-        bool isUseRabbitMq = configuration?.GetValue("Messaging:RabbitMq:Enabled", true) ?? true;
+        bool isUseRabbitMq = Configuration?.GetValue("Messaging:RabbitMq:Enabled", true) ?? true;
         if (isUseRabbitMq)
         {
             services.AddNpOnRabbitMq();
@@ -141,9 +139,9 @@ public sealed class Program : GrpcWorkerProgram
                     opts,
                     sp.GetService<IRabbitMqConnection>()));
 
-        services.AddNpOnTracker(configuration);
+        services.AddNpOnTracker(Configuration);
 
-        bool isStartAsync = configuration?.GetValue("App:IsStartAsync", false) ?? false;
+        bool isStartAsync = Configuration?.GetValue("App:IsStartAsync", false) ?? false;
         if (isStartAsync)
         {
             services.AddHostedService<HostingApp>();
@@ -164,14 +162,14 @@ public sealed class Program : GrpcWorkerProgram
         services.AddTransient<IAccountDbQueryExecutor, AccountDbQueryExecutor>();
 
         // Service-entry gRPC authorization + in-process Edge auth hydration + sorted content-hash catalog sync
-        services.AddNpOnGrpcAuthorization(configuration);
+        services.AddNpOnGrpcAuthorization(Configuration);
         // Align EdgeSecurity issuer/audience with JwtIssuer whenever not explicitly overridden in EdgeSecurity config.
         services.AddOptions<EdgeSecurityOptions>()
             .Configure<IOptions<JwtIssuerOptions>>((edgeOpts, jwtOpts) =>
             {
-                if (string.IsNullOrWhiteSpace(configuration?["EdgeSecurity:Issuer"]))
+                if (string.IsNullOrWhiteSpace(Configuration?["EdgeSecurity:Issuer"]))
                     edgeOpts.Issuer = jwtOpts.Value.Issuer;
-                if (string.IsNullOrWhiteSpace(configuration?["EdgeSecurity:Audience"]))
+                if (string.IsNullOrWhiteSpace(Configuration?["EdgeSecurity:Audience"]))
                     edgeOpts.Audience = jwtOpts.Value.Audience;
             });
 
@@ -180,10 +178,10 @@ public sealed class Program : GrpcWorkerProgram
         {
             services.AddNpOnRabbitMqEdgeAuthInvalidation();
         }
-        services.AddNpOnEdgeAuthSync(configuration);
+        services.AddNpOnEdgeAuthSync(Configuration);
 
         services.TryAddSingleton<IPermissionCatalogSyncTransport, InProcessPermissionCatalogSyncTransport>();
-        services.AddNpOnPermissionCatalogSync(configuration);
+        services.AddNpOnPermissionCatalogSync(Configuration);
 
         services.AddNpOnReadinessCheck<AccountServiceReadinessCheck>();
 

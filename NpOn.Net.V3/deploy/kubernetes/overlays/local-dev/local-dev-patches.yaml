@@ -45,3 +45,35 @@ spec:
       containers:
         - name: sso-controller
           imagePullPolicy: IfNotPresent
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: clickhouse
+  namespace: npon-data
+spec:
+  type: LoadBalancer
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: npon-data
+spec:
+  type: LoadBalancer
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dragonfly
+  namespace: npon-messaging
+spec:
+  type: LoadBalancer
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rabbitmq
+  namespace: npon-messaging
+spec:
+  type: LoadBalancer
