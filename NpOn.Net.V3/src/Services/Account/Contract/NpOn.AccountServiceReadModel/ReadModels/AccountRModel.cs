@@ -10,10 +10,6 @@ namespace MicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModel
 [ProtoContract]
 public sealed record AccountRModel : BaseAccountRModelFromGrpcTable
 {
-    public AccountRModel()
-    {
-    }
-
     [ProtoMember(1)] public Guid Id { get; set; }
     [ProtoMember(2)] public string UserName { get; set; } = string.Empty;
     [ProtoMember(3)] public string Password { get; set; } = string.Empty;

@@ -7,10 +7,6 @@ namespace Controllers.NpOn.SSO.Requests;
 /// </summary>
 public sealed record AccountGroupAddOrChangeRequest
 {
-    public AccountGroupAddOrChangeRequest()
-    {
-    }
-
     public Guid? GroupId { get; set; }
     public Guid Leader { get; set; }
     public Guid[]? Members { get; set; }
@@ -23,10 +19,6 @@ public sealed record AccountGroupAddOrChangeRequest
 /// </summary>
 public sealed record AccountGroupCopyRequest
 {
-    public AccountGroupCopyRequest()
-    {
-    }
-
     public Guid GroupIdNeedCopy { get; set; }
     public AccountGroupCopyComponentRequest[] Components { get; set; } = [];
 }
@@ -36,10 +28,6 @@ public sealed record AccountGroupCopyRequest
 /// </summary>
 public sealed record AccountGroupCopyComponentRequest
 {
-    public AccountGroupCopyComponentRequest()
-    {
-    }
-
     public Guid Leader { get; set; }
     public string? GroupName { get; set; }
     public Guid[]? MemberExcludes { get; set; }
@@ -52,10 +40,6 @@ public sealed record AccountGroupCopyComponentRequest
 /// </summary>
 public sealed record AccountGroupDeleteRequest
 {
-    public AccountGroupDeleteRequest()
-    {
-    }
-
     public Guid GroupId { get; set; }
     public Guid Leader { get; set; }
     public Guid[]? Members { get; set; }

@@ -22,10 +22,6 @@ public sealed record AccountTokenCacheOptions
 
 public sealed record ActiveAccountSessionEntry
 {
-    public ActiveAccountSessionEntry()
-    {
-    }
-
     public string SessionId { get; set; } = string.Empty;
     public string? JwtId { get; set; }
     public DateTime ExpiresUtc { get; set; }

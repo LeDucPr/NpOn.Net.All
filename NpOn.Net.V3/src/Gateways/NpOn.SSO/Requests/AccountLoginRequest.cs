@@ -8,10 +8,6 @@ namespace Controllers.NpOn.SSO.Requests;
 /// </summary>
 public sealed record AccountSignupRequest
 {
-    public AccountSignupRequest()
-    {
-    }
-
     public string? Email { get; set; }
     public string? PhoneNumber { get; set; }
     public string UserName { get; set; } = string.Empty;
@@ -28,10 +24,6 @@ public sealed record AccountSignupRequest
 /// </summary>
 public sealed record AccountChangeStatusRequest
 {
-    public AccountChangeStatusRequest()
-    {
-    }
-
     public Guid AccountId { get; set; }
     public EAccountStatus AccountStatus { get; set; }
 }
@@ -41,10 +33,6 @@ public sealed record AccountChangeStatusRequest
 /// </summary>
 public sealed record ChangeAccountPasswordRequest
 {
-    public ChangeAccountPasswordRequest()
-    {
-    }
-
     public Guid AccountId { get; set; }
     public string? NewPassword { get; set; }
     public EAccountStatus? AccountStatus { get; set; }
@@ -56,10 +44,6 @@ public sealed record ChangeAccountPasswordRequest
 [DataContract]
 public sealed record AccountLoginRequest
 {
-    public AccountLoginRequest()
-    {
-    }
-
     [DataMember(Order = 1)] public string? Email { get; set; }
     [DataMember(Order = 2)] public string? PhoneNumber { get; set; }
     [DataMember(Order = 3)] public string? UserName { get; set; }
@@ -76,10 +60,6 @@ public sealed record AccountLoginRequest
 /// </summary>
 public sealed record AccountRefreshTokenRequest
 {
-    public AccountRefreshTokenRequest()
-    {
-    }
-
     public string RefreshToken { get; set; } = string.Empty;
     public string? DeviceInfo { get; set; }
     public ELoginType? LoginType { get; set; }
@@ -92,7 +72,4 @@ public sealed record AccountRefreshTokenRequest
 /// </summary>
 public sealed record AccountLogoutRequest
 {
-    public AccountLogoutRequest()
-    {
-    }
 }

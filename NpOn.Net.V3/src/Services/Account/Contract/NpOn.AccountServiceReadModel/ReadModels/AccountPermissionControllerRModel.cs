@@ -10,10 +10,6 @@ namespace MicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModel
 [ProtoContract]
 public sealed record AccountPermissionControllerRModel : BaseAccountRModelFromGrpcTable
 {
-    public AccountPermissionControllerRModel()
-    {
-    }
-
     [ProtoMember(1)] public string HostCode { get; set; } = string.Empty;
     [ProtoMember(2)] public Guid VersionId { get; set; }
     [ProtoMember(3)] public string Code { get; set; } = string.Empty;

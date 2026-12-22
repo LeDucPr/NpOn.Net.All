@@ -22,10 +22,6 @@ public sealed record AccountPermissionException : BaseAccountDomain
     [Field("created_at")] public DateTime CreatedAt { get; set; }
     [Field("updated_at")] public DateTime? UpdatedAt { get; set; }
 
-    public AccountPermissionException()
-    {
-    }
-
     public static AccountPermissionException FromCommands(AccountPermissionExceptionAddOrChangeCommand command)
     {
         return new AccountPermissionException

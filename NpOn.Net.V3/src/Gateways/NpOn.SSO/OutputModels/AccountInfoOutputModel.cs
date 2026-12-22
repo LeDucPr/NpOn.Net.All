@@ -7,10 +7,6 @@ namespace Controllers.NpOn.SSO.OutputModels;
 /// </summary>
 public sealed record AccountInfoDetailOutputModel
 {
-    public AccountInfoDetailOutputModel()
-    {
-    }
-
     public Guid Id { get; set; }
     public Guid AccountId { get; set; }
     public Guid? CountryId { get; set; }

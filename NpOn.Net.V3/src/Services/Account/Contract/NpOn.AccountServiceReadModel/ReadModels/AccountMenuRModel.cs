@@ -9,10 +9,6 @@ namespace MicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModel
 [ProtoContract]
 public sealed record AccountMenuRModel : BaseAccountRModelFromGrpcTable
 {
-    public AccountMenuRModel()
-    {
-    }
-
     [ProtoMember(1)] public Guid Id { get; set; }
     [ProtoMember(2)] public MenuItemType? Type { get; set; }
     [ProtoMember(3)] public string TitleKey { get; set; } = string.Empty;

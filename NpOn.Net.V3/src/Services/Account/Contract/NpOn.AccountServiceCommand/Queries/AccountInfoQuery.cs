@@ -8,10 +8,6 @@ namespace MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Queries;
 [ProtoContract]
 public sealed record AccountInfoGetByAccountIdQuery : BaseAccountCommand
 {
-    public AccountInfoGetByAccountIdQuery()
-    {
-    }
-
     [ProtoMember(1)] public string AccountId { get; set; } = string.Empty;
 }
 
@@ -21,9 +17,5 @@ public sealed record AccountInfoGetByAccountIdQuery : BaseAccountCommand
 [ProtoContract]
 public sealed record AccountInfoGetByAccountIdsQuery : BaseAccountCommand
 {
-    public AccountInfoGetByAccountIdsQuery()
-    {
-    }
-
     [ProtoMember(1)] public Guid[]? AccountIds { get; set; }
 }

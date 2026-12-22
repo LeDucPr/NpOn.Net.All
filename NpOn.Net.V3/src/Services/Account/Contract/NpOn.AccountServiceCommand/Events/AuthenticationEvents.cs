@@ -10,10 +10,6 @@ namespace MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Events;
 [ProtoContract]
 public sealed record SessionRevokedEvent : BaseAccountCommonEvent
 {
-    public SessionRevokedEvent()
-    {
-    }
-
     [ProtoMember(1)] public Guid EventId { get; set; } = IndexerMode.CreateGuidV7();
     [ProtoMember(2)] public Guid AccountId { get; set; }
     [ProtoMember(3)] public string SessionId { get; set; } = string.Empty;
@@ -29,10 +25,6 @@ public sealed record SessionRevokedEvent : BaseAccountCommonEvent
 [ProtoContract]
 public sealed record AccountDisabledEvent : BaseAccountCommonEvent
 {
-    public AccountDisabledEvent()
-    {
-    }
-
     [ProtoMember(1)] public Guid EventId { get; set; } = IndexerMode.CreateGuidV7();
     [ProtoMember(2)] public Guid AccountId { get; set; }
     [ProtoMember(3)] public EAccountStatus Status { get; set; }
@@ -46,10 +38,6 @@ public sealed record AccountDisabledEvent : BaseAccountCommonEvent
 [ProtoContract]
 public sealed record PermissionUpdatedEvent : BaseAccountCommonEvent
 {
-    public PermissionUpdatedEvent()
-    {
-    }
-
     [ProtoMember(1)] public Guid EventId { get; set; } = IndexerMode.CreateGuidV7();
     [ProtoMember(2)] public Guid? AccountId { get; set; }
     [ProtoMember(3)] public long PermissionVersion { get; set; }
@@ -67,10 +55,6 @@ public sealed record PermissionUpdatedEvent : BaseAccountCommonEvent
 [ProtoInclude(100, typeof(AccountSaveLogoutEvent))]
 public record AccountSaveLoginEvent : BaseAccountCommonEvent
 {
-    public AccountSaveLoginEvent()
-    {
-    }
-
     [ProtoMember(1)] public Guid? Id { get; set; }
     [ProtoMember(2)] public Guid AccountId { get; set; }
     [ProtoMember(3)] public string UserName { get; set; } = string.Empty;
@@ -98,7 +82,4 @@ public record AccountSaveLoginEvent : BaseAccountCommonEvent
 [ProtoContract]
 public sealed record AccountSaveLogoutEvent : AccountSaveLoginEvent
 {
-    public AccountSaveLogoutEvent()
-    {
-    }
 }

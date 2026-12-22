@@ -9,10 +9,6 @@ namespace MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands;
 [ProtoContract]
 public sealed record AccountAddressAddOrChangeCommand : BaseAccountCommand
 {
-    public AccountAddressAddOrChangeCommand()
-    {
-    }
-
     [ProtoMember(2)] public Guid AccountId { get; set; }
     [ProtoMember(3)] public Guid? CountryId { get; set; }
     [ProtoMember(4)] public Guid? ProvinceId { get; set; }

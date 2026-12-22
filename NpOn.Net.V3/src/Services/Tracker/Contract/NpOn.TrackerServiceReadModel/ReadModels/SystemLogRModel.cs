@@ -10,10 +10,6 @@ namespace MicroServices.Tracker.Contract.NpOn.TrackerServiceReadModel.ReadModels
 [ProtoContract]
 public sealed record SystemLogRModel : BaseTrackerRModelFromGrpcTable
 {
-    public SystemLogRModel()
-    {
-    }
-
     [ProtoMember(1)] public Guid Id { get; set; }
     [ProtoMember(2)] public DateTime EventDate { get; set; }
     [ProtoMember(3)] public ETrackerLogLevel Level { get; set; }

@@ -9,10 +9,6 @@ namespace MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands;
 [ProtoContract]
 public sealed record AccountGroupAddOrChangeCommand : BaseAccountCommand
 {
-    public AccountGroupAddOrChangeCommand()
-    {
-    }
-
     [ProtoMember(1)] public Guid? GroupId { get; set; }
     [ProtoMember(2)] public Guid Leader { get; set; }
     [ProtoMember(3)] public Guid[]? Members { get; set; }
@@ -26,10 +22,6 @@ public sealed record AccountGroupAddOrChangeCommand : BaseAccountCommand
 [ProtoContract]
 public sealed record AccountGroupCopyCommand : BaseAccountCommand
 {
-    public AccountGroupCopyCommand()
-    {
-    }
-
     [ProtoMember(1)] public Guid GroupIdNeedCopy { get; set; }
     [ProtoMember(2)] public AccountGroupCopyComponentCommand[] Components { get; set; } = [];
     [ProtoMember(3)] public Guid? RequesterLeader { get; set; }
@@ -42,10 +34,6 @@ public sealed record AccountGroupCopyCommand : BaseAccountCommand
 [ProtoContract]
 public sealed record AccountGroupCopyComponentCommand
 {
-    public AccountGroupCopyComponentCommand()
-    {
-    }
-
     [ProtoMember(1)] public Guid Leader { get; set; }
     [ProtoMember(2)] public string? GroupName { get; set; }
     [ProtoMember(3)] public Guid[]? MemberExcludes { get; set; }
@@ -59,10 +47,6 @@ public sealed record AccountGroupCopyComponentCommand
 [ProtoContract]
 public sealed record AccountGroupDeleteCommand : BaseAccountCommand
 {
-    public AccountGroupDeleteCommand()
-    {
-    }
-
     [ProtoMember(1)] public Guid GroupId { get; set; }
     [ProtoMember(2)] public Guid Leader { get; set; }
     [ProtoMember(3)] public Guid[]? Members { get; set; }

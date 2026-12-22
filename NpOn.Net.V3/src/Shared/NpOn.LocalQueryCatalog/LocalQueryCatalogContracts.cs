@@ -43,10 +43,6 @@ public interface ILocalQueryCatalogClient
 /// </summary>
 public sealed record LocalQueryParamEntry
 {
-    public LocalQueryParamEntry()
-    {
-    }
-
     public string Id { get; set; } = string.Empty;
     public string CatalogId { get; set; } = string.Empty;
     public string FieldName { get; set; } = string.Empty;
@@ -60,10 +56,6 @@ public sealed record LocalQueryParamEntry
 /// </summary>
 public sealed record LocalQueryCatalogEntry
 {
-    public LocalQueryCatalogEntry()
-    {
-    }
-
     public string Id { get; set; } = string.Empty;
     public string Code { get; set; } = string.Empty;
     public string? Description { get; set; }
@@ -81,10 +73,6 @@ public sealed record LocalQueryCatalogEntry
 /// </summary>
 public sealed record CompiledLocalQueryTemplate
 {
-    public CompiledLocalQueryTemplate()
-    {
-    }
-
     public required LocalQueryCatalogEntry Entry { get; set; }
     public required string CommandText { get; set; }
     public EExecType ExecType { get; set; }

@@ -9,10 +9,6 @@ namespace MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Queries;
 [ProtoContract]
 public sealed record AccountLoginQuery : BaseAccountCommand
 {
-    public AccountLoginQuery()
-    {
-    }
-
     [ProtoMember(1)] public string? Email { get; set; }
     [ProtoMember(2)] public string? PhoneNumber { get; set; }
     [ProtoMember(3)] public string? UserName { get; set; }
@@ -32,10 +28,6 @@ public sealed record AccountLoginQuery : BaseAccountCommand
 [ProtoContract]
 public sealed record AccountRefreshTokenQuery : BaseAccountCommand
 {
-    public AccountRefreshTokenQuery()
-    {
-    }
-
     [ProtoMember(1)] public string RefreshToken { get; set; } = string.Empty;
     [ProtoMember(2)] public string? DeviceInfo { get; set; }
     [ProtoMember(3)] public ELoginType? LoginType { get; set; }
@@ -50,10 +42,6 @@ public sealed record AccountRefreshTokenQuery : BaseAccountCommand
 [ProtoInclude(100, typeof(AccountGetLogonInfoBySessionIdQuery))]
 public record AccountLogoutQuery : BaseAccountCommand
 {
-    public AccountLogoutQuery()
-    {
-    }
-
     [ProtoMember(1)] public string SessionId { get; set; } = string.Empty;
 }
 
@@ -63,9 +51,6 @@ public record AccountLogoutQuery : BaseAccountCommand
 [ProtoContract]
 public sealed record AccountGetLogonInfoBySessionIdQuery : AccountLogoutQuery
 {
-    public AccountGetLogonInfoBySessionIdQuery()
-    {
-    }
 }
 
 /// <summary>
@@ -74,10 +59,6 @@ public sealed record AccountGetLogonInfoBySessionIdQuery : AccountLogoutQuery
 [ProtoContract]
 public sealed record AccountPermissionExceptionCachingCheckValidQuery : BaseAccountCommand
 {
-    public AccountPermissionExceptionCachingCheckValidQuery()
-    {
-    }
-
     [ProtoMember(1)] public string AccountId { get; set; } = string.Empty;
     [ProtoMember(2)] public string ControllerCode { get; set; } = string.Empty;
     [ProtoMember(3)] public bool IsHasBasePermission { get; set; }
@@ -90,10 +71,6 @@ public sealed record AccountPermissionExceptionCachingCheckValidQuery : BaseAcco
 [ProtoContract]
 public sealed record EdgeAuthSnapshotRequest : BaseAccountCommand
 {
-    public EdgeAuthSnapshotRequest()
-    {
-    }
-
     [ProtoMember(1)] public long? KnownCatalogVersion { get; set; }
     [ProtoMember(2)] public DateTime? SinceUtc { get; set; }
 }

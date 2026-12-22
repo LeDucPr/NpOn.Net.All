@@ -9,10 +9,6 @@ namespace MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands;
 [ProtoContract]
 public sealed record AccountPermissionControllerAddOrChangeCommand : BaseAccountCommand
 {
-    public AccountPermissionControllerAddOrChangeCommand()
-    {
-    }
-
     [ProtoMember(1)] public string HostCode { get; set; } = string.Empty;
     [ProtoMember(2)] public Guid VersionId { get; set; }
     [ProtoMember(3)] public string ControllerName { get; set; } = string.Empty;
@@ -28,10 +24,6 @@ public sealed record AccountPermissionControllerAddOrChangeCommand : BaseAccount
 [ProtoContract]
 public sealed record AccountPermissionControllerDeleteByHostCodeAndVersionIdCommand : BaseAccountCommand
 {
-    public AccountPermissionControllerDeleteByHostCodeAndVersionIdCommand()
-    {
-    }
-
     [ProtoMember(1)] public string HostCode { get; set; } = string.Empty;
     [ProtoMember(2)] public Guid VersionId { get; set; }
 }
@@ -42,10 +34,6 @@ public sealed record AccountPermissionControllerDeleteByHostCodeAndVersionIdComm
 [ProtoContract]
 public sealed record AccountPermissionExceptionAddOrChangeCommand : BaseAccountCommand
 {
-    public AccountPermissionExceptionAddOrChangeCommand()
-    {
-    }
-
     [ProtoMember(1)] public Guid AccountId { get; set; }
     [ProtoMember(2)] public string ControllerCode { get; set; } = string.Empty;
     [ProtoMember(3)] public EPermissionAccessController AccessPermission { get; set; }
@@ -57,10 +45,6 @@ public sealed record AccountPermissionExceptionAddOrChangeCommand : BaseAccountC
 [ProtoContract]
 public sealed record AccountPermissionExceptionAddOrChangeManyCommand : BaseAccountCommand
 {
-    public AccountPermissionExceptionAddOrChangeManyCommand()
-    {
-    }
-
     [ProtoMember(1)] public Guid[]? AccountIds { get; set; }
     [ProtoMember(2)] public Guid[]? GroupIds { get; set; }
     [ProtoMember(3)] public AccountPermissionExceptionAddOrChangeManyControllerCodeCommand[]? ControllerComponents { get; set; }
@@ -72,10 +56,6 @@ public sealed record AccountPermissionExceptionAddOrChangeManyCommand : BaseAcco
 [ProtoContract]
 public sealed record AccountPermissionExceptionAddOrChangeManyControllerCodeCommand
 {
-    public AccountPermissionExceptionAddOrChangeManyControllerCodeCommand()
-    {
-    }
-
     [ProtoMember(1)] public string ControllerCode { get; set; } = string.Empty;
     [ProtoMember(2)] public EPermissionAccessController AccessPermission { get; set; }
 }
@@ -86,10 +66,6 @@ public sealed record AccountPermissionExceptionAddOrChangeManyControllerCodeComm
 [ProtoContract]
 public sealed record AccountSyncFromOldSystemCommand : BaseAccountCommand
 {
-    public AccountSyncFromOldSystemCommand()
-    {
-    }
-
     [ProtoMember(1)] public Guid AccountId { get; set; }
     [ProtoMember(2)] public string UserName { get; set; } = string.Empty;
     [ProtoMember(3)] public string HashPassword { get; set; } = string.Empty;

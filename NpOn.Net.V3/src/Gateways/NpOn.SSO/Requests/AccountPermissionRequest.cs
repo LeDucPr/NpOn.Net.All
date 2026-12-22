@@ -7,10 +7,6 @@ namespace Controllers.NpOn.SSO.Requests;
 /// </summary>
 public sealed record AccountPermissionAddOrChangeRequest
 {
-    public AccountPermissionAddOrChangeRequest()
-    {
-    }
-
     public Guid AccountId { get; set; }
     public AccountPermissionAddOrChangeControllerRequest[] Controllers { get; set; } = [];
 }
@@ -20,10 +16,6 @@ public sealed record AccountPermissionAddOrChangeRequest
 /// </summary>
 public sealed record AccountPermissionAddOrChangeControllerRequest
 {
-    public AccountPermissionAddOrChangeControllerRequest()
-    {
-    }
-
     public string ControllerCode { get; set; } = string.Empty;
     public EPermissionAccessController AccessPermission { get; set; }
 }
@@ -33,10 +25,6 @@ public sealed record AccountPermissionAddOrChangeControllerRequest
 /// </summary>
 public sealed record AccountPermissionExceptionAddOrChangeManyRequest
 {
-    public AccountPermissionExceptionAddOrChangeManyRequest()
-    {
-    }
-
     public Guid[]? AccountIds { get; set; }
     public Guid[]? GroupIds { get; set; }
     public AccountPermissionExceptionAddOrChangeManyControllerCodeRequest[]? Controllers { get; set; }
@@ -47,10 +35,6 @@ public sealed record AccountPermissionExceptionAddOrChangeManyRequest
 /// </summary>
 public sealed record AccountPermissionExceptionAddOrChangeManyControllerCodeRequest
 {
-    public AccountPermissionExceptionAddOrChangeManyControllerCodeRequest()
-    {
-    }
-
     public string ControllerCode { get; set; } = string.Empty;
     public EPermissionAccessController AccessPermission { get; set; }
 }
@@ -60,10 +44,6 @@ public sealed record AccountPermissionExceptionAddOrChangeManyControllerCodeRequ
 /// </summary>
 public sealed record AccountSyncFromOldSystemRequest
 {
-    public AccountSyncFromOldSystemRequest()
-    {
-    }
-
     public Guid AccountId { get; set; }
     public string Md5HashPassword { get; set; } = string.Empty;
     public string UserName { get; set; } = string.Empty;

@@ -9,10 +9,6 @@ namespace Controllers.NpOn.SSO.OutputModels;
 [DataContract]
 public sealed record AccountLoginOutputModel
 {
-    public AccountLoginOutputModel()
-    {
-    }
-
     [DataMember(Order = 1)] public Guid AccountId { get; set; }
     [DataMember(Order = 2)] public EAuthentication AuthType { get; set; }
     [DataMember(Order = 3)] public ELoginType LoginType { get; set; }

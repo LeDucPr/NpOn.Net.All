@@ -9,10 +9,6 @@ namespace MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands;
 [ProtoContract]
 public sealed record AccountSignupCommand : BaseAccountCommand
 {
-    public AccountSignupCommand()
-    {
-    }
-
     [ProtoMember(1)] public string Email { get; set; } = string.Empty;
     [ProtoMember(2)] public string PhoneNumber { get; set; } = string.Empty;
     [ProtoMember(3)] public string UserName { get; set; } = string.Empty;
@@ -33,10 +29,6 @@ public sealed record AccountSignupCommand : BaseAccountCommand
 [ProtoContract]
 public sealed record AccountSetStatusCommand : BaseAccountCommand
 {
-    public AccountSetStatusCommand()
-    {
-    }
-
     [ProtoMember(1)] public Guid AccountId { get; set; }
     [ProtoMember(2)] public EAccountStatus AccountStatus { get; set; }
 }
@@ -47,10 +39,6 @@ public sealed record AccountSetStatusCommand : BaseAccountCommand
 [ProtoContract]
 public sealed record AccountChangePasswordCommand : BaseAccountCommand
 {
-    public AccountChangePasswordCommand()
-    {
-    }
-
     [ProtoMember(1)] public Guid AccountId { get; set; }
     [ProtoMember(3)] public string NewPassword { get; set; } = string.Empty;
 }

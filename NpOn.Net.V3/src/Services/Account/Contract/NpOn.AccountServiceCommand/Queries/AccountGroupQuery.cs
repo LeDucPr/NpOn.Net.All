@@ -8,10 +8,6 @@ namespace MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Queries;
 [ProtoContract]
 public sealed record AccountGroupSearchQuery : BaseAccountCommand
 {
-    public AccountGroupSearchQuery()
-    {
-    }
-
     [ProtoMember(1)] public string? Keyword { get; set; }
     [ProtoMember(2)] public string? Leader { get; set; }
     [ProtoMember(3)] public int PageSize { get; set; }

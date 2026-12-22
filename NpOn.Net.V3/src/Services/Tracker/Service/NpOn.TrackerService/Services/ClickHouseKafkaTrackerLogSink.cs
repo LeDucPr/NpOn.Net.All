@@ -21,10 +21,6 @@ public interface ITrackerLogBatchSink
 [ProtoContract]
 public sealed record TrackerLogKafkaBatchEvent : CommonMessageContent
 {
-    public TrackerLogKafkaBatchEvent()
-    {
-    }
-
     [ProtoMember(1)] public string Topic { get; set; } = string.Empty;
     [ProtoMember(2)] public int SeverityBucket { get; set; }
     [ProtoMember(3)] public int Count { get; set; }

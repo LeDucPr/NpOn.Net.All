@@ -12,10 +12,6 @@ namespace MicroServices.Tracker.Contract.NpOn.TrackerServiceCommand.Commands;
 [DataContract]
 public sealed record TrackerLogAddCommand : BaseTrackerCommand
 {
-    public TrackerLogAddCommand()
-    {
-    }
-
     [ProtoMember(1)]
     [DataMember(Order = 1)]
     public DateTime? EventDate { get; set; }

@@ -9,10 +9,6 @@ public sealed record LocalQueryCatalogOptions
 {
     public const string SectionName = "LocalQueryCatalog";
 
-    public LocalQueryCatalogOptions()
-    {
-    }
-
     [Required]
     public string CatalogDbPath { get; set; } = string.Empty;
 

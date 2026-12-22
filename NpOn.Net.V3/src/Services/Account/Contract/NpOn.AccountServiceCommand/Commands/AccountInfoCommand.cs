@@ -9,10 +9,6 @@ namespace MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Commands;
 [ProtoContract]
 public sealed record AccountInfoAddOrChangeCommand : BaseAccountCommand
 {
-    public AccountInfoAddOrChangeCommand()
-    {
-    }
-
     [ProtoMember(1)] public string AccountId { get; set; } = string.Empty;
     [ProtoMember(6)] public string? FullName { get; set; }
     [ProtoMember(7)] public DateTime? DateOfBirth { get; set; }

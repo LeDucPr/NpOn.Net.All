@@ -8,9 +8,5 @@ namespace MicroServices.Account.Contracts.NpOn.AccountServiceCommand.Queries;
 [ProtoContract]
 public sealed record AccountPermissionExceptionGetByAccountIdQuery : BaseAccountCommand
 {
-    public AccountPermissionExceptionGetByAccountIdQuery()
-    {
-    }
-
     [ProtoMember(1)] public string AccountId { get; set; } = string.Empty;
 }

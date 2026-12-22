@@ -9,10 +9,6 @@ namespace MicroServices.Account.Contracts.NpOn.AccountServiceReadModel.ReadModel
 [ProtoContract]
 public sealed record AccountPermissionExceptionRModel : BaseAccountRModelFromGrpcTable
 {
-    public AccountPermissionExceptionRModel()
-    {
-    }
-
     [ProtoMember(1)] public Guid AccountId { get; set; }
     [ProtoMember(2)] public string ControllerCode { get; set; } = string.Empty;
     [ProtoMember(3)] public EPermissionAccessController AccessPermission { get; set; }
@@ -32,10 +28,6 @@ public sealed record AccountPermissionExceptionRModel : BaseAccountRModelFromGrp
 [ProtoContract]
 public sealed record AccountPermissionExceptionCacheState
 {
-    public AccountPermissionExceptionCacheState()
-    {
-    }
-
     [ProtoMember(1)] public long CatalogVersion { get; set; }
     [ProtoMember(2)] public long BasePermissionMask { get; set; }
     [ProtoMember(3)] public bool IsAccountActive { get; set; }
@@ -49,10 +41,6 @@ public sealed record AccountPermissionExceptionCacheState
 [ProtoContract]
 public sealed record AccountPermissionExceptionCacheItem
 {
-    public AccountPermissionExceptionCacheItem()
-    {
-    }
-
     [ProtoMember(1)] public string ControllerCode { get; set; } = string.Empty;
     [ProtoMember(2)] public EPermissionAccessController AccessPermission { get; set; }
 }

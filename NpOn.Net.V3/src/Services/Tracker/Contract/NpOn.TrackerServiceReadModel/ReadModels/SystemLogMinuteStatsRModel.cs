@@ -9,10 +9,6 @@ namespace MicroServices.Tracker.Contract.NpOn.TrackerServiceReadModel.ReadModels
 [ProtoContract]
 public sealed record SystemLogMinuteStatsRModel : BaseTrackerRModelFromGrpcTable
 {
-    public SystemLogMinuteStatsRModel()
-    {
-    }
-
     [ProtoMember(1)] public DateTime BucketMinute { get; set; }
     [ProtoMember(2)] public ETrackerSeverityBucket SeverityBucket { get; set; }
     [ProtoMember(3)] public string? ServiceName { get; set; }

@@ -8,10 +8,6 @@ namespace Controllers.NpOn.SSO.Requests;
 /// </summary>
 public sealed record AccountInfoAddOrChangeRequest
 {
-    public AccountInfoAddOrChangeRequest()
-    {
-    }
-
     public Guid? Id { get; set; }
     public string? FullName { get; set; }
     public DateTime? DateOfBirth { get; set; }
@@ -39,10 +35,6 @@ public sealed record AccountInfoAddOrChangeRequest
 /// </summary>
 public sealed record AccountAddressesAddOrChangeRequest
 {
-    public AccountAddressesAddOrChangeRequest()
-    {
-    }
-
     public Guid? CountryId { get; set; }
     public Guid? ProvinceId { get; set; }
     public Guid? DistrictId { get; set; }

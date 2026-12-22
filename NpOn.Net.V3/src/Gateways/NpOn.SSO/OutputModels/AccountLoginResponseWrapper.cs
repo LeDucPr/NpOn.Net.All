@@ -8,10 +8,6 @@ namespace Controllers.NpOn.SSO.OutputModels;
 [DataContract]
 public sealed record AccountLoginResponseWrapper
 {
-    public AccountLoginResponseWrapper()
-    {
-    }
-
     [DataMember(Order = 1)]
     public AccountLoginOutputModel Model { get; set; } = null!;
 }
