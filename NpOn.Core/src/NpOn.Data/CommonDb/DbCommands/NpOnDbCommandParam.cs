@@ -37,6 +37,8 @@ public class NpOnDbCommandParam<TEnum> : NpOnDbCommandParam, INpOnDbCommandParam
     {
         if (paramType is TEnum typedEnum)
             ParamType = typedEnum;
+        else
+            ParamType = default!;
     }
 
     public NpOnDbCommandParam() { }

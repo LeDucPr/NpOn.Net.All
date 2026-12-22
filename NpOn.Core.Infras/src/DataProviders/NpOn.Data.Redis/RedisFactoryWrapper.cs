@@ -253,7 +253,7 @@ public class RedisFactoryWrapper : BaseDbFactoryWrapper, IRedisFactoryWrapper
 
     public Task<INpOnWrapperResult?> Publish(string channel)
     {
-        RedisDbCommand redisCommand = new RedisDbCommand(channel, message: null);
+        RedisDbCommand redisCommand = new RedisDbCommand(StackExchange.Redis.RedisChannel.Literal(channel), message: null);
         return ExecuteRedisFastFailAsync(redisCommand);
     }
 

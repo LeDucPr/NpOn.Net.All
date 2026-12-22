@@ -30,7 +30,7 @@ public sealed record SagaAuditFlushResult(
 /// into registered <see cref="ISagaAuditSink"/> implementations (primary system-of-record sink first,
 /// followed by optional secondary analytical sinks).
 /// On primary sink failure, preserves strict chronological order by front-requeuing failed batches
-/// via <see cref="LinkedList{T}.AddFirst"/> and emits <see cref="EErrorCode.AuditSinkPartialFailure"/> (534).
+/// via <see cref="LinkedList{T}.AddFirst(T)"/> and emits <see cref="EErrorCode.AuditSinkPartialFailure"/> (534).
 /// </summary>
 public sealed class SagaAuditFlushWorker : BackgroundService
 {

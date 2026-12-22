@@ -112,7 +112,7 @@ public static class MinIoUtils
     }
 
     /// <summary>
-    /// Builds standardized DICOM/waveform object metadata headers for medical compliance & indexing.
+    /// Builds standardized DICOM/waveform object metadata headers for medical compliance &amp; indexing.
     /// </summary>
     public static Dictionary<string, string> BuildMedicalObjectMetadata(
         string patientPseudoId,

@@ -233,8 +233,10 @@ public sealed class SessionRevocationTests
         Assert.Equal("Logout successful", logoutRes.Data);
 
         // 2. GetLogonTokenBySessionId immediately sees Inactive
+#pragma warning disable CS0618
         var sessionRes = await authService.GetLogonTokenBySessionId(
             new AccountGetLogonInfoBySessionIdQuery { SessionId = activeSessionId });
+#pragma warning restore CS0618
         Assert.True(sessionRes.Status, sessionRes.Message);
         Assert.NotNull(sessionRes.Data);
         Assert.Equal(ETokenStatus.Inactive, sessionRes.Data!.TokenStatus);

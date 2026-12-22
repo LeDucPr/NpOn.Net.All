@@ -21,8 +21,8 @@ public class CassandraDriver : NpOnDbDriver
     private ISession? _session;
     protected ISession? Session { get => _session; set => _session = value; }
     private readonly IObjectPool<CassandraResultSetWrapper>? _resultSetPool;
-    public sealed override string Name { get; set; }
-    public sealed override string Version { get; set; }
+    public sealed override string Name { get; set; } = "Cassandra";
+    public sealed override string Version { get; set; } = "Unknown";
 
     public override bool IsValidSession => _session is { IsDisposed: false };
     public override EDbPoolStrategy? PreferredPoolStrategy => EDbPoolStrategy.MultiplexedSingleton;

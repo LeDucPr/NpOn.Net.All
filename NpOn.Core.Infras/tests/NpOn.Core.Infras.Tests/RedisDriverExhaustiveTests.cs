@@ -137,7 +137,7 @@ public class RedisDriverExhaustiveTests
         Assert.Equal(["admin", "ops"], deserialized.Roles);
 
         var arr = ((RedisValue)"[\"x\",\"y\",\"z\"]").As<string[]>();
-        Assert.Equal(["x", "y", "z"], arr);
+        Assert.Equal(["x", "y", "z"], arr!);
 
         var dict = ((RedisValue)"{\"a\":1,\"b\":2}").As<Dictionary<string, int>>();
         Assert.Equal(1, dict!["a"]);
@@ -162,7 +162,7 @@ public class RedisDriverExhaustiveTests
         var singleGuid = Guid.NewGuid();
         var guidWrapper = new RedisValueWrapper(new RedisValueContainer(singleGuid.ToString()));
         Assert.Equal(singleGuid, guidWrapper.As<Guid>());
-        Assert.Equal([singleGuid], guidWrapper.AsArray<Guid>());
+        Assert.Equal([singleGuid], guidWrapper.AsArray<Guid>()!);
 
         var multiWrapper = new RedisValueWrapper(new RedisValueContainer(new RedisValue[] { "10", RedisValue.Null, "30" }));
         Assert.True(multiWrapper.Status);

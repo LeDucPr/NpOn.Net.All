@@ -5,7 +5,6 @@
     <Project Path="NpOn.Core/src/NpOn.Data/NpOn.Data.csproj" />
     <Project Path="NpOn.Core/src/NpOn.Messaging.Abstractions/NpOn.Messaging.Abstractions.csproj" />
     <Project Path="NpOn.Core/src/NpOn.Saga/NpOn.Saga.csproj" />
-    <Project Path="NpOn.Core/tests/NpOn.Core.Tests/NpOn.Core.Tests.csproj" />
   </Folder>
   <Folder Name="/NpOn.Core.Infras/DataProviders/">
     <Project Path="NpOn.Core.Infras/src/DataProviders/NpOn.Data.Cassandra/NpOn.Data.Cassandra.csproj" />
@@ -34,9 +33,6 @@
     <Project Path="NpOn.Core.Infras/src/Saga/NpOn.Saga.Postgres/NpOn.Saga.Postgres.csproj" />
     <Project Path="NpOn.Core.Infras/src/Saga/NpOn.Saga.RabbitMq/NpOn.Saga.RabbitMq.csproj" />
   </Folder>
-  <Folder Name="/NpOn.Core.Infras/tests/">
-    <Project Path="NpOn.Core.Infras/tests/NpOn.Core.Infras.Tests/NpOn.Core.Infras.Tests.csproj" />
-  </Folder>
   <Folder Name="/NpOn.Platform/">
     <Project Path="NpOn.Platform/src/NpOn.Grpc/NpOn.Grpc.csproj" />
     <Project Path="NpOn.Platform/src/NpOn.Hosting.AspNetCore/NpOn.Hosting.AspNetCore.csproj" />
@@ -44,7 +40,6 @@
     <Project Path="NpOn.Platform/src/NpOn.Security.EdgeSync/NpOn.Security.EdgeSync.csproj" />
     <Project Path="NpOn.Platform/src/NpOn.Security.Grpc/NpOn.Security.Grpc.csproj" />
     <Project Path="NpOn.Platform/src/NpOn.Security.Jwt/NpOn.Security.Jwt.csproj" />
-    <Project Path="NpOn.Platform/tests/NpOn.Platform.Tests/NpOn.Platform.Tests.csproj" />
   </Folder>
   <Folder Name="/NpOn.Net.V3/Gateways/">
     <Project Path="NpOn.Net.V3/src/Gateways/NpOn.SSO/NpOn.SSO.csproj" />
@@ -73,7 +68,16 @@
     <Project Path="NpOn.Net.V3/src/Services/Tracker/Service/NpOn.TrackerService/NpOn.TrackerService.csproj" />
     <Project Path="NpOn.Net.V3/src/Services/Tracker/StorageAdapter/NpOn.TrackerStorageAdapter/NpOn.TrackerStorageAdapter.csproj" />
   </Folder>
-  <Folder Name="/NpOn.Net.V3/tests/">
+  <Folder Name="/NpOn.Tests/NpOn.Core/">
+    <Project Path="NpOn.Core/tests/NpOn.Core.Tests/NpOn.Core.Tests.csproj" />
+  </Folder>
+  <Folder Name="/NpOn.Tests/NpOn.Core.Infras/">
+    <Project Path="NpOn.Core.Infras/tests/NpOn.Core.Infras.Tests/NpOn.Core.Infras.Tests.csproj" />
+  </Folder>
+  <Folder Name="/NpOn.Tests/NpOn.Platform/">
+    <Project Path="NpOn.Platform/tests/NpOn.Platform.Tests/NpOn.Platform.Tests.csproj" />
+  </Folder>
+  <Folder Name="/NpOn.Tests/NpOn.Net.V3/">
     <Project Path="NpOn.Net.V3/tests/NpOn.Architecture.Tests/NpOn.Architecture.Tests.csproj" />
     <Project Path="NpOn.Net.V3/tests/NpOn.Integration.Tests/NpOn.Integration.Tests.csproj" />
     <Project Path="NpOn.Net.V3/tests/NpOn.OmsDapper/NpOn.OmsDapper.csproj" />

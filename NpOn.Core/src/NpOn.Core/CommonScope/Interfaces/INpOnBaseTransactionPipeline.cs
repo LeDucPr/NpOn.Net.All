@@ -10,7 +10,6 @@ public interface INpOnBaseTransactionPipeline
     /// Invoke before call Next (if isNext = true)
     /// </summary>
     /// <param name="nextTransactionPipeline"></param>
-    /// <param name="messageWhenError"></param>
     /// <param name="isNext"></param>
     /// <returns></returns>
     Task<INpOnBaseTransactionPipeline> Next(

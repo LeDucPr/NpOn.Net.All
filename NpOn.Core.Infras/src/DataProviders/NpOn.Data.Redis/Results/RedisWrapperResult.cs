@@ -187,7 +187,7 @@ public class RedisHashFieldCollection : IReadOnlyDictionary<string, INpOnCell>, 
     public IEnumerable<INpOnCell> Values => _fields.Values;
     public int Count => _fields.Count;
     public bool ContainsKey(string key) => _fields.ContainsKey(key);
-    public bool TryGetValue(string key, out INpOnCell value) => _fields.TryGetValue(key, out value);
+    public bool TryGetValue(string key, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out INpOnCell value) => _fields.TryGetValue(key, out value);
     public IEnumerator<KeyValuePair<string, INpOnCell>> GetEnumerator() => _fields.GetEnumerator();
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 

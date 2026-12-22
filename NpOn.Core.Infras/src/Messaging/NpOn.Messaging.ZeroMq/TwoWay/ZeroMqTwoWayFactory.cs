@@ -74,7 +74,7 @@ public class ZeroMqTwoWayFactory : IZeroMqTwoWayFactory
                 factoryWrapper += handler;
             }
 
-            var (success, errorString) = await factoryWrapper.BuildFactoryAsync().ConfigureAwait(false);
+            var (success, errorString) = await factoryWrapper!.BuildFactoryAsync().ConfigureAwait(false);
             if (!success)
             {
                 throw new InvalidOperationException($"Failed to build ZeroMQ TwoWay factory: {errorString}");

@@ -30,7 +30,7 @@ public sealed class TrackerLogChannelPublisher : ITrackerLogPublisher
         _normalChannel = CreateChannel(ETrackerPipelineSeverity.Normal, normalCapacity, BoundedChannelFullMode.DropWrite);
     }
 
-    public bool TryPublish(TrackerTelemetryRecord record)
+    public bool TryPublish(TrackerTelemetryRecord? record)
     {
         if (record == null)
             return false;

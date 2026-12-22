@@ -12,5 +12,5 @@ public interface INeo4JFactoryWrapper : IDbFactoryWrapper, IBaseDbCommandBuilder
     Task<INpOnWrapperResult?> Update<T>(IEnumerable<T> domains, bool isUseDefaultWhenNull = false) where T : BaseDomain;
     Task<INpOnWrapperResult?> Merge<T>(IEnumerable<T> domains, bool isUseDefaultWhenNull = false) where T : BaseDomain;
     Task<INpOnWrapperResult?> Delete<T>(IEnumerable<T> domains) where T : BaseDomain;
-    Task<INpOnWrapperResult?> Execute(NpOnDbExecuteCommand npOnExecuteCommand);
+    new Task<INpOnWrapperResult?> Execute(NpOnDbExecuteCommand npOnExecuteCommand);
 }

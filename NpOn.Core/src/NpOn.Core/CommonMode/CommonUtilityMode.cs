@@ -140,7 +140,7 @@ public class CommonUtilityMode
             methodName = methodName.Replace("<", "").Replace(">", "");
             return $"{className}.{methodName}";
         }
-        catch (Exception e)
+        catch (Exception)
         {
             return fullMethodName;
         }
@@ -1354,6 +1354,9 @@ public class CommonUtilityMode
 
     public static string ChangeToVietNamDate(DateTime? dt)
     {
+        if (!dt.HasValue)
+            return string.Empty;
+
         string strVietNameDate = "";
         try
         {
@@ -1402,7 +1405,7 @@ public class CommonUtilityMode
                 returnValue = DateTime.Parse(date);
             return returnValue;
         }
-        catch (Exception e)
+        catch (Exception)
         {
             return DateTime.MinValue;
         }

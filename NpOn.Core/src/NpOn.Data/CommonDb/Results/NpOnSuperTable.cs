@@ -11,8 +11,8 @@ public class NpOnSuperTableWrapper : INpOnSuperTableWrapper
             return;
     }
 
-    public IReadOnlyDictionary<int, INpOnRowWrapper?> RowWrappers { get; }
-    public INpOnCollectionWrapper CollectionWrappers { get; }
+    public IReadOnlyDictionary<int, INpOnRowWrapper?> RowWrappers { get; } = new Dictionary<int, INpOnRowWrapper?>();
+    public INpOnCollectionWrapper CollectionWrappers { get; } = null!;
 
     public void SetSuccess()
     {

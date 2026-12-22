@@ -104,7 +104,7 @@ public sealed class DriverHardeningAuditRegressionTests(ITestOutputHelper output
         public string ExchangeName => "test.exchange";
         public bool IsConnected => true;
 
-        public event Func<Task>? ReconnectedAsync;
+        public event Func<Task>? ReconnectedAsync { add { } remove { } }
         public event Func<BasicReturnEventArgs, Task>? MessageReturnedAsync;
 
         public Task FireMessageReturnedAsync(BasicReturnEventArgs args) =>

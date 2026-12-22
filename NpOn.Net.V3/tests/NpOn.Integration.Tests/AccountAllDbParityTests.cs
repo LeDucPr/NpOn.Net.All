@@ -212,9 +212,9 @@ public sealed class AccountAllDbParityTests(ITestOutputHelper output)
 
         var opt = new CassandraConnectOption();
         opt.SetDbType(EDb.ScyllaDb)!
-            .SetConnectionString(LiveTestEndpoints.ScyllaHost)
-            .SetPort<CassandraDriver>(LiveTestEndpoints.ScyllaPort)
-            .SetContactAddresses([LiveTestEndpoints.ScyllaHost])
+            .SetConnectionString(LiveTestEndpoints.ScyllaHost)!
+            .SetPort<CassandraDriver>(LiveTestEndpoints.ScyllaPort)!
+            .SetContactAddresses([LiveTestEndpoints.ScyllaHost])!
             .SetKeyspace(LiveTestEndpoints.ScyllaKeyspace);
         await using var factory = new CassandraFactoryWrapper(opt, connectionNumber: 4, isUseCaching: false);
         var res = await factory.ExecuteAsync("SELECT now() FROM system.local;", []);

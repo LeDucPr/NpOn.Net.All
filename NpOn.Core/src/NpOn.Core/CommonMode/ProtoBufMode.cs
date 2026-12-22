@@ -274,7 +274,7 @@ public static class ProtoBufMode
             };
             return JsonConvert.DeserializeObject<T>(json, settings);
         }
-        catch (Exception e)
+        catch (Exception)
         {
             return default(T);
         }

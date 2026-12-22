@@ -33,10 +33,10 @@ public abstract class NpOnDbConnection : DbConnection
     }
 
     [AllowNull] public override string ConnectionString { get; set; }
-    public override string Database { get; }
+    public override string Database { get; } = string.Empty;
     public override ConnectionState State { get; }
-    public override string DataSource { get; }
-    public override string ServerVersion { get; }
+    public override string DataSource { get; } = string.Empty;
+    public override string ServerVersion { get; } = string.Empty;
 
     protected override DbCommand CreateDbCommand()
     {

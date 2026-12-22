@@ -306,7 +306,7 @@ public class PostgresFactoryWrapper : BaseDbFactoryWrapper, IPostgresFactoryWrap
         {
             if (connection.Driver is PostgresDriver pgDriver)
             {
-                return await pgDriver.BinaryCopyAsync(batch.TableName, batch.ColumnNames, batch.Rows).ConfigureAwait(false);
+                return await pgDriver.BinaryCopyAsync(batch.TableName, batch.ColumnNames, (IReadOnlyList<object?[]>)batch.Rows, CancellationToken.None).ConfigureAwait(false);
             }
             throw new InvalidOperationException("Connection is not a valid Postgres connection.");
         }, isReadOnlyOrIdempotent: false);

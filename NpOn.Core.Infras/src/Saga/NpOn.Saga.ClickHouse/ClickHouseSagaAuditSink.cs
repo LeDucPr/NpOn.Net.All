@@ -8,7 +8,7 @@ namespace Common.Extensions.NpOn.Saga;
 
 /// <summary>
 /// Secondary ClickHouse RowBinary OLAP archival sink implementing <see cref="ISagaAuditSink"/>.
-/// Streams 10-column audit batches via <see cref="IClickHouseFactoryWrapper.BulkCopy(INpOnTableWrapper, string, CancellationToken)"/>.
+/// Streams 10-column audit batches via <see cref="Common.Extensions.NpOn.BaseDbFactory.Generics.IBulkCapableFactoryWrapper.BulkCopy(INpOnTableWrapper, string)"/>.
 /// </summary>
 public sealed class ClickHouseSagaAuditSink : ISagaAuditSink
 {

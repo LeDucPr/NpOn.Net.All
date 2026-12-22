@@ -56,7 +56,7 @@ public sealed record MqttWrapperResult : MessagingResult
         Count = 0
     };
 
-    public new static MqttWrapperResult Fail(string errorMessage, Exception? ex = null) => new()
+    public static MqttWrapperResult Fail(string errorMessage, Exception? ex = null) => new()
     {
         Status = false,
         ErrorMessage = errorMessage,

@@ -1152,7 +1152,7 @@ public sealed class MultiEngineSagaLiveIntegrationTests(ITestOutputHelper output
             .SetContactAddresses([ScyllaHost])
             .SetPort<CassandraDriver>(ScyllaPort)!
             .SetKeyspace(LiveTestEndpoints.ScyllaKeyspace);
-        var scylla = new CassandraFactoryWrapper(scyllaOpt, isUseCaching: false);
+        var scylla = new CassandraFactoryWrapper(scyllaOpt!, isUseCaching: false);
         await scylla.ExecuteAsync("CREATE TABLE IF NOT EXISTS t5_cache_int (id uuid PRIMARY KEY, payload int);", []);
         await scylla.ExecuteAsync("CREATE TABLE IF NOT EXISTS t5_cache_text (id uuid PRIMARY KEY, payload text);", []);
         Guid id1 = Guid.NewGuid();

@@ -20,7 +20,7 @@ public abstract class NpOnDbDriver : INpOnDbDriver, IAsyncDisposable
     public abstract string Name { get; set; }
     public abstract string Version { get; set; }
     public abstract bool IsValidSession { get; }
-    public virtual INpOnConnectOption Option { get; }
+    public virtual INpOnConnectOption Option { get; } = null!;
     public abstract Task ConnectAsync(CancellationToken cancellationToken);
     private Timer? _idleTimer;
     private readonly object _timerLock = new object();

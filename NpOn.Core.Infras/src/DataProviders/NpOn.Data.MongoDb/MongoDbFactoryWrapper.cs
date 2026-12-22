@@ -83,9 +83,9 @@ public class MongoDbFactoryWrapper : BaseDbFactoryWrapper, IMongoDbFactoryWrappe
             .SetConnectionString(openConnectString)
             .SetDatabaseName(databaseName);
         if (!string.IsNullOrWhiteSpace(collectionName))
-            opt.SetCollectionName(collectionName);
+            opt!.SetCollectionName(collectionName);
 
-        Factory = new MongoDbDriverFactory(opt, poolStore: poolStore, connectionNumber: connectionNumber);
+        Factory = new MongoDbDriverFactory(opt!, poolStore: poolStore, connectionNumber: connectionNumber);
         if (isUseCaching)
             this.AddToDbFactoryWrapperCache();
     }

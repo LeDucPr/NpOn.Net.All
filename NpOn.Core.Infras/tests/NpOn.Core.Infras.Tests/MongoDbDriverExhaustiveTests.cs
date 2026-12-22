@@ -131,7 +131,7 @@ public class MongoDbDriverExhaustiveTests
         Assert.Equal(guid, MongoDbUtils.ConvertBsonValue(new BsonBinaryData(guid, GuidRepresentation.Standard)));
         Assert.Equal("/^abc/i", MongoDbUtils.ConvertBsonValue(new BsonRegularExpression("^abc", "i")));
         Assert.Equal("return 1;", MongoDbUtils.ConvertBsonValue(new BsonJavaScript("return 1;")));
-        Assert.Equal("sym_val", MongoDbUtils.ConvertBsonValue(BsonSymbolTable.Lookup("sym_val")));
+        Assert.Equal("sym_val", MongoDbUtils.ConvertBsonValue(BsonSymbol.Create("sym_val")));
 
         var primArr = MongoDbUtils.ConvertBsonValue(new BsonArray { "a", "b", "c" });
         var objArr = Assert.IsType<object?[]>(primArr);

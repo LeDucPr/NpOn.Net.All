@@ -192,7 +192,7 @@ public class ElasticSearchDriverExhaustiveTests
         Assert.Equal(3, meta.Priority);
 
         var multi = new ElasticSearchWrapperResult(new ElasticSearchContainer(new object[] { "10", "20", 30L }));
-        Assert.Equal([10, 20, 30], multi.AsArray<int>());
+        Assert.Equal([10, 20, 30], multi.AsArray<int>()!);
     }
 
     [Fact]

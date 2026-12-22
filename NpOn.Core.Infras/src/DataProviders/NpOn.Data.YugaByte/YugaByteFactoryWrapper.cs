@@ -232,7 +232,7 @@ public class YugaByteFactoryWrapper : BaseDbFactoryWrapper, IYugaByteFactoryWrap
         {
             if (connection.Driver is YugaByteDriver ybDriver)
             {
-                return await ybDriver.BinaryCopyAsync(batch.TableName, batch.ColumnNames, batch.Rows).ConfigureAwait(false);
+                return await ybDriver.BinaryCopyAsync(batch.TableName, batch.ColumnNames, (IReadOnlyList<object?[]>)batch.Rows, CancellationToken.None).ConfigureAwait(false);
             }
             throw new InvalidOperationException("Connection is not a valid YugaByteDB connection.");
         }, isReadOnlyOrIdempotent: false);

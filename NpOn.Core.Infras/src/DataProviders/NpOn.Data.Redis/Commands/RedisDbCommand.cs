@@ -24,7 +24,6 @@ public partial class RedisDbCommand : NpOnDbCommand
     [GeneratedRegex(@"(?<![A-Za-z0-9_])[@$]([A-Za-z0-9_]+)", RegexOptions.CultureInvariant)]
     private static partial Regex InlineParamTokenRegex();
 
-    private readonly EDb _dbType = EDb.Redis;
     public ERedisCommand CommandTypeTypeType { get; }
     public string Key { get; private set; } = string.Empty;
     public RedisValue Value { get; }

@@ -26,7 +26,7 @@ public class Neo4JDriver : NpOnDbDriver
     {
         if (option is Neo4JConnectOption neo4JOption)
         {
-            _databaseName = neo4JOption.DatabaseName;
+            _databaseName = neo4JOption.DatabaseName ?? "neo4j";
         }
     }
 

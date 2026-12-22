@@ -457,7 +457,7 @@ public class UnifiedDriverPoolAndGatewayTests(ITestOutputHelper output)
             $"MultiplexedSingleton oversubscription (c={concurrency}, pool={maxPoolSize}) took {sw.ElapsedMilliseconds}ms >= {MaxOversubscriptionElapsedMs}ms.");
         Assert.Equal(concurrency, metrics.ExecuteCount);
         Assert.Equal(SingleCount, metrics.OpenCount);
-        Assert.Equal(SingleCount, metrics.OpenedDriverIds.Count);
+        Assert.Single(metrics.OpenedDriverIds);
         Assert.Equal(SingleCount, factory.GetAliveConnectionNumbers);
         Assert.Equal(ZeroCount, metrics.CloseCount);
 

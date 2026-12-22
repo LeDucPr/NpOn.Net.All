@@ -57,7 +57,7 @@ public sealed record NatsWrapperResult : MessagingResult
         Count = 0
     };
 
-    public new static NatsWrapperResult Fail(string errorMessage, Exception? ex = null) => new()
+    public static NatsWrapperResult Fail(string errorMessage, Exception? ex = null) => new()
     {
         Status = false,
         ErrorMessage = errorMessage,
