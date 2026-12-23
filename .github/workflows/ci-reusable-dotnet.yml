@@ -31,6 +31,16 @@ on:
         required: false
         type: boolean
         default: false
+      export_protos:
+        description: 'Export standalone Proto3 contract schemas using proto_exporter_project and upload artifacts'
+        required: false
+        type: boolean
+        default: false
+      proto_exporter_project:
+        description: 'Relative path to the headless proto exporter .csproj (required when export_protos is true)'
+        required: false
+        type: string
+        default: ''
       verify_query_catalogs:
         description: 'Run scripts/build-query-catalogs.sh --verify-only before build'
         required: false
@@ -292,6 +302,27 @@ jobs:
         with:
           name: ${{ inputs.repo_name }}-packages-${{ steps.meta.outputs.version }}
           path: .npon/packages/*.*nupkg
+          if-no-files-found: error
+
+      - name: Export Proto3 Contracts
+        if: inputs.export_protos && inputs.proto_exporter_project != ''
+        shell: bash
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p .npon/protos
+          dotnet run --project "${{ inputs.proto_exporter_project }}" \
+            -c "${{ inputs.configuration }}" \
+            --no-build \
+            -- --out .npon/protos --version "${VERSION}" --check
+
+      - name: Upload Proto3 Contract Artifacts
+        if: inputs.export_protos && inputs.proto_exporter_project != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.repo_name }}-protos-${{ steps.meta.outputs.version }}
+          path: .npon/protos/**
           if-no-files-found: error
 
       - name: Push Packages to Registry

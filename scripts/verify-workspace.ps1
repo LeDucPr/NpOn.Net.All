@@ -67,6 +67,27 @@ try {
         "NpOn.Security.EdgeSync"
     )
 
+    $expectedV3ContractPackages = @(
+        "NpOn.AccountServiceCommand",
+        "NpOn.AccountServiceReadModel",
+        "NpOn.AccountEnum",
+        "NpOn.ShareAccountConstant",
+        "NpOn.IAccountService",
+        "NpOn.TrackerServiceCommand",
+        "NpOn.TrackerServiceReadModel",
+        "NpOn.TrackerConstant",
+        "NpOn.TrackerEnum",
+        "NpOn.ITrackerService"
+    )
+
+    $forbiddenPackedTokens = @(
+        "StorageAdapter",
+        "ServiceDomain",
+        "LocalQueryCatalog",
+        "EdgeAuth",
+        "ProtoExporter"
+    )
+
     Write-Host "==> [Hygiene] Checking workspace root MSBuild isolation, LF endings, syntax & path rules..."
 
     foreach ($forbiddenRoot in @("Directory.Build.props", "Directory.Build.targets", "Directory.Packages.props")) {
@@ -200,6 +221,55 @@ try {
                 throw ("Expected packed Platform package missing: " + $expectedNupkg)
             }
         }
+
+        $resolvedV3Version = $Version
+        $v3MarkerPath = [System.IO.Path]::Combine($feedDir, ".npon-v3-contracts-version")
+        if ([string]::IsNullOrWhiteSpace($resolvedV3Version) -and [System.IO.File]::Exists($v3MarkerPath)) {
+            $resolvedV3Version = [System.IO.File]::ReadAllText($v3MarkerPath).Trim()
+        }
+        if ([string]::IsNullOrWhiteSpace($resolvedV3Version)) {
+            throw "Unable to determine packed V3 Shared Contracts version (.npon-v3-contracts-version missing). Run without -SkipPack."
+        }
+
+        foreach ($v3Pkg in $expectedV3ContractPackages) {
+            $expectedV3Nupkg = [System.IO.Path]::Combine($feedDir, ($v3Pkg + "." + $resolvedV3Version + ".nupkg"))
+            $expectedV3Snupkg = [System.IO.Path]::Combine($feedDir, ($v3Pkg + "." + $resolvedV3Version + ".snupkg"))
+            if (-not [System.IO.File]::Exists($expectedV3Nupkg)) {
+                throw ("Expected packed V3 Contract package missing: " + $expectedV3Nupkg)
+            }
+            if (-not [System.IO.File]::Exists($expectedV3Snupkg)) {
+                throw ("Expected packed V3 Contract symbol package missing: " + $expectedV3Snupkg)
+            }
+        }
+
+        $upstreamNupkgs = [System.IO.Directory]::GetFiles($feedDir, ("*." + $resolvedVersion + ".nupkg"))
+        $v3Nupkgs = [System.IO.Directory]::GetFiles($feedDir, ("*." + $resolvedV3Version + ".nupkg"))
+        $actualTotalNupkgs = if ($resolvedV3Version -eq $resolvedVersion) { $upstreamNupkgs.Length } else { $upstreamNupkgs.Length + $v3Nupkgs.Length }
+        if ($actualTotalNupkgs -ne 42) {
+            throw ("Expected exactly 42 active .nupkg files (5 Core + 21 Infras + 6 Platform + 10 V3 Contracts), found " + $actualTotalNupkgs)
+        }
+
+        foreach ($ext in @("*.nupkg", "*.snupkg")) {
+            foreach ($pkgFile in [System.IO.Directory]::GetFiles($feedDir, $ext)) {
+                $baseName = [System.IO.Path]::GetFileName($pkgFile)
+                foreach ($tok in $forbiddenPackedTokens) {
+                    if ($baseName.IndexOf($tok, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                        throw ("Forbidden internal package packed in feed: " + $baseName + " (matched " + $tok + ")")
+                    }
+                }
+            }
+        }
+
+        $protoDir = [System.IO.Path]::Combine($workspaceRoot, ".npon", "protos")
+        $protoManifest = [System.IO.Path]::Combine($protoDir, "proto-manifest.json")
+        if (-not [System.IO.File]::Exists($protoManifest)) {
+            throw ("Missing exported Proto3 manifest: " + $protoManifest)
+        }
+        $protoFiles = [System.IO.Directory]::GetFiles($protoDir, "*.proto", [System.IO.SearchOption]::AllDirectories)
+        if ($protoFiles.Length -lt 1) {
+            throw "Expected at least 1 exported .proto file under .npon/protos, found 0."
+        }
+        Write-Host ("--> [Feed Mode] Verified {0} active .nupkg (10 V3 Contracts @ {1}) and {2} exported .proto file(s)." -f $actualTotalNupkgs, $resolvedV3Version, $protoFiles.Length)
 
         $feedConfigPath = [System.IO.Path]::Combine($feedDir, "nuget.feed.config")
         if ([System.IO.Directory]::Exists($feedDir) -and -not [System.IO.File]::Exists($feedConfigPath)) {

@@ -50,7 +50,115 @@ permissions:
   packages: write
 
 jobs:
+  detect-contract-changes:
+    name: Detect Shared Contract Changes
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      contracts_changed: ${{ steps.detect.outputs.contracts_changed }}
+      should_push_contracts: ${{ steps.detect.outputs.should_push_contracts }}
+    steps:
+      - name: Checkout Repository (Full History for Diff)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect Contract/Definition/Interface Changes
+        id: detect
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          GITHUB_REF: ${{ github.ref }}
+          GITHUB_BEFORE: ${{ github.event.before }}
+          GITHUB_SHA: ${{ github.sha }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          INPUT_PUSH_CONTRACTS: ${{ inputs.push_contract_packages }}
+        run: |
+          set -euo pipefail
+          ZERO_SHA="0000000000000000000000000000000000000000"
+          CONTRACTS_CHANGED="false"
+          SHOULD_PUSH="false"
+
+          matches_contract_path() {
+            local file="$1"
+            # Exclude internal *ServiceDomain projects
+            if [[ "${file}" =~ ^src/Services/[^/]+/Contract/[^/]*ServiceDomain(/|$) ]]; then
+              return 1
+            fi
+            # Include Shared Contract, Definitions, and Service/NpOn.I*Service interfaces
+            if [[ "${file}" =~ ^src/Services/[^/]+/(Contract|Definitions)/ ]] || \
+               [[ "${file}" =~ ^src/Services/[^/]+/Service/NpOn\.I[^/]+Service/ ]]; then
+              return 0
+            fi
+            return 1
+          }
+
+          check_diff_range() {
+            local base_sha="$1"
+            local head_sha="$2"
+            if [ -z "${base_sha}" ] || [ "${base_sha}" = "${ZERO_SHA}" ] || \
+               ! git cat-file -e "${base_sha}^{commit}" 2>/dev/null; then
+              echo "Base commit unavailable or initial/force push; defaulting contracts_changed=true."
+              CONTRACTS_CHANGED="true"
+              return 0
+            fi
+            while IFS= read -r changed_file; do
+              [ -z "${changed_file}" ] && continue
+              if matches_contract_path "${changed_file}"; then
+                echo "Contract change detected: ${changed_file}"
+                CONTRACTS_CHANGED="true"
+                break
+              fi
+            done < <(git diff --name-only "${base_sha}" "${head_sha}")
+          }
+
+          case "${EVENT_NAME}" in
+            push)
+              if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+                CONTRACTS_CHANGED="true"
+                SHOULD_PUSH="true"
+              else
+                check_diff_range "${GITHUB_BEFORE}" "${GITHUB_SHA}"
+                if [ "${GITHUB_REF}" = "refs/heads/main" ] || [ "${GITHUB_REF}" = "refs/heads/master" ]; then
+                  SHOULD_PUSH="${CONTRACTS_CHANGED}"
+                fi
+              fi
+              ;;
+            pull_request)
+              check_diff_range "${PR_BASE_SHA}" "${PR_HEAD_SHA}"
+              SHOULD_PUSH="false"
+              ;;
+            workflow_dispatch)
+              if [ "${INPUT_PUSH_CONTRACTS}" = "true" ]; then
+                SHOULD_PUSH="true"
+                CONTRACTS_CHANGED="true"
+              else
+                SHOULD_PUSH="false"
+                while IFS= read -r changed_file; do
+                  [ -z "${changed_file}" ] && continue
+                  if matches_contract_path "${changed_file}"; then
+                    echo "Contract change detected in HEAD commit: ${changed_file}"
+                    CONTRACTS_CHANGED="true"
+                    break
+                  fi
+                done < <(git diff-tree --no-commit-id --name-only -r "${GITHUB_SHA}" || true)
+              fi
+              ;;
+            *)
+              CONTRACTS_CHANGED="true"
+              SHOULD_PUSH="false"
+              ;;
+          esac
+
+          echo "contracts_changed=${CONTRACTS_CHANGED}"
+          echo "should_push_contracts=${SHOULD_PUSH}"
+          echo "contracts_changed=${CONTRACTS_CHANGED}" >> "${GITHUB_OUTPUT}"
+          echo "should_push_contracts=${SHOULD_PUSH}" >> "${GITHUB_OUTPUT}"
+
   build-and-test:
+    needs: detect-contract-changes
     uses: LeDucPr/NpOn.Net.All/.github/workflows/ci-reusable-dotnet.yml@main
     with:
       repo_name: NpOn.Net.V3
@@ -58,8 +166,10 @@ jobs:
       dotnet_version: '10.0.x'
       configuration: Release
       verify_query_catalogs: true
-      pack_packages: ${{ inputs.pack_contract_packages || false }}
-      push_packages: ${{ inputs.push_contract_packages || false }}
+      pack_packages: true
+      push_packages: ${{ needs.detect-contract-changes.outputs.should_push_contracts == 'true' }}
+      export_protos: true
+      proto_exporter_project: tools/NpOn.ProtoExporter/NpOn.ProtoExporter.csproj
       package_version: ${{ inputs.package_version || '' }}
       upstream_core_version: ${{ inputs.upstream_core_version || '' }}
       upstream_infras_version: ${{ inputs.upstream_infras_version || '' }}

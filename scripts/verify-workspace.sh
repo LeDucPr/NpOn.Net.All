@@ -128,6 +128,27 @@ EXPECTED_PLATFORM_PACKAGES=(
   "NpOn.Security.EdgeSync"
 )
 
+EXPECTED_V3_CONTRACT_PACKAGES=(
+  "NpOn.AccountServiceCommand"
+  "NpOn.AccountServiceReadModel"
+  "NpOn.AccountEnum"
+  "NpOn.ShareAccountConstant"
+  "NpOn.IAccountService"
+  "NpOn.TrackerServiceCommand"
+  "NpOn.TrackerServiceReadModel"
+  "NpOn.TrackerConstant"
+  "NpOn.TrackerEnum"
+  "NpOn.ITrackerService"
+)
+
+FORBIDDEN_PACKED_TOKENS=(
+  "StorageAdapter"
+  "ServiceDomain"
+  "LocalQueryCatalog"
+  "EdgeAuth"
+  "ProtoExporter"
+)
+
 run_hygiene() {
   echo "==> [Hygiene] Checking workspace root MSBuild isolation, LF endings, syntax & path rules..."
 
@@ -236,6 +257,70 @@ run_feed_mode() {
       exit 1
     fi
   done
+
+  # Verify all 10 V3 Shared Contract .nupkg + .snupkg packages (and exact 42 active .nupkg total: 5+21+6+10).
+  local resolved_v3_version="${VERSION}"
+  if [ -z "${resolved_v3_version}" ] && [ -f "${FEED_DIR}/.npon-v3-contracts-version" ]; then
+    resolved_v3_version="$(tr -d '\r\n' < "${FEED_DIR}/.npon-v3-contracts-version")"
+  fi
+  if [ -z "${resolved_v3_version}" ]; then
+    echo "ERROR: Unable to determine packed V3 Shared Contracts version (.npon-v3-contracts-version missing). Run without --skip-pack." >&2
+    exit 1
+  fi
+
+  local v3_pkg
+  for v3_pkg in "${EXPECTED_V3_CONTRACT_PACKAGES[@]}"; do
+    if [ ! -f "${FEED_DIR}/${v3_pkg}.${resolved_v3_version}.nupkg" ]; then
+      echo "ERROR: Expected packed V3 Contract package missing: ${FEED_DIR}/${v3_pkg}.${resolved_v3_version}.nupkg" >&2
+      exit 1
+    fi
+    if [ ! -f "${FEED_DIR}/${v3_pkg}.${resolved_v3_version}.snupkg" ]; then
+      echo "ERROR: Expected packed V3 Contract symbol package missing: ${FEED_DIR}/${v3_pkg}.${resolved_v3_version}.snupkg" >&2
+      exit 1
+    fi
+  done
+
+  shopt -s nullglob
+  local upstream_nupkgs=("${FEED_DIR}"/*."${resolved_version}".nupkg)
+  local v3_nupkgs=("${FEED_DIR}"/*."${resolved_v3_version}".nupkg)
+  local all_feed_pkgs=("${FEED_DIR}"/*.nupkg "${FEED_DIR}"/*.snupkg)
+  shopt -u nullglob
+
+  local total_expected_nupkgs=42
+  local actual_total_nupkgs
+  if [ "${resolved_v3_version}" = "${resolved_version}" ]; then
+    actual_total_nupkgs="${#upstream_nupkgs[@]}"
+  else
+    actual_total_nupkgs=$(( ${#upstream_nupkgs[@]} + ${#v3_nupkgs[@]} ))
+  fi
+  if [ "${actual_total_nupkgs}" -ne "${total_expected_nupkgs}" ]; then
+    echo "ERROR: Expected exactly ${total_expected_nupkgs} active .nupkg files (5 Core + 21 Infras + 6 Platform + 10 V3 Contracts), found ${actual_total_nupkgs}." >&2
+    exit 1
+  fi
+
+  local f base forbidden_tok
+  for f in "${all_feed_pkgs[@]}"; do
+    base="$(basename "${f}")"
+    for forbidden_tok in "${FORBIDDEN_PACKED_TOKENS[@]}"; do
+      if [[ "${base}" == *"${forbidden_tok}"* ]]; then
+        echo "ERROR: Forbidden internal package packed in feed: '${base}' (matched '${forbidden_tok}')." >&2
+        exit 1
+      fi
+    done
+  done
+
+  # Verify exported Proto3 contract artifacts exist in .npon/protos.
+  if [ ! -f ".npon/protos/proto-manifest.json" ]; then
+    echo "ERROR: Missing exported Proto3 manifest '.npon/protos/proto-manifest.json'." >&2
+    exit 1
+  fi
+  local proto_count
+  proto_count="$(find ".npon/protos" -type f -name '*.proto' | wc -l | tr -d ' ')"
+  if [ "${proto_count}" -lt 1 ]; then
+    echo "ERROR: Expected at least 1 exported .proto file under '.npon/protos', found 0." >&2
+    exit 1
+  fi
+  echo "--> [Feed Mode] Verified ${actual_total_nupkgs} active .nupkg (10 V3 Contracts @ ${resolved_v3_version}) and ${proto_count} exported .proto file(s)."
 
   local feed_cli_path
   feed_cli_path="$(to_dotnet_path "${FEED_DIR}")"

@@ -66,6 +66,10 @@ spec:
               value: "/run/secrets/jwt/private.pem"
             - name: JwtIssuer__AllowEphemeralDevKey
               value: "false"
+            - name: Grpc__ProtoExport__Enabled
+              value: "false"
+            - name: Grpc__ProtoExport__AllowOutsideDevelopment
+              value: "false"
           volumeMounts:
             - name: dp-keys
               mountPath: /home/app/.aspnet
@@ -107,6 +111,11 @@ spec:
               drop: ["ALL"]
             seccompProfile:
               type: RuntimeDefault
+          env:
+            - name: Grpc__ProtoExport__Enabled
+              value: "false"
+            - name: Grpc__ProtoExport__AllowOutsideDevelopment
+              value: "false"
           volumeMounts:
             - name: dp-keys
               mountPath: /home/app/.aspnet
@@ -144,6 +153,10 @@ spec:
           env:
             - name: EdgeSecurity__JwksUri
               value: "https://account-service.npon-apps.svc.cluster.local:40104/.well-known/jwks.json"
+            - name: Grpc__ProtoExport__Enabled
+              value: "false"
+            - name: Grpc__ProtoExport__AllowOutsideDevelopment
+              value: "false"
           volumeMounts:
             - name: dp-keys
               mountPath: /home/app/.aspnet

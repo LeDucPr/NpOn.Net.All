@@ -12,6 +12,8 @@ USE_TIMESTAMP=0
 PUSH_URL=""
 API_KEY="${NPON_NUGET_TOKEN:-}"
 KEEP_VERSIONS=2
+SKIP_V3_CONTRACTS=0
+SKIP_PROTOS=0
 
 usage() {
   cat <<'EOF'
@@ -22,6 +24,8 @@ Options:
   -v, --version <semver>               Explicit NuGet package version
   -f, --feed <path>                    Override local feed path (default: .npon/packages or $NPON_LOCAL_FEED)
       --timestamp                      Use 3.0.0-local.<UTC_YYYYMMDDHHMMSS> instead of SHA-256 dev suffix
+      --skip-v3-contracts              Skip packing the 10 NpOn.Net.V3 Shared Service Contract packages
+      --skip-protos                    Skip exporting Proto3 schemas via NpOn.ProtoExporter
       --push-url <url>                 Optional remote NuGet v3 URL to push .nupkg files
       --api-key <key>                  Optional API key for --push-url (defaults to $NPON_NUGET_TOKEN)
       --keep-versions <n>              Keep newest N <semver>-dev.*/<semver>-local.* versions (default: 2)
@@ -45,6 +49,14 @@ while [ "$#" -gt 0 ]; do
       ;;
     --timestamp)
       USE_TIMESTAMP=1
+      shift
+      ;;
+    --skip-v3-contracts)
+      SKIP_V3_CONTRACTS=1
+      shift
+      ;;
+    --skip-protos)
+      SKIP_PROTOS=1
       shift
       ;;
     --push-url)
@@ -144,6 +156,55 @@ compute_content_hash8() {
   printf '%s' "${total_hash:0:8}"
 }
 
+compute_v3_contract_hash8() {
+  local tmp_manifest
+  tmp_manifest="$(mktemp)"
+  trap 'rm -f "${tmp_manifest}"' RETURN
+
+  # Include build configuration so Debug and Release never collide in global NuGet cache.
+  printf 'configuration:%s\n' "${CONFIGURATION}" >> "${tmp_manifest}"
+
+  {
+    if [ -f "NpOn.Net.V3/README.md" ]; then
+      printf '%s\n' "NpOn.Net.V3/README.md"
+    fi
+    if [ -d "NpOn.Net.V3" ]; then
+      find "NpOn.Net.V3" -maxdepth 1 -type f \( -name 'Directory.Build.*' -o -name 'Directory.Packages.props' \) -print
+    fi
+    local svc_dir
+    for svc_dir in NpOn.Net.V3/src/Services/*; do
+      [ -d "${svc_dir}" ] || continue
+      if [ -d "${svc_dir}/Contract" ]; then
+        find "${svc_dir}/Contract" \
+          \( -name bin -o -name obj -o -name .git -o -name tests -o -name '*ServiceDomain' \) -prune -o \
+          -type f \( -name '*.cs' -o -name '*.csproj' -o -name '*.props' -o -name '*.targets' -o -name '*.slnx' -o -name '*.sql' -o -name 'README.md' \) -print
+      fi
+      if [ -d "${svc_dir}/Definitions" ]; then
+        find "${svc_dir}/Definitions" \
+          \( -name bin -o -name obj -o -name .git -o -name tests \) -prune -o \
+          -type f \( -name '*.cs' -o -name '*.csproj' -o -name '*.props' -o -name '*.targets' -o -name '*.slnx' -o -name '*.sql' -o -name 'README.md' \) -print
+      fi
+      if [ -d "${svc_dir}/Service" ]; then
+        local iface_dir
+        for iface_dir in "${svc_dir}/Service"/NpOn.I*Service; do
+          [ -d "${iface_dir}" ] || continue
+          find "${iface_dir}" \
+            \( -name bin -o -name obj -o -name .git -o -name tests \) -prune -o \
+            -type f \( -name '*.cs' -o -name '*.csproj' -o -name '*.props' -o -name '*.targets' -o -name '*.slnx' -o -name '*.sql' -o -name 'README.md' \) -print
+        done
+      fi
+    done
+  } | LC_ALL=C sort -u | while IFS= read -r file; do
+    local fhash
+    fhash="$(compute_sha256_file "${file}")"
+    printf '%s:%s\n' "${file}" "${fhash}" >> "${tmp_manifest}"
+  done
+
+  local total_hash
+  total_hash="$(compute_sha256_file "${tmp_manifest}")"
+  printf '%s' "${total_hash:0:8}"
+}
+
 DEFAULT_FEED_DIR="$(resolve_abs_dir "${WORKSPACE_ROOT}/.npon/packages")"
 if [ -n "${FEED_OVERRIDE}" ]; then
   FEED_DIR="$(resolve_abs_dir "${FEED_OVERRIDE}")"
@@ -160,13 +221,22 @@ for sln in "NpOn.Core/NpOn.Core.slnx" "NpOn.Core.Infras/NpOn.Core.Infras.slnx" "
   fi
 done
 
+V3_CONTRACT_VERSION=""
 if [ -z "${VERSION}" ]; then
   if [ "${USE_TIMESTAMP}" -eq 1 ]; then
-    VERSION="3.0.0-local.$(date -u +%Y%m%d%H%M%S)"
+    TS_SUFFIX="$(date -u +%Y%m%d%H%M%S)"
+    VERSION="3.0.0-local.${TS_SUFFIX}"
+    V3_CONTRACT_VERSION="${VERSION}"
   else
     SHA8="$(compute_content_hash8)"
     VERSION="3.0.0-dev.${SHA8}"
+    if [ "${SKIP_V3_CONTRACTS}" -eq 0 ] || [ "${SKIP_PROTOS}" -eq 0 ]; then
+      V3_SHA8="$(compute_v3_contract_hash8)"
+      V3_CONTRACT_VERSION="3.0.0-dev.${V3_SHA8}"
+    fi
   fi
+else
+  V3_CONTRACT_VERSION="${VERSION}"
 fi
 
 FEED_CLI_PATH="$(to_dotnet_path "${FEED_DIR}")"
@@ -221,7 +291,7 @@ fi
 
 echo "==> Packing NpOn.* packages (Version=${VERSION}, Configuration=${CONFIGURATION}, Feed=${FEED_DIR})"
 
-echo "[1/3] Restoring & packing NpOn.Core..."
+echo "[1/4] Restoring & packing NpOn.Core..."
 dotnet restore "NpOn.Core/NpOn.Core.slnx" \
   --configfile "${CONFIG_FILE}" \
   -p:UseLocalProjectReferences=false
@@ -234,7 +304,7 @@ dotnet pack "NpOn.Core/NpOn.Core.slnx" \
   -p:Version="${VERSION}" \
   -p:PackageVersion="${VERSION}"
 
-echo "[2/3] Restoring & packing NpOn.Core.Infras against local feed..."
+echo "[2/4] Restoring & packing NpOn.Core.Infras against local feed..."
 dotnet restore "NpOn.Core.Infras/NpOn.Core.Infras.slnx" \
   --configfile "${CONFIG_FILE}" \
   --no-http-cache \
@@ -250,7 +320,7 @@ dotnet pack "NpOn.Core.Infras/NpOn.Core.Infras.slnx" \
   -p:PackageVersion="${VERSION}" \
   -p:NpOnCoreVersion="${VERSION}"
 
-echo "[3/3] Restoring & packing NpOn.Platform against local feed..."
+echo "[3/4] Restoring & packing NpOn.Platform against local feed..."
 dotnet restore "NpOn.Platform/NpOn.Platform.slnx" \
   --configfile "${CONFIG_FILE}" \
   --no-http-cache \
@@ -267,12 +337,71 @@ dotnet pack "NpOn.Platform/NpOn.Platform.slnx" \
   -p:NpOnCoreVersion="${VERSION}"
 
 printf '%s\n' "${VERSION}" > "${FEED_DIR}/.npon-feed-version"
-echo "==> Packed version ${VERSION} into ${FEED_DIR}"
+echo "==> Packed upstream version ${VERSION} into ${FEED_DIR}"
+
+if [ "${SKIP_V3_CONTRACTS}" -eq 0 ] || [ "${SKIP_PROTOS}" -eq 0 ]; then
+  if [ ! -f "NpOn.Net.V3/NpOn.Net.V3.slnx" ]; then
+    echo "ERROR: Missing expected solution file 'NpOn.Net.V3/NpOn.Net.V3.slnx'." >&2
+    exit 1
+  fi
+
+  echo "[4/4] Restoring NpOn.Net.V3 against local feed (V3ContractVersion=${V3_CONTRACT_VERSION})..."
+  dotnet restore "NpOn.Net.V3/NpOn.Net.V3.slnx" \
+    --configfile "${CONFIG_FILE}" \
+    --no-http-cache \
+    -p:UseLocalProjectReferences=false \
+    -p:NpOnCoreVersion="${VERSION}" \
+    -p:NpOnCoreInfrasVersion="${VERSION}" \
+    -p:NpOnPlatformVersion="${VERSION}"
+
+  if [ "${SKIP_V3_CONTRACTS}" -eq 0 ]; then
+    echo "[4/4] Packing NpOn.Net.V3 Shared Service Contracts (${V3_CONTRACT_VERSION})..."
+    dotnet pack "NpOn.Net.V3/NpOn.Net.V3.slnx" \
+      -c "${CONFIGURATION}" \
+      --no-restore \
+      -o "${FEED_CLI_PATH}" \
+      -p:UseLocalProjectReferences=false \
+      -p:Version="${V3_CONTRACT_VERSION}" \
+      -p:PackageVersion="${V3_CONTRACT_VERSION}" \
+      -p:NpOnCoreVersion="${VERSION}" \
+      -p:NpOnCoreInfrasVersion="${VERSION}" \
+      -p:NpOnPlatformVersion="${VERSION}"
+
+    printf '%s\n' "${V3_CONTRACT_VERSION}" > "${FEED_DIR}/.npon-v3-contracts-version"
+    echo "==> Packed V3 Shared Contracts version ${V3_CONTRACT_VERSION} into ${FEED_DIR}"
+  else
+    echo "[4/4] Skipping V3 Shared Contract packing (--skip-v3-contracts)."
+  fi
+
+  if [ "${SKIP_PROTOS}" -eq 0 ]; then
+    PROTO_EXPORTER_PROJ="NpOn.Net.V3/tools/NpOn.ProtoExporter/NpOn.ProtoExporter.csproj"
+    if [ ! -f "${PROTO_EXPORTER_PROJ}" ]; then
+      echo "ERROR: Proto exporter project not found: '${PROTO_EXPORTER_PROJ}'." >&2
+      exit 1
+    fi
+    PROTO_OUT_DIR="$(resolve_abs_dir "${WORKSPACE_ROOT}/.npon/protos")"
+    PROTO_CLI_PATH="$(to_dotnet_path "${PROTO_OUT_DIR}")"
+    echo "[4/4] Exporting Proto3 schemas to ${PROTO_OUT_DIR}..."
+    dotnet run --project "${PROTO_EXPORTER_PROJ}" \
+      -c "${CONFIGURATION}" \
+      --no-restore \
+      -p:UseLocalProjectReferences=false \
+      -p:NpOnCoreVersion="${VERSION}" \
+      -p:NpOnCoreInfrasVersion="${VERSION}" \
+      -p:NpOnPlatformVersion="${VERSION}" \
+      -- --out "${PROTO_CLI_PATH}" --version "${V3_CONTRACT_VERSION}" --check
+  else
+    echo "[4/4] Skipping Proto3 schema export (--skip-protos)."
+  fi
+else
+  echo "[4/4] Skipping NpOn.Net.V3 contracts & Proto3 export (--skip-v3-contracts --skip-protos)."
+fi
 
 prune_old_feed_versions() {
   local keep="$1"
-  local current_ver="$2"
-  local feed_dir="$3"
+  local feed_dir="$2"
+  shift 2
+  local pinned_vers=("$@")
   local tmp_list
   tmp_list="$(mktemp)"
 
@@ -300,9 +429,23 @@ prune_old_feed_versions() {
   fi
 
   local keep_vers=()
-  if grep -qF $'\t'"${current_ver}"$'\t' "${tmp_list}"; then
-    keep_vers+=("${current_ver}")
-  fi
+  local pv
+  for pv in "${pinned_vers[@]+"${pinned_vers[@]}"}"; do
+    [ -z "${pv}" ] && continue
+    if grep -qF $'\t'"${pv}"$'\t' "${tmp_list}"; then
+      local dup=0
+      local kv
+      for kv in "${keep_vers[@]+"${keep_vers[@]}"}"; do
+        if [ "${kv}" = "${pv}" ]; then
+          dup=1
+          break
+        fi
+      done
+      if [ "${dup}" -eq 0 ]; then
+        keep_vers+=("${pv}")
+      fi
+    fi
+  done
 
   while IFS= read -r ver; do
     [ -z "${ver}" ] && continue
@@ -341,7 +484,11 @@ prune_old_feed_versions() {
   fi
 }
 
-prune_old_feed_versions "${KEEP_VERSIONS}" "${VERSION}" "${FEED_DIR}"
+if [ "${SKIP_V3_CONTRACTS}" -eq 0 ]; then
+  prune_old_feed_versions "${KEEP_VERSIONS}" "${FEED_DIR}" "${VERSION}" "${V3_CONTRACT_VERSION}"
+else
+  prune_old_feed_versions "${KEEP_VERSIONS}" "${FEED_DIR}" "${VERSION}"
+fi
 
 if [ -n "${PUSH_URL}" ]; then
   if [ -z "${API_KEY}" ]; then
@@ -350,8 +497,12 @@ if [ -n "${PUSH_URL}" ]; then
   fi
   shopt -s nullglob
   pkgs=("${FEED_DIR}"/*."${VERSION}".nupkg)
+  if [ "${SKIP_V3_CONTRACTS}" -eq 0 ] && [ "${V3_CONTRACT_VERSION}" != "${VERSION}" ]; then
+    pkgs+=("${FEED_DIR}"/*."${V3_CONTRACT_VERSION}".nupkg)
+  fi
+  shopt -u nullglob
   if [ "${#pkgs[@]}" -eq 0 ]; then
-    echo "ERROR: No .nupkg files matching version ${VERSION} found in ${FEED_DIR}." >&2
+    echo "ERROR: No .nupkg files matching version ${VERSION} (or ${V3_CONTRACT_VERSION}) found in ${FEED_DIR}." >&2
     exit 1
   fi
   for pkg in "${pkgs[@]}"; do

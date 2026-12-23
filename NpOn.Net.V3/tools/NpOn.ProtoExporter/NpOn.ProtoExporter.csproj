@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>NpOn.ProtoExporter</RootNamespace>
+    <AssemblyName>NpOn.ProtoExporter</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NpOn.Grpc" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Gateways/NpOn.SSO/NpOn.SSO.csproj" />
+    <ProjectReference Include="../../src/Services/Account/Service/NpOn.IAccountService/NpOn.IAccountService.csproj" />
+    <ProjectReference Include="../../src/Services/Tracker/Service/NpOn.ITrackerService/NpOn.ITrackerService.csproj" />
+  </ItemGroup>
+
+</Project>

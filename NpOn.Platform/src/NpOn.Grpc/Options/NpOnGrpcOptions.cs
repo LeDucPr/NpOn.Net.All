@@ -17,6 +17,29 @@ public sealed record GrpcKeepAliveOptions
 }
 
 /// <summary>
+/// Options controlling automatic Code-First <c>.proto</c> schema export on host startup.
+/// </summary>
+public sealed record GrpcProtoExportOptions
+{
+    /// <summary>
+    /// Gets or sets whether automatic <c>.proto</c> export runs on startup (default: <c>true</c>).
+    /// When <c>false</c>, export returns immediately with zero I/O and zero reflection.
+    /// </summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets the target directory for exported <c>.proto</c> files.
+    /// Supports rooted paths or paths relative to <see cref="Directory.GetCurrentDirectory"/> (default: <c>"proto"</c>).
+    /// </summary>
+    public string OutputPath { get; set; } = "proto";
+
+    /// <summary>
+    /// Explicit opt-in to allow startup <c>.proto</c> export outside <c>Development</c> environments (default: <c>false</c>).
+    /// </summary>
+    public bool AllowOutsideDevelopment { get; set; } = false;
+}
+
+/// <summary>
 /// Options configuring gRPC server/client defaults for NpOn services.
 /// </summary>
 public sealed record NpOnGrpcOptions
@@ -102,6 +125,8 @@ public sealed record NpOnGrpcOptions
     public double RetryBackoffMultiplier { get; set; } = DefaultRetryBackoffMultiplier;
 
     public GrpcKeepAliveOptions KeepAlive { get; set; } = new();
+
+    public GrpcProtoExportOptions ProtoExport { get; set; } = new();
 }
 
 /// <summary>

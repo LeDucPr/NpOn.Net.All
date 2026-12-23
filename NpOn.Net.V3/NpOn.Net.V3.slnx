@@ -38,6 +38,9 @@
   <Folder Name="/src/Services/Tracker/Service/">
     <Project Path="src/Services/Tracker/Service/NpOn.TrackerService/NpOn.TrackerService.csproj" />
   </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/NpOn.ProtoExporter/NpOn.ProtoExporter.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/NpOn.Architecture.Tests/NpOn.Architecture.Tests.csproj" />
     <Project Path="tests/NpOn.Integration.Tests/NpOn.Integration.Tests.csproj" />

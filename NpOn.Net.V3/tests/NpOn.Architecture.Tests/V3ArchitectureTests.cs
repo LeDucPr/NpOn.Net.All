@@ -726,4 +726,78 @@ public class V3ArchitectureTests
 
         return sections;
     }
+
+    [Fact]
+    public void V3ContractPackaging_MustPackOnlySharedContracts_NeverInternalDomainOrStorageAdapters()
+    {
+        string v3Root = FindV3RepoRoot();
+        string parent = Directory.GetParent(v3Root)?.FullName ?? v3Root;
+
+        // 1. All 4 repos' Directory.Build.targets must guard <IsPackable> so explicit <IsPackable>false</IsPackable> wins.
+        string[] targetsFiles =
+        [
+            Path.Combine(parent, "NpOn.Core", "Directory.Build.targets"),
+            Path.Combine(parent, "NpOn.Core.Infras", "Directory.Build.targets"),
+            Path.Combine(parent, "NpOn.Platform", "Directory.Build.targets"),
+            Path.Combine(v3Root, "Directory.Build.targets")
+        ];
+        foreach (string targetsPath in targetsFiles.Where(File.Exists))
+        {
+            string xml = File.ReadAllText(targetsPath);
+            Assert.Contains("<IsPackable Condition=\"'$(IsPackable)' == ''\">true</IsPackable>", xml, StringComparison.Ordinal);
+            Assert.DoesNotContain("<IsPackable>true</IsPackable>", xml, StringComparison.Ordinal);
+        }
+
+        // 2. Internal domain, storage adapter, shared infra, and CLI tools must explicitly opt out of packing.
+        string[] mustNotPack =
+        [
+            "src/Services/Account/Contract/NpOn.AccountServiceDomain/NpOn.AccountServiceDomain.csproj",
+            "src/Services/Account/StorageAdapter/NpOn.AccountStorageAdapter/NpOn.AccountStorageAdapter.csproj",
+            "src/Services/Tracker/Contract/NpOn.TrackerServiceDomain/NpOn.TrackerServiceDomain.csproj",
+            "src/Services/Tracker/StorageAdapter/NpOn.TrackerStorageAdapter/NpOn.TrackerStorageAdapter.csproj",
+            "src/Shared/NpOn.EdgeAuth.RabbitMq/NpOn.EdgeAuth.RabbitMq.csproj",
+            "src/Shared/NpOn.LocalQueryCatalog/NpOn.LocalQueryCatalog.csproj",
+            "tools/NpOn.ProtoExporter/NpOn.ProtoExporter.csproj"
+        ];
+        foreach (string relPath in mustNotPack)
+        {
+            string fullPath = Path.Combine(v3Root, relPath.Replace('/', Path.DirectorySeparatorChar));
+            Assert.True(File.Exists(fullPath), $"Missing expected project: {fullPath}");
+            string xml = File.ReadAllText(fullPath);
+            Assert.Contains("<IsPackable>false</IsPackable>", xml, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // 3. Exactly the 10 Shared Service Contract libraries (5 Account + 5 Tracker) are packable libraries in V3.
+        string[] expectedPackableContracts =
+        [
+            "src/Services/Account/Contract/NpOn.AccountServiceCommand/NpOn.AccountServiceCommand.csproj",
+            "src/Services/Account/Contract/NpOn.AccountServiceReadModel/NpOn.AccountServiceReadModel.csproj",
+            "src/Services/Account/Definitions/NpOn.AccountEnum/NpOn.AccountEnum.csproj",
+            "src/Services/Account/Definitions/NpOn.ShareAccountConstant/NpOn.ShareAccountConstant.csproj",
+            "src/Services/Account/Service/NpOn.IAccountService/NpOn.IAccountService.csproj",
+            "src/Services/Tracker/Contract/NpOn.TrackerServiceCommand/NpOn.TrackerServiceCommand.csproj",
+            "src/Services/Tracker/Contract/NpOn.TrackerServiceReadModel/NpOn.TrackerServiceReadModel.csproj",
+            "src/Services/Tracker/Definitions/NpOn.TrackerConstant/NpOn.TrackerConstant.csproj",
+            "src/Services/Tracker/Definitions/NpOn.TrackerEnum/NpOn.TrackerEnum.csproj",
+            "src/Services/Tracker/Service/NpOn.ITrackerService/NpOn.ITrackerService.csproj"
+        ];
+
+        var actualPackable = new List<string>();
+        foreach (string csproj in EnumerateSourceFiles(v3Root, ".csproj"))
+        {
+            string xml = File.ReadAllText(csproj);
+            if (xml.Contains("Microsoft.NET.Sdk.Web", StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (Regex.IsMatch(xml, @"<OutputType>\s*Exe\s*</OutputType>", RegexOptions.IgnoreCase))
+                continue;
+            if (Regex.IsMatch(xml, @"<IsPackable>\s*false\s*</IsPackable>", RegexOptions.IgnoreCase))
+                continue;
+            string rel = Path.GetRelativePath(v3Root, csproj).Replace('\\', '/');
+            actualPackable.Add(rel);
+        }
+
+        actualPackable.Sort(StringComparer.Ordinal);
+        string[] sortedExpected = expectedPackableContracts.OrderBy(p => p, StringComparer.Ordinal).ToArray();
+        Assert.Equal(sortedExpected, actualPackable);
+    }
 }

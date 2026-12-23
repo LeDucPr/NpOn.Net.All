@@ -1,11 +1,14 @@
 using System.Diagnostics;
 using System.Reflection;
 using System.ServiceModel;
+using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using NpOn.Grpc.Options;
 using ProtoBuf.Grpc.Reflection;
 
 namespace NpOn.Grpc.Extensions;
@@ -27,13 +30,22 @@ public static partial class AutoGenerateGrpcProtoExtensions
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(assemblies);
 
+        IOptions<NpOnGrpcOptions>? grpcOpts = app.ApplicationServices.GetService<IOptions<NpOnGrpcOptions>>();
+        GrpcProtoExportOptions protoOpts = grpcOpts?.Value.ProtoExport ?? new GrpcProtoExportOptions();
+        if (!protoOpts.Enabled)
+            return;
+
         IHostEnvironment? env = app.ApplicationServices.GetService<IHostEnvironment>();
-        if (env?.IsDevelopment() != true)
+        if (env?.IsDevelopment() != true && !protoOpts.AllowOutsideDevelopment)
             return;
 
         ILogger? logger = ResolveLogger(app);
-        string currentDir = Directory.GetCurrentDirectory();
-        string protoRootPath = Path.Combine(currentDir, "proto");
+        string configuredOutputPath = string.IsNullOrWhiteSpace(protoOpts.OutputPath)
+            ? "proto"
+            : protoOpts.OutputPath.Trim();
+        string protoRootPath = Path.IsPathRooted(configuredOutputPath)
+            ? configuredOutputPath
+            : Path.Combine(Directory.GetCurrentDirectory(), configuredOutputPath);
 
         try
         {
@@ -138,7 +150,8 @@ public static partial class AutoGenerateGrpcProtoExtensions
                     Directory.CreateDirectory(targetFolder);
 
                 string filePath = Path.Combine(targetFolder, $"{type.Name}.proto");
-                File.WriteAllText(filePath, sanitizedSchema);
+                string normalizedSchema = sanitizedSchema.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+                File.WriteAllText(filePath, normalizedSchema, Utf8NoBom);
                 exportedFiles.Add(filePath);
 
                 LogInformation(logger, "[Proto Export] Successfully generated: {FilePath}", filePath);
@@ -149,8 +162,11 @@ public static partial class AutoGenerateGrpcProtoExtensions
             }
         }
 
+        exportedFiles.Sort(StringComparer.Ordinal);
         return exportedFiles;
     }
+
+    private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
 
     private static bool HasServiceContractAttribute(Type type) =>
         type.GetCustomAttributes(inherit: true)
@@ -197,6 +213,8 @@ public static partial class AutoGenerateGrpcProtoExtensions
     {
         if (string.IsNullOrWhiteSpace(schema))
             return schema;
+
+        schema = schema.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
 
         schema = ImportLineRegex().Replace(schema, string.Empty);
         schema = BclDateTimeRegex().Replace(schema, "string");

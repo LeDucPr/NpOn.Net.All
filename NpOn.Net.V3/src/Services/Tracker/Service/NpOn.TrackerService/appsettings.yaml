@@ -24,6 +24,10 @@ Grpc:
   KeepAlive:
     PingDelaySeconds: 60
     PingTimeoutSeconds: 30
+  ProtoExport:
+    Enabled: true
+    OutputPath: "proto"
+    AllowOutsideDevelopment: false
 
 InterService:
   AuthMode: "Jwt"
