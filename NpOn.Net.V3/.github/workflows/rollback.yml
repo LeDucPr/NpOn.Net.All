@@ -1,0 +1,191 @@
+name: NpOn.Net.V3 Container Rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      service:
+        description: 'Service to roll back'
+        required: true
+        type: choice
+        default: 'sso'
+        options:
+          - sso
+          - accountservice
+          - trackerservice
+          - all
+      source_tag:
+        description: 'Existing immutable GHCR tag to restore (e.g. sha-a1b2c3d4, dev-sha-a1b2c3d4, v3.0.1)'
+        required: true
+        type: string
+      target_tag:
+        description: 'Channel tag to re-point'
+        required: true
+        type: choice
+        default: 'latest'
+        options:
+          - latest
+          - dev
+      verify_only:
+        description: 'Dry-run: verify source manifest exists without re-tagging'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  prepare:
+    name: Resolve Rollback Matrix
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.resolve.outputs.matrix }}
+    steps:
+      - name: Validate Inputs & Build Matrix
+        id: resolve
+        shell: bash
+        env:
+          INPUT_SERVICE: ${{ inputs.service }}
+          INPUT_SOURCE_TAG: ${{ inputs.source_tag }}
+          INPUT_TARGET_TAG: ${{ inputs.target_tag }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import sys
+
+          CATALOG = {
+              "sso": {
+                  "id": "sso",
+                  "image_name": "npon-v3-sso",
+                  "k8s_deploy": "sso-controller",
+                  "k8s_container": "sso-controller",
+                  "compose_service": "sso",
+              },
+              "accountservice": {
+                  "id": "accountservice",
+                  "image_name": "npon-v3-account",
+                  "k8s_deploy": "account-service",
+                  "k8s_container": "account-service",
+                  "compose_service": "accountservice",
+              },
+              "trackerservice": {
+                  "id": "trackerservice",
+                  "image_name": "npon-v3-tracker",
+                  "k8s_deploy": "tracker-service",
+                  "k8s_container": "tracker-service",
+                  "compose_service": "trackerservice",
+              },
+          }
+          ORDER = ["sso", "accountservice", "trackerservice"]
+
+          service = os.environ["INPUT_SERVICE"].strip().lower()
+          source_tag = os.environ["INPUT_SOURCE_TAG"].strip()
+          target_tag = os.environ["INPUT_TARGET_TAG"].strip()
+
+          if not re.match(r"^[a-zA-Z0-9._-]+$", source_tag):
+              print(f"ERROR: Invalid source_tag '{source_tag}'. Allowed chars: [a-zA-Z0-9._-].", file=sys.stderr)
+              sys.exit(1)
+
+          if source_tag == target_tag:
+              print(f"ERROR: source_tag and target_tag must differ ('{source_tag}').", file=sys.stderr)
+              sys.exit(1)
+
+          if service == "all":
+              selected = [CATALOG[s] for s in ORDER]
+          elif service in CATALOG:
+              selected = [CATALOG[service]]
+          else:
+              print(f"ERROR: Unsupported service '{service}'.", file=sys.stderr)
+              sys.exit(1)
+
+          matrix_json = json.dumps(selected)
+          print(f"source_tag={source_tag}")
+          print(f"target_tag={target_tag}")
+          print(f"matrix={matrix_json}")
+
+          gh_out = os.environ.get("GITHUB_OUTPUT")
+          if gh_out:
+              with open(gh_out, "a", encoding="utf-8") as fh:
+                  fh.write(f"matrix={matrix_json}\n")
+          PY
+
+  rollback:
+    name: Rollback (${{ matrix.service.id }})
+    needs: prepare
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJson(needs.prepare.outputs.matrix) }}
+    env:
+      IMAGE_NAME: ${{ matrix.service.image_name }}
+      K8S_DEPLOY: ${{ matrix.service.k8s_deploy }}
+      K8S_CONTAINER: ${{ matrix.service.k8s_container }}
+      COMPOSE_SERVICE: ${{ matrix.service.compose_service }}
+      SOURCE_TAG: ${{ inputs.source_tag }}
+      TARGET_TAG: ${{ inputs.target_tag }}
+      VERIFY_ONLY: ${{ inputs.verify_only }}
+    steps:
+      - name: Log in to GitHub Container Registry (GHCR)
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Inspect Source Manifest & Re-Tag Target
+        shell: bash
+        run: |
+          set -euo pipefail
+          OWNER_LOWER="$(printf '%s' "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')"
+          IMAGE_REPO="ghcr.io/${OWNER_LOWER}/${IMAGE_NAME}"
+          SOURCE_REF="${IMAGE_REPO}:${SOURCE_TAG}"
+          TARGET_REF="${IMAGE_REPO}:${TARGET_TAG}"
+
+          echo "==> Inspecting ${SOURCE_REF}"
+          INSPECT_OUT="$(docker buildx imagetools inspect "${SOURCE_REF}")"
+          echo "${INSPECT_OUT}"
+
+          DIGEST="$(printf '%s\n' "${INSPECT_OUT}" | awk '/^Digest:/{print $2; exit}')"
+          if [ -z "${DIGEST}" ]; then
+            echo "ERROR: Could not extract manifest digest for ${SOURCE_REF}" >&2
+            exit 1
+          fi
+
+          if [ "${VERIFY_ONLY}" = "true" ]; then
+            ACTION_STATUS="DRY-RUN (verify_only=true; ${TARGET_TAG} unchanged)"
+            echo "==> ${ACTION_STATUS}"
+          else
+            echo "==> Re-tagging ${TARGET_REF} -> ${SOURCE_REF} (${DIGEST})"
+            docker buildx imagetools create -t "${TARGET_REF}" "${SOURCE_REF}"
+            ACTION_STATUS="RE-TAGGED \`${TARGET_TAG}\` -> \`${SOURCE_TAG}\`"
+          fi
+
+          cat >> "${GITHUB_STEP_SUMMARY}" <<EOF
+          ### Container Rollback: \`${IMAGE_NAME}\`
+          - **Status:** ${ACTION_STATUS}
+          - **Source:** \`${SOURCE_REF}\`
+          - **Digest:** \`${DIGEST}\`
+          - **Target:** \`${TARGET_REF}\`
+
+          #### Kubernetes Rollout
+          \`\`\`bash
+          kubectl -n npon-apps set image deployment/${K8S_DEPLOY} ${K8S_CONTAINER}=${SOURCE_REF}
+          kubectl -n npon-apps rollout status deployment/${K8S_DEPLOY}
+          \`\`\`
+
+          #### Docker Compose Rollout
+          \`\`\`bash
+          docker pull ${SOURCE_REF}
+          docker compose up -d --no-deps ${COMPOSE_SERVICE}
+          \`\`\`
+          EOF

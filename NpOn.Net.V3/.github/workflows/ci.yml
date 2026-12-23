@@ -562,11 +562,11 @@ jobs:
               -p:ContainerImageTag="ci-${SHORT_SHA}"
           fi
 
-      - name: Prune Old Images (Keep 2)
+      - name: Prune Old Images (Keep 5)
         if: env.SHOULD_PUSH == 'true'
         uses: actions/delete-package-versions@v5
         continue-on-error: true
         with:
           package-name: ${{ matrix.service.image_name }}
           package-type: 'container'
-          min-versions-to-keep: 2
+          min-versions-to-keep: 5
