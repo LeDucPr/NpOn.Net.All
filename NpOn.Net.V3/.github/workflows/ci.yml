@@ -2,10 +2,10 @@ name: NpOn.Net.V3 CI
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ dev, main, master ]
     tags: [ 'v*' ]
   pull_request:
-    branches: [ main, master ]
+    branches: [ dev, main, master ]
     types: [ closed, opened, synchronize ]
   workflow_dispatch:
     inputs:
@@ -34,6 +34,11 @@ on:
         required: false
         type: string
         default: ''
+      target_services:
+        description: 'Services to build into containers: auto (git diff), all, or comma-separated (sso,accountservice,trackerservice)'
+        required: false
+        type: string
+        default: 'auto'
       pack_contract_packages:
         description: 'Opt-in packing of V3 shared contract NuGet packages (.nupkg/.snupkg)'
         required: false
@@ -50,21 +55,28 @@ permissions:
   packages: write
 
 jobs:
-  detect-contract-changes:
-    name: Detect Shared Contract Changes
+  detect-changes:
+    name: Detect Contract & Service Container Changes
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, 'buildci'))) ||
+      (github.event_name == 'pull_request' && (contains(github.event.pull_request.title, 'buildci') || contains(github.event.pull_request.body, 'buildci')))
     runs-on: ubuntu-latest
     permissions:
       contents: read
     outputs:
       contracts_changed: ${{ steps.detect.outputs.contracts_changed }}
       should_push_contracts: ${{ steps.detect.outputs.should_push_contracts }}
+      container_matrix: ${{ steps.detect.outputs.container_matrix }}
+      has_containers: ${{ steps.detect.outputs.has_containers }}
+      selected_services: ${{ steps.detect.outputs.selected_services }}
     steps:
       - name: Checkout Repository (Full History for Diff)
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Detect Contract/Definition/Interface Changes
+      - name: Detect Contract Changes & Target Container Matrix
         id: detect
         shell: bash
         env:
@@ -72,93 +84,266 @@ jobs:
           GITHUB_REF: ${{ github.ref }}
           GITHUB_BEFORE: ${{ github.event.before }}
           GITHUB_SHA: ${{ github.sha }}
+          HEAD_COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           INPUT_PUSH_CONTRACTS: ${{ inputs.push_contract_packages }}
+          INPUT_TARGET_SERVICES: ${{ inputs.target_services }}
         run: |
           set -euo pipefail
-          ZERO_SHA="0000000000000000000000000000000000000000"
-          CONTRACTS_CHANGED="false"
-          SHOULD_PUSH="false"
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+          import sys
 
-          matches_contract_path() {
-            local file="$1"
-            # Exclude internal *ServiceDomain projects
-            if [[ "${file}" =~ ^src/Services/[^/]+/Contract/[^/]*ServiceDomain(/|$) ]]; then
-              return 1
-            fi
-            # Include Shared Contract, Definitions, and Service/NpOn.I*Service interfaces
-            if [[ "${file}" =~ ^src/Services/[^/]+/(Contract|Definitions)/ ]] || \
-               [[ "${file}" =~ ^src/Services/[^/]+/Service/NpOn\.I[^/]+Service/ ]]; then
-              return 0
-            fi
-            return 1
+          CATALOG = {
+              "sso": {
+                  "id": "sso",
+                  "image_name": "npon-v3-sso",
+                  "csproj": "src/Gateways/NpOn.SSO/NpOn.SSO.csproj",
+                  "dockerfile": "src/Gateways/NpOn.SSO/Dockerfile",
+              },
+              "accountservice": {
+                  "id": "accountservice",
+                  "image_name": "npon-v3-account",
+                  "csproj": "src/Services/Account/Service/NpOn.AccountService/NpOn.AccountService.csproj",
+                  "dockerfile": "src/Services/Account/Service/NpOn.AccountService/Dockerfile",
+              },
+              "trackerservice": {
+                  "id": "trackerservice",
+                  "image_name": "npon-v3-tracker",
+                  "csproj": "src/Services/Tracker/Service/NpOn.TrackerService/NpOn.TrackerService.csproj",
+                  "dockerfile": "src/Services/Tracker/Service/NpOn.TrackerService/Dockerfile",
+              },
+          }
+          ORDER = ["sso", "accountservice", "trackerservice"]
+
+          ALIASES = {
+              "sso": "sso",
+              "npon-v3-sso": "sso",
+              "npon.sso": "sso",
+              "gateway": "sso",
+              "account": "accountservice",
+              "accountservice": "accountservice",
+              "npon-v3-account": "accountservice",
+              "npon.accountservice": "accountservice",
+              "tracker": "trackerservice",
+              "trackerservice": "trackerservice",
+              "npon-v3-tracker": "trackerservice",
+              "npon.trackerservice": "trackerservice",
           }
 
-          check_diff_range() {
-            local base_sha="$1"
-            local head_sha="$2"
-            if [ -z "${base_sha}" ] || [ "${base_sha}" = "${ZERO_SHA}" ] || \
-               ! git cat-file -e "${base_sha}^{commit}" 2>/dev/null; then
-              echo "Base commit unavailable or initial/force push; defaulting contracts_changed=true."
-              CONTRACTS_CHANGED="true"
-              return 0
-            fi
-            while IFS= read -r changed_file; do
-              [ -z "${changed_file}" ] && continue
-              if matches_contract_path "${changed_file}"; then
-                echo "Contract change detected: ${changed_file}"
-                CONTRACTS_CHANGED="true"
-                break
-              fi
-            done < <(git diff --name-only "${base_sha}" "${head_sha}")
-          }
+          ZERO_SHA = "0000000000000000000000000000000000000000"
 
-          case "${EVENT_NAME}" in
-            push)
-              if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-                CONTRACTS_CHANGED="true"
-                SHOULD_PUSH="true"
-              else
-                check_diff_range "${GITHUB_BEFORE}" "${GITHUB_SHA}"
-                if [ "${GITHUB_REF}" = "refs/heads/main" ] || [ "${GITHUB_REF}" = "refs/heads/master" ]; then
-                  SHOULD_PUSH="${CONTRACTS_CHANGED}"
-                fi
-              fi
-              ;;
-            pull_request)
-              check_diff_range "${PR_BASE_SHA}" "${PR_HEAD_SHA}"
-              SHOULD_PUSH="false"
-              ;;
-            workflow_dispatch)
-              if [ "${INPUT_PUSH_CONTRACTS}" = "true" ]; then
-                SHOULD_PUSH="true"
-                CONTRACTS_CHANGED="true"
-              else
-                SHOULD_PUSH="false"
-                while IFS= read -r changed_file; do
-                  [ -z "${changed_file}" ] && continue
-                  if matches_contract_path "${changed_file}"; then
-                    echo "Contract change detected in HEAD commit: ${changed_file}"
-                    CONTRACTS_CHANGED="true"
-                    break
-                  fi
-                done < <(git diff-tree --no-commit-id --name-only -r "${GITHUB_SHA}" || true)
-              fi
-              ;;
-            *)
-              CONTRACTS_CHANGED="true"
-              SHOULD_PUSH="false"
-              ;;
-          esac
+          def matches_contract_path(path: str) -> bool:
+              if re.match(r"^src/Services/[^/]+/Contract/[^/]*ServiceDomain(/|$)", path):
+                  return False
+              return bool(
+                  re.match(r"^src/Services/[^/]+/(Contract|Definitions)/", path)
+                  or re.match(r"^src/Services/[^/]+/Service/NpOn\.I[^/]+Service/", path)
+              )
 
-          echo "contracts_changed=${CONTRACTS_CHANGED}"
-          echo "should_push_contracts=${SHOULD_PUSH}"
-          echo "contracts_changed=${CONTRACTS_CHANGED}" >> "${GITHUB_OUTPUT}"
-          echo "should_push_contracts=${SHOULD_PUSH}" >> "${GITHUB_OUTPUT}"
+          def impacted_services_for_file(path: str) -> set[str]:
+              # Root build / CI files impact all deployable services
+              if (
+                  re.match(r"^Directory\.(Build\.(props|targets)|Packages\.props)$", path)
+                  or path == "NuGet.Config"
+                  or path == ".github/workflows/ci.yml"
+              ):
+                  return set(ORDER)
+
+              # Gateway
+              if path.startswith("src/Gateways/NpOn.SSO/"):
+                  return {"sso"}
+
+              # Shared projects
+              if path.startswith("src/Shared/NpOn.EdgeAuth.RabbitMq/"):
+                  return {"sso", "accountservice"}
+              if path.startswith("src/Shared/NpOn.LocalQueryCatalog/"):
+                  return {"accountservice", "trackerservice"}
+
+              # Account internals (AccountService, StorageAdapter, Domain)
+              if (
+                  path.startswith("src/Services/Account/Service/NpOn.AccountService/")
+                  or path.startswith("src/Services/Account/StorageAdapter/")
+                  or path.startswith("src/Services/Account/Contract/NpOn.AccountServiceDomain/")
+              ):
+                  return {"accountservice"}
+
+              # Account shared contracts / definitions / gRPC interfaces (consumed by AccountService & SSO)
+              if (
+                  path.startswith("src/Services/Account/Contract/NpOn.AccountServiceCommand/")
+                  or path.startswith("src/Services/Account/Contract/NpOn.AccountServiceReadModel/")
+                  or path.startswith("src/Services/Account/Definitions/")
+                  or path.startswith("src/Services/Account/Service/NpOn.IAccountService/")
+              ):
+                  return {"accountservice", "sso"}
+
+              # Tracker internals (TrackerService, StorageAdapter, Domain)
+              if (
+                  path.startswith("src/Services/Tracker/Service/NpOn.TrackerService/")
+                  or path.startswith("src/Services/Tracker/StorageAdapter/")
+                  or path.startswith("src/Services/Tracker/Contract/NpOn.TrackerServiceDomain/")
+              ):
+                  return {"trackerservice"}
+
+              # Tracker shared contracts / definitions / gRPC interfaces (consumed by Tracker, Account, SSO)
+              if (
+                  path.startswith("src/Services/Tracker/Contract/NpOn.TrackerServiceCommand/")
+                  or path.startswith("src/Services/Tracker/Contract/NpOn.TrackerServiceReadModel/")
+                  or path.startswith("src/Services/Tracker/Definitions/")
+                  or path.startswith("src/Services/Tracker/Service/NpOn.ITrackerService/")
+              ):
+                  return set(ORDER)
+
+              return set()
+
+          def parse_service_tokens(raw: str) -> set[str]:
+              selected: set[str] = set()
+              for token in re.split(r"[,;\s]+", raw.strip().lower()):
+                  if not token:
+                      continue
+                  if token in ("all", "*"):
+                      return set(ORDER)
+                  if token in ALIASES:
+                      selected.add(ALIASES[token])
+              return selected
+
+          def extract_buildci_override(text: str) -> set[str]:
+              if not text:
+                  return set()
+              selected: set[str] = set()
+              patterns = [
+                  r"buildci\s*:\s*([a-zA-Z0-9_.,*-]+)",
+                  r"buildci\s*[\[\(]\s*([a-zA-Z0-9_.,*\s-]+?)\s*[\]\)]",
+              ]
+              for pat in patterns:
+                  for m in re.finditer(pat, text, flags=re.IGNORECASE):
+                      selected |= parse_service_tokens(m.group(1))
+              return selected
+
+          def git_changed_files(base_sha: str, head_sha: str) -> tuple[bool, list[str]]:
+              if not base_sha or base_sha == ZERO_SHA:
+                  return False, []
+              exists = subprocess.run(
+                  ["git", "cat-file", "-e", f"{base_sha}^{{commit}}"],
+                  capture_output=True,
+              ).returncode == 0
+              if not exists:
+                  return False, []
+              res = subprocess.run(
+                  ["git", "diff", "--name-only", base_sha, head_sha],
+                  capture_output=True,
+                  text=True,
+                  check=True,
+              )
+              return True, [line.strip() for line in res.stdout.splitlines() if line.strip()]
+
+          def git_head_files(head_sha: str) -> list[str]:
+              res = subprocess.run(
+                  ["git", "diff-tree", "--no-commit-id", "--name-only", "-r", head_sha],
+                  capture_output=True,
+                  text=True,
+                  check=False,
+              )
+              return [line.strip() for line in res.stdout.splitlines() if line.strip()]
+
+          event_name = os.environ.get("EVENT_NAME", "")
+          ref = os.environ.get("GITHUB_REF", "")
+          before_sha = os.environ.get("GITHUB_BEFORE", "")
+          head_sha = os.environ.get("GITHUB_SHA", "")
+          commit_msg = os.environ.get("HEAD_COMMIT_MESSAGE", "")
+          pr_title = os.environ.get("PR_TITLE", "")
+          pr_body = os.environ.get("PR_BODY", "")
+          pr_base = os.environ.get("PR_BASE_SHA", "")
+          pr_head = os.environ.get("PR_HEAD_SHA", "")
+          push_input = os.environ.get("INPUT_PUSH_CONTRACTS", "").lower() == "true"
+          target_input = (os.environ.get("INPUT_TARGET_SERVICES", "auto") or "auto").strip()
+
+          contracts_changed = False
+          should_push_contracts = False
+          diff_ok = False
+          changed_files: list[str] = []
+
+          if event_name == "push":
+              if ref.startswith("refs/tags/v"):
+                  contracts_changed = True
+                  should_push_contracts = True
+              else:
+                  diff_ok, changed_files = git_changed_files(before_sha, head_sha)
+                  contracts_changed = (not diff_ok) or any(matches_contract_path(f) for f in changed_files)
+                  if ref in ("refs/heads/dev", "refs/heads/main", "refs/heads/master"):
+                      should_push_contracts = contracts_changed
+          elif event_name == "pull_request":
+              diff_ok, changed_files = git_changed_files(pr_base, pr_head)
+              contracts_changed = (not diff_ok) or any(matches_contract_path(f) for f in changed_files)
+              should_push_contracts = False
+          elif event_name == "workflow_dispatch":
+              changed_files = git_head_files(head_sha)
+              diff_ok = bool(changed_files)
+              if push_input:
+                  contracts_changed = True
+                  should_push_contracts = True
+              else:
+                  contracts_changed = any(matches_contract_path(f) for f in changed_files)
+                  should_push_contracts = False
+          else:
+              contracts_changed = True
+              should_push_contracts = False
+
+          # Resolve container matrix: explicit override -> tag v* -> auto dependency-aware diff
+          explicit_services: set[str] = set()
+          if event_name == "workflow_dispatch" and target_input.lower() != "auto":
+              explicit_services = parse_service_tokens(target_input)
+          elif event_name == "push":
+              explicit_services = extract_buildci_override(commit_msg)
+          elif event_name == "pull_request":
+              explicit_services = extract_buildci_override(f"{pr_title}\n{pr_body}")
+
+          if explicit_services:
+              selected = explicit_services
+              reason = "explicit-override"
+          elif event_name == "push" and ref.startswith("refs/tags/v"):
+              selected = set(ORDER)
+              reason = "release-tag"
+          elif not diff_ok:
+              selected = set(ORDER)
+              reason = "diff-unavailable-fallback-all"
+          else:
+              selected = set()
+              for f in changed_files:
+                  selected |= impacted_services_for_file(f)
+              reason = "auto-dependency-diff"
+
+          ordered = [s for s in ORDER if s in selected]
+          matrix = [CATALOG[s] for s in ordered]
+          has_containers = "true" if matrix else "false"
+          selected_csv = ",".join(ordered) if ordered else "none"
+
+          print(f"reason={reason}")
+          print(f"changed_files_count={len(changed_files)}")
+          print(f"contracts_changed={str(contracts_changed).lower()}")
+          print(f"should_push_contracts={str(should_push_contracts).lower()}")
+          print(f"selected_services={selected_csv}")
+          print(f"has_containers={has_containers}")
+          print(f"container_matrix={json.dumps(matrix)}")
+
+          gh_out = os.environ.get("GITHUB_OUTPUT")
+          if gh_out:
+              with open(gh_out, "a", encoding="utf-8") as fh:
+                  fh.write(f"contracts_changed={str(contracts_changed).lower()}\n")
+                  fh.write(f"should_push_contracts={str(should_push_contracts).lower()}\n")
+                  fh.write(f"selected_services={selected_csv}\n")
+                  fh.write(f"has_containers={has_containers}\n")
+                  fh.write(f"container_matrix={json.dumps(matrix)}\n")
+          PY
 
   build-and-test:
-    needs: detect-contract-changes
+    needs: detect-changes
     uses: LeDucPr/NpOn.Net.All/.github/workflows/ci-reusable-dotnet.yml@main
     with:
       repo_name: NpOn.Net.V3
@@ -167,7 +352,7 @@ jobs:
       configuration: Release
       verify_query_catalogs: true
       pack_packages: true
-      push_packages: ${{ needs.detect-contract-changes.outputs.should_push_contracts == 'true' }}
+      push_packages: ${{ needs.detect-changes.outputs.should_push_contracts == 'true' }}
       export_protos: true
       proto_exporter_project: tools/NpOn.ProtoExporter/NpOn.ProtoExporter.csproj
       package_version: ${{ inputs.package_version || '' }}
@@ -178,20 +363,29 @@ jobs:
     secrets: inherit
 
   build-containers:
-    name: Build & Publish Chiseled Containers
-    needs: build-and-test
+    name: Container (${{ matrix.service.id }})
+    needs: [ detect-changes, build-and-test ]
+    if: needs.detect-changes.outputs.has_containers == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJson(needs.detect-changes.outputs.container_matrix) }}
     env:
-      SHOULD_PUSH: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))) || (github.event_name == 'pull_request' && github.event.pull_request.merged == true) || contains(github.event.head_commit.message, 'buildci') }}
+      SHOULD_PUSH: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))) }}
       NPON_NUGET_USER: ${{ github.actor }}
       NPON_NUGET_TOKEN: ${{ secrets.NUGET_TOKEN || github.token }}
       APP_VERSION: ${{ inputs.package_version || '' }}
       UPSTREAM_CORE_VERSION: ${{ inputs.upstream_core_version || inputs.upstream_npon_version || '' }}
       UPSTREAM_INFRAS_VERSION: ${{ inputs.upstream_infras_version || inputs.upstream_npon_version || '' }}
       UPSTREAM_PLATFORM_VERSION: ${{ inputs.upstream_platform_version || inputs.upstream_npon_version || '' }}
+      SERVICE_ID: ${{ matrix.service.id }}
+      IMAGE_NAME: ${{ matrix.service.image_name }}
+      SERVICE_CSPROJ: ${{ matrix.service.csproj }}
+      SERVICE_DOCKERFILE: ${{ matrix.service.dockerfile }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -257,12 +451,13 @@ jobs:
           echo "config_path=${CI_CONFIG}" >> "${GITHUB_OUTPUT}"
 
       - name: Verify SQLite Query Catalogs
+        if: matrix.service.id != 'sso'
         shell: bash
         run: |
           set -euo pipefail
           bash scripts/build-query-catalogs.sh --verify-only
 
-      - name: Restore Solution
+      - name: Restore Target Service
         shell: bash
         env:
           CI_NUGET_CONFIG: ${{ steps.nugetcfg.outputs.config_path }}
@@ -278,13 +473,13 @@ jobs:
           if [ -n "${UPSTREAM_PLATFORM_VERSION}" ]; then
             UPSTREAM_PROPS+=("-p:NpOnPlatformVersion=${UPSTREAM_PLATFORM_VERSION}")
           fi
-          dotnet restore NpOn.Net.V3.slnx \
+          dotnet restore "${SERVICE_CSPROJ}" \
             --configfile "${CI_NUGET_CONFIG}" \
             -p:UseLocalProjectReferences=false \
             -p:NpOnDisableLocalFeed=true \
             "${UPSTREAM_PROPS[@]}"
 
-      - name: Verify Standalone Dockerfiles (BuildKit)
+      - name: Verify Standalone Dockerfile (BuildKit)
         shell: bash
         env:
           DOCKER_BUILDKIT: "1"
@@ -307,9 +502,7 @@ jobs:
           if [ -n "${UPSTREAM_PLATFORM_VERSION}" ]; then
             DOCKER_ARGS+=("--build-arg" "NPON_PLATFORM_VERSION=${UPSTREAM_PLATFORM_VERSION}")
           fi
-          docker build "${DOCKER_ARGS[@]}" -f src/Gateways/NpOn.SSO/Dockerfile -t npon-v3-sso:ci-verify .
-          docker build "${DOCKER_ARGS[@]}" -f src/Services/Account/Service/NpOn.AccountService/Dockerfile -t npon-v3-account:ci-verify .
-          docker build "${DOCKER_ARGS[@]}" -f src/Services/Tracker/Service/NpOn.TrackerService/Dockerfile -t npon-v3-tracker:ci-verify .
+          docker build "${DOCKER_ARGS[@]}" -f "${SERVICE_DOCKERFILE}" -t "${IMAGE_NAME}:ci-verify" .
 
       - name: Log in to GitHub Container Registry (GHCR)
         if: env.SHOULD_PUSH == 'true'
@@ -319,7 +512,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build Chiseled Containers
+      - name: Build & Publish Chiseled Container
         shell: bash
         run: |
           set -euo pipefail
@@ -337,60 +530,43 @@ jobs:
             UPSTREAM_PROPS+=("-p:NpOnPlatformVersion=${UPSTREAM_PLATFORM_VERSION}")
           fi
           SHORT_SHA="${GITHUB_SHA:0:8}"
-          declare -A SERVICES=(
-            ["npon-v3-sso"]="src/Gateways/NpOn.SSO/NpOn.SSO.csproj"
-            ["npon-v3-account"]="src/Services/Account/Service/NpOn.AccountService/NpOn.AccountService.csproj"
-            ["npon-v3-tracker"]="src/Services/Tracker/Service/NpOn.TrackerService/NpOn.TrackerService.csproj"
-          )
           mkdir -p artifacts/containers
-          for image_name in "${!SERVICES[@]}"; do
-            csproj="${SERVICES[${image_name}]}"
-            if [ "${SHOULD_PUSH}" = "true" ]; then
-              dotnet publish "${csproj}" \
-                -t:PublishContainer -c Release --no-restore \
-                -p:UseLocalProjectReferences=false \
-                -p:NpOnDisableLocalFeed=true \
-                "${UPSTREAM_PROPS[@]}" \
-                -p:ContainerBaseImage=mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled \
-                -p:ContainerRegistry=ghcr.io \
-                -p:ContainerRepository="${OWNER_LOWER}/${image_name}" \
-                -p:ContainerImageTag="" \
-                -p:ContainerImageTags="latest;sha-${SHORT_SHA}"
+
+          if [ "${SHOULD_PUSH}" = "true" ]; then
+            if [ "${GITHUB_REF}" = "refs/heads/dev" ]; then
+              IMAGE_TAGS="dev;dev-sha-${SHORT_SHA}"
+            elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+              IMAGE_TAGS="${GITHUB_REF_NAME};latest;sha-${SHORT_SHA}"
             else
-              dotnet publish "${csproj}" \
-                -t:PublishContainer -c Release --no-restore \
-                -p:UseLocalProjectReferences=false \
-                -p:NpOnDisableLocalFeed=true \
-                "${UPSTREAM_PROPS[@]}" \
-                -p:ContainerBaseImage=mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled \
-                -p:ContainerArchiveOutputPath="artifacts/containers/${image_name}.tar.gz" \
-                -p:ContainerImageTag="ci-${SHORT_SHA}"
+              IMAGE_TAGS="latest;sha-${SHORT_SHA}"
             fi
-          done
 
-      - name: Prune Old Images - npon-v3-sso (Keep 2)
+            dotnet publish "${SERVICE_CSPROJ}" \
+              -t:PublishContainer -c Release --no-restore \
+              -p:UseLocalProjectReferences=false \
+              -p:NpOnDisableLocalFeed=true \
+              "${UPSTREAM_PROPS[@]}" \
+              -p:ContainerBaseImage=mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled \
+              -p:ContainerRegistry=ghcr.io \
+              -p:ContainerRepository="${OWNER_LOWER}/${IMAGE_NAME}" \
+              -p:ContainerImageTag="" \
+              -p:ContainerImageTags="${IMAGE_TAGS}"
+          else
+            dotnet publish "${SERVICE_CSPROJ}" \
+              -t:PublishContainer -c Release --no-restore \
+              -p:UseLocalProjectReferences=false \
+              -p:NpOnDisableLocalFeed=true \
+              "${UPSTREAM_PROPS[@]}" \
+              -p:ContainerBaseImage=mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled \
+              -p:ContainerArchiveOutputPath="artifacts/containers/${IMAGE_NAME}.tar.gz" \
+              -p:ContainerImageTag="ci-${SHORT_SHA}"
+          fi
+
+      - name: Prune Old Images (Keep 2)
         if: env.SHOULD_PUSH == 'true'
         uses: actions/delete-package-versions@v5
         continue-on-error: true
         with:
-          package-name: 'npon-v3-sso'
-          package-type: 'container'
-          min-versions-to-keep: 2
-
-      - name: Prune Old Images - npon-v3-account (Keep 2)
-        if: env.SHOULD_PUSH == 'true'
-        uses: actions/delete-package-versions@v5
-        continue-on-error: true
-        with:
-          package-name: 'npon-v3-account'
-          package-type: 'container'
-          min-versions-to-keep: 2
-
-      - name: Prune Old Images - npon-v3-tracker (Keep 2)
-        if: env.SHOULD_PUSH == 'true'
-        uses: actions/delete-package-versions@v5
-        continue-on-error: true
-        with:
-          package-name: 'npon-v3-tracker'
+          package-name: ${{ matrix.service.image_name }}
           package-type: 'container'
           min-versions-to-keep: 2

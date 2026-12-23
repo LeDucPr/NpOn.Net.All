@@ -2,9 +2,9 @@ name: NpOn.Net.All Workspace CI
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ dev, main, master ]
   pull_request:
-    branches: [ main, master ]
+    branches: [ dev, main, master ]
   workflow_dispatch:
 
 permissions:
@@ -13,6 +13,10 @@ permissions:
 jobs:
   verify-workspace:
     name: Verify 4-Repo Workspace (Hygiene, Feed Mode, ProjectRef Mode)
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && contains(github.event.head_commit.message, 'buildci')) ||
+      (github.event_name == 'pull_request' && (contains(github.event.pull_request.title, 'buildci') || contains(github.event.pull_request.body, 'buildci')))
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Workspace
